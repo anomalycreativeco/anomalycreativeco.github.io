@@ -140,26 +140,39 @@ def find_write_grade(api_key, client_cfg, segments, cast_note, speakers=None, ex
 
     with cf.ThreadPoolExecutor(max_workers=4) as ex:
         drafts = [f.result() for f in [ex.submit(write, th) for th in threads]]
-    listing = "\n\n".join("#%d %s\nThread: %s\n%s" % (i, d["topic"], d["thread"], "\n".join(
+    usage.append(grade(client, system, drafts))
+    return drafts, usage
+
+
+def grade(client, system, drafts):
+    """The separate grading pass: scores each draft 1-10 on the rubric, in place. Returns usage."""
+    listing = "\n\n".join("#%d %s\nThread: %s\n%s" % (i, d["topic"], d.get("thread") or d["topic"], "\n".join(
         "Slide %d: %s / %s" % (k + 1, s["top"]["text"], s["bottom"]["text"]) for k, s in enumerate(d["slides"])))
         for i, d in enumerate(drafts))
-    graded, u3 = _ask(client, system,
-                      "You are grading carousels someone else wrote from this transcript. Score each 1-10:\n"
-                      "hook = stops the scroll (tension, turn, hard number, short; low if it describes the clip)\n"
-                      "build = one thread, each line leads to the next, nothing off-topic\n"
-                      "payoff = lands what the hook promised, a clear takeaway\n"
-                      "alone = makes sense to someone who never saw the video\n"
-                      "faithful = words and meaning match what was said\n"
-                      "Be strict: 7 means good enough to post. reason = one short sentence on the weakest part.\n\n"
-                      + listing, GRADES)
-    usage.append(u3)
+    graded, u = _ask(client, system,
+                     "You are grading carousels someone else wrote from this transcript. Score each 1-10:\n"
+                     "hook = stops the scroll (tension, turn, hard number, short; low if it describes the clip)\n"
+                     "build = one thread, each line leads to the next, nothing off-topic\n"
+                     "payoff = lands what the hook promised, a clear takeaway\n"
+                     "alone = makes sense to someone who never saw the video\n"
+                     "faithful = words and meaning match what was said\n"
+                     "Be strict: 7 means good enough to post. reason = one short sentence on the weakest part.\n\n"
+                     + listing, GRADES)
     by = {g["index"]: g for g in graded["grades"]}
     for i, d in enumerate(drafts):
         g = by.get(i) or {}
         parts = {k: int(g.get(k, 0)) for k in ("hook", "build", "payoff", "alone", "faithful")}
         d["score"] = dict(parts, total=round(sum(parts.values()) / 5.0, 1))
         d["reason"] = g.get("reason", "")
-    return drafts, usage
+    return u
+
+
+def grade_existing(api_key, client_cfg, segments, cast_note, carousels, speakers=None, examples=None):
+    """Rate carousels that were made before Carousel Studio (imports). Mutates and returns them."""
+    client = _client(api_key)
+    system = _system(client_cfg, cast_note, transcript_text(segments, speakers), examples)
+    u = grade(client, system, carousels)
+    return carousels, [u]
 
 
 def face_check(api_key, jpegs_b64):

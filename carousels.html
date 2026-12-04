@@ -158,6 +158,13 @@ details.miss summary{cursor:pointer;color:var(--mid);font-weight:600;padding:8px
 .lb .nav{background:rgba(255,255,255,.12);color:#fff;border:0;border-radius:50%;width:48px;height:48px;font-size:22px;cursor:pointer;flex:none}
 .lb .x{position:absolute;top:14px;right:16px}
 .lb .cap{position:absolute;bottom:14px;left:0;right:0;text-align:center;color:#ddd;font-size:14px;padding:0 16px}
+/* ratings on each review row */
+.rate{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:8px}
+.rate .total{font-size:22px;font-weight:750;line-height:1;padding:4px 10px;border-radius:10px;background:var(--card2)}
+.rate .part{font-size:14px;font-weight:700;white-space:nowrap}
+.rate .part em{font-style:normal;font-weight:500;color:var(--mid);margin-right:5px;font-size:12.5px}
+.rate .hi{color:var(--sage)}.rate .mid{color:var(--amber)}.rate .lo{color:var(--red)}
+.rate .why-line{flex-basis:100%;font-size:13px;color:var(--mid)}
 /* editor inside a review row */
 .edit{margin-top:14px;border-top:1px solid var(--line);padding-top:14px;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;align-items:start}
 .eslide{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--line)}
@@ -413,7 +420,7 @@ function start(){
   DB.watchCol("carousels",cs=>{S.carousels=cs;render();});
   DB.watchDoc("carouselRunner/status",r=>{S.runner=r;renderMac();});
   DB.watchDoc("carouselRunner/storage",r=>{S.storage=r;renderMac();});
-  DB.watchCol("carouselJobs",j=>{S.jobs=j.sort((a,b)=>ms(b.createdAt)-ms(a.createdAt)).slice(0,60);renderMac();renderStart();});
+  DB.watchCol("carouselJobs",j=>{S.jobs=j.sort((a,b)=>ms(b.createdAt)-ms(a.createdAt)).slice(0,60);renderMac();renderStart();if(S.screen==="review")drawSheet();});
   route();
 }
 let srcUnsub=null,srcFor=null;
@@ -544,7 +551,7 @@ function renderReview(){
   if(S.wantEdit&&S.edit&&cs.some(c=>c.id===S.edit)){S.wantEdit=false;setTimeout(()=>{const el=$(`.car[data-id="${CSS.escape(S.edit)}"]`);if(el)el.scrollIntoView({block:"start"});},50);}
   drawSheet();
   $("#missWrap").hidden=!miss.length;$("#missSum").textContent=`${miss.length} didn't make it`;
-  $("#miss").innerHTML=miss.map(c=>`<div class="mi"><b>${esc(c.topic)}</b> <span class="chip">${c.score?Number(c.score.total).toFixed(1):""}</span><br><i>${esc(((c.checks||{}).hard||[])[0]||c.reason||"Below the bar")}</i> <button class="btn ghost sm" data-rescue="${esc(c.id)}" style="margin-left:6px">Rescue</button></div>`).join("");
+  $("#miss").innerHTML=miss.map(c=>`<div class="mi"><b>${esc(c.topic)}</b>${rating({...c,reason:""})}<i>${esc(((c.checks||{}).hard||[])[0]||c.reason||"Below the bar")}</i> <button class="btn ghost sm" data-rescue="${esc(c.id)}" style="margin-left:6px">Rescue</button></div>`).join("");
   const ap=isApprover();
   $("#apAll").hidden=!ap;
   const cl=S.clients[v.client]||{},out=cl.output||{};
@@ -574,13 +581,13 @@ function drawSheet(){
     const accBad=(ch.accuracy||[]).filter(r=>r.added&&r.added.length).length,hedge=(ch.accuracy||[]).filter(r=>r.hedges&&r.hedges.length).length;
     const faceBad=[...(ch.claude||[]).filter(x=>!x.ok),...(ch.faces||[]).filter(x=>!x.ok)];
     const flagged=new Set(faceBad.map(x=>x.slide));
-    const chips=[sc.total!=null?`<span class="chip" title="${esc(PARTS.map(([k,l])=>`${l} ${sc[k]}`).join(" · "))}">${Number(sc.total).toFixed(1)}</span>`:`<span class="chip">Imported</span>`,
+    const chips=[
       `<span class="chip">Folder: <span class="topic" contenteditable="${["uploading","uploaded"].includes(c.status)?"false":"true"}" data-topic="${esc(c.id)}">${esc(c.topic)}</span></span>`,
       accBad?`<span class="chip bad">${accBad} line${accBad>1?"s":""} not as said</span>`:hedge?`<span class="chip warn">${hedge} trimmed hedge${hedge>1?"s":""}</span>`:`<span class="chip ok">Copy matches</span>`,
       faceBad.length?`<span class="chip warn">Slide ${faceBad[0].slide+1}: ${esc(faceBad[0].issue||faceBad[0].label||"face flagged")}</span>`:(ch.faces||[]).length?`<span class="chip ok">Faces calm, eyes open</span>`:""].join("");
     const d=S.decl[c.id]||{reasons:[]};
     return `<article class="car${["approved","uploading","uploaded"].includes(c.status)?" ap":["declined","skipped"].includes(c.status)?" dc":""}${d.open?" dco":""}" data-id="${esc(c.id)}">
-      <div class="ct"><div><p><b>${i+1}. ${esc(c.topic)}</b> <span class="muted small">${esc(c.thread&&c.thread!==c.topic?c.thread:"")}</span></p><div class="row" style="margin-top:6px">${chips}</div></div><div class="acts">${rowActions(c,ap)}</div></div>
+      <div class="ct"><div><p><b>${i+1}. ${esc(c.topic)}</b> <span class="muted small">${esc(c.thread&&c.thread!==c.topic?c.thread:"")}</span></p>${rating(c)}<div class="row" style="margin-top:8px">${chips}</div></div><div class="acts">${rowActions(c,ap)}</div></div>
       <div class="thumbs${(c.slideCount||5)===6?" n6":""}">${Array.from({length:c.slideCount||c.slides.length},(_,n)=>`<button class="th" data-c="${esc(c.id)}" data-n="${n}">${pv[n]?`<img src="${safeImg(pv[n].img)}" alt="${esc(c.topic)}, slide ${n+1}" loading="lazy">`:""}${flagged.has(n)?`<span class="fl">!</span>`:""}</button>`).join("")}</div>
       <div class="dnote"><span class="small muted">Why? (optional, teaches the ranking)</span>${WHY.map(w=>`<button class="why${d.reasons.includes(w)?" on":""}" data-why="${esc(w)}">${esc(w)}</button>`).join("")}<input class="inp" style="flex:1;min-width:180px" placeholder="Anything else" data-note="${esc(c.id)}" value="${esc(d.note||"")}"><button class="btn go sm" data-decgo="${esc(c.id)}">Decline</button></div>
       ${S.edit===c.id?editor(c,pv):""}
@@ -591,16 +598,27 @@ function drawSheet(){
   $("#apAll").disabled=!cs.some(c=>c.status==="review"&&passing(c));
   if(S.edit)drawTranscript();
 }
+function rating(c){
+  const sc=c.score||{};
+  if(sc.total==null){
+    const j=S.jobs.find(x=>x.type==="grade"&&x.videoId===c.videoId);
+    const busy=j&&["queued","running"].includes(j.status);
+    const err=j&&j.status==="error"?`<span class="err">${esc(j.error)}</span>`:"";
+    return `<div class="rate"><span class="muted small">Not rated yet${c.imported?" (made before Carousel Studio)":""}</span>${c.imported?`<button class="btn ghost sm" data-rate="${esc(c.videoId)}"${busy?" disabled":""}>${busy?"Rating…":"Rate"}</button>`:""}${err}</div>`;
+  }
+  const tone=v=>v>=8?"hi":v>=7?"":v>=6?"mid":"lo";
+  return `<div class="rate"><span class="total ${tone(sc.total)}">${Number(sc.total).toFixed(1)}</span>${PARTS.map(([k,l])=>`<span class="part ${tone(sc[k])}"><em>${l}</em>${sc[k]??"–"}</span>`).join("")}${c.reason?`<span class="why-line">${esc(c.reason)}</span>`:""}</div>`;
+}
 function editor(c,pv){
   const sc=c.score||{},locked=["uploading","uploaded"].includes(c.status);
-  const bars=sc.total!=null?`<div class="bars" style="margin:0 0 10px">${PARTS.map(([k,l])=>`<div>${l} ${sc[k]??"–"}<em><i style="width:${(sc[k]||0)*10}%"></i></em></div>`).join("")}</div>`:"";
+  const bars="";
   const rows=c.slides.map((s,n)=>`<div class="eslide">${pv[n]?`<img src="${safeImg(pv[n].img)}" alt="Slide ${n+1}">`:`<div class="ph"></div>`}<div>
     ${["top","bottom"].map(pos=>{const p=s[pos];const sel=S.selLine&&S.selLine.c===c.id&&S.selLine.n===n&&S.selLine.p===pos;
       const pick=S.pick&&S.pick.c===c.id&&S.pick.n===n&&S.pick.p===pos;
       return `<div class="epan${sel?" sel":""}"><div><small>Slide ${n+1} ${pos}${p.speaker&&p.speaker!=="main"?` · ${esc(p.speaker)}`:""}</small><span class="ed" contenteditable="${locked?"false":"true"}" data-c="${esc(c.id)}" data-n="${n}" data-p="${pos}">${esc(p.text)}</span>${flagsFor(c,n,pos)}</div>
       ${p.image||locked?"":`<button class="btn ghost sm" data-face="${n}-${pos}">${pick?"Close faces":"Change face"}</button>`}
       ${pick?`<div class="fpick">${facePicker(c,p)}</div>`:""}</div>`;}).join("")}</div></div>`).join("");
-  return `<div class="edit"><div>${bars}${c.reason&&sc.total!=null?`<p class="small muted" style="margin:0 0 10px">Grader: ${esc(c.reason)}</p>`:""}${rows}
+  return `<div class="edit"><div>${rows}
     <div class="row" style="margin-top:10px"><button class="btn go sm" data-save="${esc(c.id)}" hidden>Save lines and re-render</button><button class="btn ghost sm" data-skip="${esc(c.id)}">Skip this story</button></div></div>
     <aside class="etrans"><b>Transcript</b><p class="small" style="color:var(--faint);margin:4px 0 8px">Click a line on the left, select words here, then Use selection.</p><div class="row" style="margin-bottom:8px"><button class="btn sm" id="useSel" disabled>Use selection</button><span class="small muted" id="selHint"></span></div><div id="transBody"></div></aside></div>`;
 }
@@ -665,6 +683,7 @@ $("#sheet").addEventListener("click",async e=>{
   else if(D.undo){await DB.update("carousels/"+c.id,{status:c.status==="skipped"?(c.prevStatus||"review"):"review",prevStatus:null,approved:null,decline:null,updatedAt:stamp()});}
   else if(D.skip){await DB.update("carousels/"+c.id,{status:"skipped",prevStatus:c.status,updatedAt:stamp()});S.edit=null;}
   else if(D.up){await queue({type:"upload",carouselId:c.id});}
+  else if(D.rate){await queue({type:"grade",videoId:D.rate});$$(`[data-rate="${CSS.escape(D.rate)}"]`).forEach(b=>{b.textContent="Rating…";b.disabled=true;});}
   else if(D.save){await saveLines(D.save);}
   else if(D.face){const [n,p]=D.face.split("-");if(S.pick&&S.pick.c===c.id&&S.pick.n===+n&&S.pick.p===p){S.pick=null;drawSheet();}else{S.pick={c:c.id,n:+n,p};openFaces(c.id,D.face);}}
   else if(D.cand!=null){const x=S.faces[S.pick.c+"|"+S.pick.n+"-"+S.pick.p].cands[+D.cand];

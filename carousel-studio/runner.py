@@ -566,6 +566,32 @@ class Runner:
         self.frames_and_render(cid, path, data, ccfg, v["cast"], only=reframe if reframe else [])
         return {"rendered": cid}
 
+    def job_grade(self, job):
+        """Rate carousels that have no score yet (made before Carousel Studio) with the same grader."""
+        import pipeline as P
+        import stories as SY
+        vid = job["videoId"]
+        v = self.db.get("carouselVideos/" + vid)
+        ccfg = self.client(v["client"])
+        path = v.get("localPath")
+        if not path or not os.path.exists(P.transcript_path(path)):
+            raise RuntimeError("This video's transcript isn't on this Mac, so its carousels can't be rated here.")
+        if not self.api_key:
+            raise RuntimeError("No Claude API key on this Mac yet. Add it in the runner's Settings.")
+        tr = json.load(open(P.transcript_path(path)))
+        cs = [(cid, c) for cid, c in self.db.query("carousels", "videoId", vid) if not (c.get("score") or {}).get("total")]
+        if not cs:
+            return {"rated": 0}
+        drafts = [{"topic": c["topic"], "thread": c.get("thread"), "slides": c["slides"]} for _, c in cs]
+        examples = sorted([d for _, d in self.db.query("carouselLearning", "client", v["client"])], key=lambda d: d.get("at") or 0)
+        SY.grade_existing(self.api_key, ccfg, tr["segments"], "as in the transcript", drafts, examples=examples)
+        for (cid, _), d in zip(cs, drafts):
+            self.cset(cid, score=d["score"], reason=d["reason"])
+        ranked = sorted(self.db.query("carousels", "videoId", vid), key=lambda x: -((x[1].get("score") or {}).get("total") or 0))
+        for rank, (cid, _) in enumerate(ranked, 1):
+            self.cset(cid, rank=rank)
+        return {"rated": len(cs)}
+
     def job_rescue(self, job):
         c = self.db.get("carousels/" + job["carouselId"])
         v, path, data, tr = self.load_video(c)
