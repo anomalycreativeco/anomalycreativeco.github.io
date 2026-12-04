@@ -341,14 +341,14 @@ h1 .serif{color:var(--sage);font-size:1.04em}
 /* ───────── firebase ───────── */
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithPopup,GoogleAuthProvider,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {getFirestore,doc,getDoc,setDoc,getDocs,collection,collectionGroup,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getFirestore,doc,getDoc,setDoc,getDocs,collection,collectionGroup,onSnapshot,query,where} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app=initializeApp({apiKey:"AIzaSyDqSNiF9EP_rV2rDRo1lf7IFqrKVPQ6tgw",authDomain:"anomaly-post-pipeline.firebaseapp.com",projectId:"anomaly-post-pipeline",appId:"1:657647176747:web:cee710794e2b04a3572e6e"});
 const auth=getAuth(app), db=getFirestore(app);
 const AUTH_USER={get getIdToken(){return auth.currentUser?(()=>auth.currentUser.getIdToken()):null;}};
 
 /* Bump on every deploy. GitHub Pages caches at the edge for ~10 minutes. */
-const APP_VERSION="3.0.0", APP_BUILD="2026-11-18";
+const APP_VERSION="3.1.0", APP_BUILD="2026-12-04";
 
 const esc=v=>String(v==null?"":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const cap=s=>{s=String(s||"").trim();return s?s.charAt(0).toUpperCase()+s.slice(1):"";};
@@ -363,6 +363,7 @@ const PLATFORMS={
   josh:{name:"Josh Holyfield · RAW Tracker",def:"custom"},
   captionwriter:{name:"Caption Writer",def:"everyone"},
   mls:{name:"MLS Studio",def:"everyone"},
+  carousels:{name:"Carousel Studio (split carousels)",def:"everyone"},
   rchplanner:{name:"RCH Content Planner",def:"everyone"},
   renewplanner:{name:"Renew Staging Planner",def:"everyone"},
   ufplanner:{name:"Universal Furniture Planner",def:"everyone"},
@@ -380,6 +381,7 @@ const STUDIO=[
   {key:"josh",name:"Josh Holyfield · RAW Tracker",short:"RAW Tracker",url:"josh.html"},
   {key:"captionwriter",name:"Caption Writer",short:"Captions",url:"captions.html"},
   {key:"mls",name:"MLS Studio",short:"MLS Studio",url:"mls-studio.html"},
+  {key:"carousels",name:"Carousel Studio",short:"Carousels",url:"carousels.html"},
   {key:"brief",name:"Pre-Production Brief",short:"Brief",url:"brief.html"},
   {key:"rchplanner",name:"RCH Content Planner",short:"RCH Planner",url:"https://anomalycreativeco.github.io/Anomaly-x-RCH---Content-Planning/"},
   {key:"ufplanner",name:"Universal Furniture Planner",short:"UF Planner",url:"https://anomalycreativeco.github.io/Anomaly-x-Universal-Furniture-Planner/"},
@@ -398,7 +400,7 @@ const PIPE_URL=STUDIO[0].url;
 /* The dock groups them into four categories; a category with one visible item shows that item directly. */
 const ARES={key:"ares",name:"Ares Digital",short:"Ares ↗",url:"ares.html",direct:true};
 const DOCK=[
-  {cat:"Post",keys:["pipeline","josh","mls","captionwriter"]},
+  {cat:"Post",keys:["pipeline","josh","mls","carousels","captionwriter"]},
   {cat:"Planning",keys:["brief","rchplanner","ufplanner","renewplanner"]},
   {cat:"Clients",keys:["onboarding","relmap","tickets","iganalytics"]},
   {cat:"Business",keys:["automations","analytics","financials","ares"]}
@@ -563,7 +565,7 @@ function renderUser(){
    loaded once per sign-in (startLoaders); this only re-renders. */
 function applyAccess(){ renderDock(); renderReminders(); renderHome(); }
 function startLoaders(){
-  pullStats(); loadClients(); loadTickets(); loadMls(); loadJosh(); loadSocial(); loadToday(); loadReminders();
+  pullStats(); loadClients(); loadTickets(); loadMls(); loadCarousels(); loadJosh(); loadSocial(); loadToday(); loadReminders();
 }
 
 /* ───────── data ───────── */
@@ -571,6 +573,7 @@ let LASTTASKS=null, READY=false;
 let CLIENTS=[], HUB_SCHEDULE={}, HUB_SKIPS=new Set();
 let TICKETS=null, JOSH=null, SOCIAL=null;
 let MLS={jobs:[],hasDoc:false,err:""}, MLS_LOCAL=[], MLS_ON=false, mlsLocalTimer=null;
+let CAROUSELS={review:[],runner:null,errors:[]}, CAR_ON=false;
 let TODAY_EVENTS=[], TODAY_SYNCED=false;
 let REMS=[], REM_TAB="mine", TEAM=[], REM_MIGRATED=false;
 
@@ -668,6 +671,15 @@ function loadMls(){
   };
   local(); clearInterval(mlsLocalTimer); mlsLocalTimer=setInterval(local,15000);
 }
+/* Carousel Studio: carousels waiting for review, and whether the studio Mac is running the queue. */
+function loadCarousels(){
+  if(CAR_ON||!canSee("carousels")) return; CAR_ON=true;
+  try{
+    onSnapshot(query(collection(db,"carousels"),where("status","==","review")),s=>{CAROUSELS.review=s.docs.map(d=>({id:d.id,...d.data()}));renderHome();},()=>{});
+    onSnapshot(query(collection(db,"carouselJobs"),where("status","==","queued")),s=>{CAROUSELS.queued=s.size;renderHome();},()=>{});
+    onSnapshot(doc(db,"carouselRunner","status"),d=>{CAROUSELS.runner=d.exists()?d.data():null;renderHome();},()=>{});
+  }catch(e){}
+}
 function mlsRows(){
   const by={}; MLS.jobs.forEach(j=>{ by[j.id]=j; });
   MLS_LOCAL.forEach(j=>{ const r=by[j.id]; if(!r||(j.updated||0)>=(r.updated||0)) by[j.id]=Object.assign({},r||{},j,{local:true,editor:(r&&r.editor)||"this Mac"}); });
@@ -752,6 +764,15 @@ function computeNeeds(){
   if(canSee("josh")&&JOSH&&JOSH.un.length&&JOSH.oldest>=3){
     const n=JOSH.un.length, o=JOSH.oldest;
     out.push({text:`<b>Josh Holyfield</b> has ${nWord(n)} RAW ${n===1?"clip":"clips"} untouched, the oldest ${dayWord(o)}`,sev:o>=14?"red":o>=7?"amber":"sage",score:50+o,who:"",where:"RAW Tracker",open:()=>openApp("Josh Holyfield · RAW Tracker","josh.html")});
+  }
+  if(canSee("carousels")&&CAROUSELS.review.length){
+    const by={}; CAROUSELS.review.forEach(c=>{ (by[c.videoId]=by[c.videoId]||[]).push(c); });
+    Object.entries(by).forEach(([vid,cs])=>{ const n=cs.length;
+      out.push({text:`<b>${n} carousel${n===1?"":"s"}</b> waiting for review${cs[0].client?" · "+esc(cs[0].client==="josh"?"Josh Holyfield":cs[0].client==="sdunn"?"Stephen Dunn":cs[0].client):""}`,
+        sev:"amber",score:70+Math.min(n,10),who:"",where:"Carousel Studio",open:()=>openApp("Carousel Studio","carousels.html#review/"+encodeURIComponent(vid))}); });
+  }
+  if(team&&canSee("carousels")&&CAROUSELS.queued&&(!CAROUSELS.runner||Date.now()-Number(CAROUSELS.runner.at||0)>10*6e4)){
+    out.push({text:`<b>Carousel Studio</b> has ${nWord(CAROUSELS.queued)} queued ${CAROUSELS.queued===1?"job":"jobs"} and the studio Mac isn't answering`,sev:"red",score:90,who:"",where:"Carousel Studio",open:()=>openApp("Carousel Studio","carousels.html#mac")});
   }
   if(canSee("mls")) mlsRows().filter(j=>(j.status==="failed"||j.status==="interrupted")&&(team||String(j.editor||"").toLowerCase().startsWith(firstName()))).forEach(j=>{
     out.push({text:`<b>MLS Studio</b> ${esc(j.name||"shoot")} ${j.status==="failed"?"failed":"was interrupted"} on ${esc(j.editor||"an editor")}'s Mac`,sev:j.status==="failed"?"red":"amber",score:88,who:"",where:"MLS Studio",open:()=>openApp("MLS Studio","mls-studio.html")});

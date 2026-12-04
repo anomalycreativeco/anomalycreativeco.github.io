@@ -1,0 +1,67 @@
+{
+  "josh": {
+    "name": "Josh Holyfield",
+    "talent": "Josh",
+    "folder": "Josh Holyfield",
+    "look": {
+      "text": "#FFFFFF",
+      "highlight": {"mode": "box", "color": "#F7C531"},
+      "font": "Avenir Next Demi Bold",
+      "size": 52,
+      "lines": 2,
+      "divider": false,
+      "cta": "Follow for more"
+    },
+    "source": {
+      "project": "Josh Holyfield",
+      "paths": ["Client Facing/Stripped Long Form", "Client Facing/{Month YYYY}/Long Form"],
+      "note": "Stripped Long Form first; fall back to that month's Long Form."
+    },
+    "output": {
+      "folder": "Josh Holyfield / Client Facing / {Month YYYY} / Carousels",
+      "perCarousel": "topic",
+      "naming": "slug-nn",
+      "fileType": "png",
+      "when": "approve"
+    },
+    "slack": {"channel": "#josh-holyfield", "mode": "batch"},
+    "rules": [
+      "Guest podcasts: slide 1 always shows the host with a real line of his (his question or comment), and Josh with his own line.",
+      "Finished long-form only, never raw footage or short clips."
+    ],
+    "glossary": {"caspeptin": "kisspeptin", "cirm": "SERM", "on cameron": "on camera"}
+  },
+  "sdunn": {
+    "name": "Stephen Dunn",
+    "talent": "Stephen",
+    "folder": "SDUNN",
+    "look": {
+      "text": "#F7C531",
+      "highlight": {"mode": "none", "color": "#F7C531"},
+      "font": "Avenir Next Demi Bold",
+      "size": 52,
+      "lines": 2,
+      "divider": false,
+      "cta": "Follow for more"
+    },
+    "source": {
+      "project": "Stephen Dunn",
+      "paths": ["YouTube/Finished/Published"],
+      "note": "Finished, published YouTube edits."
+    },
+    "output": {
+      "folder": "https://next.frame.io/project/9bfa4ee5-93f1-4167-9458-29b35a703ede/93215ca8-321b-401b-a785-b33822c46149",
+      "folderPath": "Stephen Dunn / Social / Carousels",
+      "perCarousel": "topic",
+      "naming": "slug-nn",
+      "fileType": "png",
+      "when": "approve"
+    },
+    "slack": {"channel": "#stephen-dunn", "mode": "batch"},
+    "rules": [
+      "Finished edits only; they carry burned-in captions and title cards, so never use a frame with text on it.",
+      "The patio videos have title cards and B-roll: every panel must show Stephen."
+    ],
+    "glossary": {}
+  }
+}

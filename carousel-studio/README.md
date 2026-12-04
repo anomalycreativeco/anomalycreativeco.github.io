@@ -1,0 +1,81 @@
+# Carousel Studio
+
+Split-screen Instagram carousels from clients' finished long-form videos: 1080x1350 slides, two
+stills stacked per slide, one transcript line on each. Slides only: no captions or hashtags.
+
+- **Hub page:** `carousels.html` (dock: Post → Carousels). Start, Stories, Frames, Review, Clients,
+  and the Studio Mac panel (queue, storage, log). Works on a phone for review and approval.
+- **Runner:** `carousel-studio/runner.py` on the studio Mac (the M3). It works the
+  `carouselJobs` queue in Firestore, so anyone can start a carousel from any computer.
+- **Engine:** `carousel-studio/engine/` (scan, faces, textcheck, stories, render, pipeline),
+  grown out of the split-carousel tool's `carousel.py`.
+
+## What happens to a video
+
+1. **Pick client and video** (hub). The list comes from the client's Frame.io source folders; a
+   YouTube link also works for guest podcasts.
+2. **Download and transcribe** (M3). faster-whisper, about 35 s per minute of video.
+3. **Find people and camera angles** (M3, `scan.py`). Faces are found with YuNet and recognised
+   with SFace, so the count of people doesn't depend on the set. Each person's samples are grouped
+   into camera angles by framing and background. Side-by-side video calls are found when two people
+   share the screen, and each person's tile is cut out at its border. Burned-in captions turn on
+   text avoidance; zoom is set from the face size. With two people the hub asks once who the client
+   is; after that the M3 recognises the client's face on its own (kept only on the M3).
+4. **Find, write and rank stories** (Claude, `stories.py`). Three separate passes: find every
+   thread, write each one (hook, build, payoff), then grade them 1 to 10 on hook, build, payoff,
+   stands alone and faithful. The bar: 7 overall, nothing under 6, and the hard checks below.
+   Approvals and declines (with reasons) are fed back as examples, per client.
+5. **Pick calm frames** (M3, `faces.py`). MediaPipe's face landmarker reads each candidate:
+   eyes closed or half shut, mid-word, odd expression, looking away (relative to that camera),
+   eyes down, blur, text on screen. Slide 1 shows both people, or both angles of one person;
+   later panels show whoever says the line, and one person's two angles alternate top and bottom.
+   Claude then looks once more at every pinned face.
+6. **Render** (M3, `render.py`) with the client's look.
+7. **Review and approve** (hub). One sheet per video. Approvers: `carouselSettings/access`.
+   Decline drops a carousel; its reasons teach the grader.
+8. **Upload and tell Slack** (M3). Into the client's output folder, one folder per carousel named
+   by topic, files `topic-01.png …`. One Slack message per batch in the client's channel.
+
+## Checks
+
+- **Copy, word for word** (`textcheck.py`): each line is matched to where it was said near its
+  timing (joined sentences are matched one by one). Words never said fail the story; trimmed
+  hedges or negatives ("probably", "not", "almost") are warnings.
+- One highlight per slide, 1 to 3 words; 4 to 14 words a panel; fits at the client's size.
+- Slide 1 has both people when there are two.
+
+## Client configuration (`carouselClients/<key>`)
+
+Look (text colour, highlight box/colour/none, font, size, lines, divider, last-slide line),
+Frame.io source folders, output folder (link, or path with `{Month YYYY}`), per-carousel folder,
+file naming and type, when to upload, Slack channel, rules, Whisper spellings. Nothing about
+cameras. Seeds for Josh Holyfield and Stephen Dunn are in `seed-clients.json`.
+
+## Storage on the M3
+
+Source videos are deleted 7 days after the last carousel from them is approved or dropped, never
+while one is in progress; half-finished downloads straight away. Folder cap 150 GB, keeping 50 GB
+free; the oldest idle video goes first. Face sheets leave Firestore once a carousel is approved;
+full-size slides 90 days after upload. The runner only deletes inside its own work folder.
+
+## Install on the M3
+
+```bash
+zsh carousel-studio/install.sh
+```
+
+Then at http://localhost:8767 paste: the Anthropic API key, the Firestore service account key
+(Firebase console → Project settings → Service accounts → Generate new private key), and the
+Slack bot token (`chat:write`, invited to the client channels). Keys go to the Keychain. Frame.io
+uses MLS Studio's sign-in on the same Mac. Before go-live, merge `scripts/firestore-carousels.rules`
+into the live rules by hand.
+
+## Test without Firestore
+
+```bash
+/usr/bin/python3 carousel-studio/runner.py --local --stub import sdunn "~/Desktop/Claude/SDUNN/Split Carousels"
+/usr/bin/python3 carousel-studio/runner.py --local --stub
+```
+
+Open http://localhost:8767/carousels.html?local=1 (add `&as=someone@anomalycreativestudio.com`
+to see another person's view). `--stub` uses the imported carousels as drafts instead of calling Claude.

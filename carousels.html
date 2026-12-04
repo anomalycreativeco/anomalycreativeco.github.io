@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carousel Studio · Anomaly Studio Hub</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="logomark.png">
+<style>
+/* Carousel Studio: split-screen carousels from clients' long-form videos.
+   The page holds clients, stories, frames, review and approval in Firestore; the studio Mac (M3)
+   does the heavy work from the carouselJobs queue (carousel-studio/runner.py).
+   Dark light-table: the slides carry the colour; carousel yellow marks the one next action. */
+:root{color-scheme:dark;--bg:#0C0D0E;--card:#161819;--card2:#1E2123;--ink:#F2F3F3;--mid:#A3A9AD;--faint:#6B7175;--line:rgba(255,255,255,.09);--yel:#F7C531;--sage:#8FB3AC;--red:#E0785C;--amber:#D6A758}
+:root[data-theme=light]{color-scheme:light;--bg:#E9E9E6;--card:#F6F6F4;--card2:#FFFFFF;--ink:#16181A;--mid:#5D6165;--faint:#93979B;--line:rgba(0,0,0,.09);--sage:#3C7A6E;--red:#B4472E;--amber:#9A6B14}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+img{max-width:100%;display:block}
+[hidden]{display:none!important}
+a{color:inherit}
+.bar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:10px max(3vw,16px);background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:17px;letter-spacing:-.01em;text-decoration:none}
+.brand img{width:24px;height:24px;object-fit:contain}
+.tabs{display:flex;gap:4px;flex-wrap:wrap}
+.tabs a{color:var(--mid);text-decoration:none;font-weight:600;font-size:14px;padding:8px 12px;border-radius:999px}
+.tabs a.on{background:var(--card2);color:var(--ink)}
+.q{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mid);background:none;border:0;cursor:pointer;padding:6px 8px;border-radius:999px}
+.q:hover{background:var(--card2)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none}
+.dot.on{background:var(--sage);box-shadow:0 0 0 3px color-mix(in srgb,var(--sage) 25%,transparent)}
+.dot.busy{background:var(--yel)}.dot.off{background:var(--red)}
+main{padding:22px max(3vw,16px) 90px;max-width:1320px;margin:0 auto}
+.screen{display:none}.screen.on{display:block}
+h1{font-size:clamp(26px,3.4vw,36px);line-height:1.08;letter-spacing:-.02em;margin:0 0 6px}
+h2{font-size:19px;margin:0 0 10px;letter-spacing:-.01em}
+.sub{color:var(--mid);margin:0 0 18px;max-width:75ch}
+.card{background:var(--card);border-radius:18px;padding:16px 18px}
+.btn{border:0;cursor:pointer;border-radius:999px;padding:10px 16px;font-weight:650;background:var(--card2);min-height:44px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn.go{background:var(--yel);color:#141414}
+.btn.big{font-size:17px;padding:14px 26px}
+.btn.ghost{background:transparent;border:1px solid var(--line)}
+.btn.sm{min-height:34px;padding:5px 12px;font-size:13.5px}
+.btn:disabled{opacity:.45;cursor:default}
+.btn:focus-visible,a:focus-visible,.cand:focus-visible,[contenteditable]:focus-visible{outline:2px solid var(--yel);outline-offset:2px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:600;border-radius:999px;padding:3px 9px;background:var(--card2);color:var(--mid);white-space:nowrap}
+.chip.ok{color:var(--sage)}.chip.warn{color:var(--amber)}.chip.bad{color:var(--red)}
+.note{font-size:12.5px;color:var(--faint);margin-top:14px}
+.muted{color:var(--mid)}.small{font-size:13.5px}
+.empty{color:var(--mid);padding:22px;text-align:center;background:var(--card);border-radius:18px}
+.err{color:var(--red);font-size:13.5px}
+/* gate */
+.gate{min-height:100vh;display:grid;place-items:center;padding:16px}
+.gate .card{max-width:420px;text-align:center;padding:28px}
+/* start */
+.startg{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px;align-items:start}
+.clients{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.cl{border:1px solid var(--line);background:var(--card2);border-radius:14px;padding:10px 14px;cursor:pointer;font-weight:600;min-height:44px}
+.cl.on{border-color:var(--yel);box-shadow:inset 0 0 0 1px var(--yel)}
+.vids{display:grid;gap:8px;max-height:420px;overflow:auto}
+.vid{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 14px;border-radius:14px;background:var(--card2);cursor:pointer;border:1px solid transparent}
+.vid.on{border-color:var(--yel)}
+.vid input{accent-color:var(--yel);width:18px;height:18px}
+.vid b{display:block;overflow-wrap:anywhere;font-weight:600}
+.vid small{color:var(--mid)}
+.inp{width:100%;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:16px}
+.job{border-top:1px solid var(--line);padding:14px 0}
+.job:first-child{border-top:0;padding-top:4px}
+.prog{height:8px;border-radius:99px;background:var(--card2);overflow:hidden;margin:8px 0 4px}
+.prog i{display:block;height:100%;background:var(--yel);border-radius:99px}
+.faces{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap}
+.face{width:122px;border-radius:14px;overflow:hidden;background:var(--card2);border:2px solid transparent;cursor:pointer;padding:0;text-align:left}
+.face.on{border-color:var(--yel)}
+.face span{display:block;padding:6px 8px;font-size:13px;font-weight:600}
+.face img{aspect-ratio:1;object-fit:cover;width:100%;background:#000}
+/* stories */
+.storyg{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px;align-items:start}
+.story{background:var(--card);border-radius:18px;padding:14px 16px;margin-bottom:10px;border:1px solid transparent}
+.story.kept{border-color:color-mix(in srgb,var(--yel) 55%,transparent)}
+.story.skipped{opacity:.6}
+.sh{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:start}
+.rank{font-size:22px;font-weight:750;color:var(--faint);text-align:center}
+.score{font-size:24px;font-weight:750;line-height:1;text-align:right}
+.score small{display:block;font-size:11.5px;color:var(--mid);font-weight:600;margin-top:4px}
+.thread{font-weight:650;margin:0 0 3px}
+.hook{color:var(--mid);font-size:14px;margin:0}
+.bars{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:12px 0 4px}
+.bars div{font-size:11.5px;color:var(--mid)}
+.bars em{display:block;height:5px;border-radius:9px;background:var(--card2);margin-top:4px;overflow:hidden}
+.bars em i{display:block;height:100%;background:var(--sage)}
+.lines{display:none;margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.story.open .lines{display:block}
+.ln{display:grid;grid-template-columns:70px minmax(0,1fr);gap:10px;padding:6px 0;font-size:14.5px}
+.ln>span:first-child{color:var(--faint);font-size:12.5px;padding-top:3px}
+.ed{border-radius:8px;padding:2px 6px;margin:-2px -6px;display:block}
+.ed:hover{background:var(--card2)}
+.ed:focus{outline:1px solid var(--yel);background:var(--card2)}
+.ln.sel .ed{box-shadow:inset 3px 0 0 var(--yel)}
+.flag{display:block;font-size:12.5px;margin-top:3px}
+.flag.r{color:var(--red)}.flag.a{color:var(--amber)}
+mark{background:var(--yel);color:#141414;border-radius:4px;padding:0 3px}
+.sa{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center}
+.trans{position:sticky;top:76px;max-height:calc(100vh - 100px);overflow:auto}
+.trans p{font-size:14px;color:var(--mid);margin:0 0 10px;cursor:text}
+.trans p.hit{color:var(--ink)}
+.trans time{display:block;font-size:11.5px;color:var(--faint)}
+details.miss{margin-top:16px}
+details.miss summary{cursor:pointer;color:var(--mid);font-weight:600;padding:8px 0}
+.mi{padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+.mi i{color:var(--amber);font-style:normal}
+/* frames */
+.frg{display:grid;grid-template-columns:200px minmax(0,1fr) 280px;gap:20px;align-items:start}
+.strip{display:grid;gap:8px}
+.sl{border-radius:10px;overflow:hidden;border:2px solid transparent;cursor:pointer;position:relative;background:#000;padding:0}
+.sl.on{border-color:var(--yel)}
+.sl span{position:absolute;left:6px;top:6px;font-size:11px;font-weight:700;background:rgba(0,0,0,.6);color:#fff;border-radius:99px;padding:2px 7px}
+.pan{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.pan button{border:1px solid var(--line);background:var(--card2);border-radius:999px;padding:8px 14px;cursor:pointer;font-weight:600;min-height:44px}
+.pan button.on{border-color:var(--yel)}
+.line{font-size:18px;font-weight:650;margin:0 0 14px}
+.cands{display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:10px}
+.cand{position:relative;border-radius:14px;overflow:hidden;background:#000;border:2px solid transparent;cursor:pointer;padding:0}
+.cand img{aspect-ratio:1;object-fit:cover;width:100%}
+.cand.bad img{opacity:.42}
+.cand.pin{border-color:var(--yel)}
+.cand .lab{position:absolute;left:6px;right:6px;bottom:6px;font-size:11.5px;font-weight:700;border-radius:8px;padding:3px 6px;background:rgba(0,0,0,.72);color:#9fd3c7;text-align:left}
+.cand.bad .lab{color:#ffb39f}
+.cand .pinb{position:absolute;right:6px;top:6px;background:var(--yel);color:#141414;font-size:11px;font-weight:800;border-radius:99px;padding:2px 8px;display:none}
+.cand.pin .pinb{display:block}
+.prev{position:sticky;top:76px}
+.prev img{border-radius:12px;background:#000}
+/* review */
+.rhead{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:12px}
+.sheet{display:grid;gap:12px}
+.car{background:var(--card);border-radius:18px;padding:14px 16px}
+.car.ap{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--sage) 70%,transparent)}
+.car.dc{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--amber) 70%,transparent)}
+.car.dc .thumbs{opacity:.35}
+.ct{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start;margin-bottom:10px}
+.ct p{margin:0}
+.thumbs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.thumbs.n6{grid-template-columns:repeat(6,minmax(0,1fr))}
+.th{padding:0;border:0;background:#000;border-radius:8px;overflow:hidden;cursor:zoom-in;position:relative;aspect-ratio:4/5}
+.th img{width:100%;height:100%;object-fit:cover}
+.th .fl{position:absolute;top:5px;right:5px;width:20px;height:20px;border-radius:50%;background:var(--amber);color:#141414;font-size:12px;font-weight:800;display:grid;place-items:center}
+.acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+.dnote{display:none;margin-top:10px;gap:8px;flex-wrap:wrap;align-items:center}
+.car.dco .dnote{display:flex}
+.why{border:1px solid var(--line);background:var(--card2);border-radius:999px;padding:6px 12px;cursor:pointer;font-weight:600;font-size:13.5px;min-height:36px}
+.why.on{border-color:var(--red);color:var(--red)}
+.topic{color:var(--ink);border-bottom:1px dashed var(--faint);padding:0 2px}
+.status{font-size:13px;font-weight:700}
+.lb{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.9);display:none;align-items:center;justify-content:center;gap:14px;padding:16px}
+.lb.on{display:flex}
+.lb img{max-height:calc(100vh - 80px);width:auto;border-radius:10px}
+.lb .nav{background:rgba(255,255,255,.12);color:#fff;border:0;border-radius:50%;width:48px;height:48px;font-size:22px;cursor:pointer;flex:none}
+.lb .x{position:absolute;top:14px;right:16px}
+.lb .cap{position:absolute;bottom:14px;left:0;right:0;text-align:center;color:#ddd;font-size:14px;padding:0 16px}
+/* clients */
+.cfg{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+.f label{display:block;font-size:12.5px;color:var(--mid);font-weight:600;margin-bottom:4px}
+.f input,.f select,.f textarea{width:100%;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:9px 11px;font-size:16px}
+.f.w{grid-column:1/-1}
+.sw{display:flex;gap:8px;align-items:center}
+.sw i{width:28px;height:28px;border-radius:8px;flex:none;border:1px solid var(--line)}
+.mock{position:relative;border-radius:12px;overflow:hidden;aspect-ratio:4/5;background:linear-gradient(180deg,#3a4146,#1d2124 50%,#30302b 50%,#141414)}
+.mock p{position:absolute;left:8%;right:8%;margin:0;text-align:center;font:600 16px/1.2 "Avenir Next",Avenir,-apple-system,sans-serif;text-shadow:0 2px 6px #000}
+.msg{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:14.5px;white-space:pre-line}
+/* mac */
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-top:1px solid var(--line);vertical-align:top}
+th{font-size:12.5px;color:var(--mid);font-weight:600;border-top:0}
+td.n{text-align:right;white-space:nowrap}
+.scroll{overflow-x:auto}
+pre.log{white-space:pre-wrap;font-size:12px;color:var(--mid);max-height:260px;overflow:auto;background:var(--card2);border-radius:12px;padding:10px 12px}
+@media(max-width:1000px){.frg{grid-template-columns:150px minmax(0,1fr)}.frg .prev{display:none}.storyg,.startg,.cfg{grid-template-columns:minmax(0,1fr)}.trans{position:static;max-height:420px}}
+@media(max-width:640px){.q{margin-left:0;width:100%}.frg{grid-template-columns:minmax(0,1fr)}.strip{grid-auto-flow:column;grid-auto-columns:84px;overflow-x:auto}.thumbs,.thumbs.n6{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}.th{flex:0 0 42%;scroll-snap-align:start}.bars{grid-template-columns:repeat(3,minmax(0,1fr))}.ct{grid-template-columns:minmax(0,1fr)}.acts{justify-content:flex-start}.fields{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:no-preference){.prog i{transition:width .6s ease}}
+</style>
+</head>
+<body>
+<div class="gate" id="gate"><div class="card">
+  <h1 id="gateTitle" style="font-size:26px">Carousel Studio</h1>
+  <p class="muted" id="gateMsg">Sign in with your studio Google account.</p>
+  <div class="row" style="justify-content:center;margin-top:14px"><button class="btn go" id="gGoogle">Sign in with Google</button><button class="btn ghost" id="gOut" hidden>Sign out</button></div>
+</div></div>
+
+<div id="app" hidden>
+<header class="bar">
+  <a class="brand" href="index.html"><img src="logomark-white.png" alt="">Carousel Studio</a>
+  <nav class="tabs" id="tabs">
+    <a href="#start" data-s="start">Start</a><a href="#stories" data-s="stories">Stories</a><a href="#frames" data-s="frames">Frames</a><a href="#review" data-s="review">Review</a><a href="#clients" data-s="clients">Clients</a>
+  </nav>
+  <button class="q" id="macBtn" title="Studio Mac: queue and storage"><i class="dot" id="macDot"></i><span id="macTxt">Studio Mac: checking</span></button>
+</header>
+<main>
+<p class="err" id="loadErr" hidden></p>
+
+<!-- START -->
+<section class="screen" id="s-start">
+  <h1>Make carousels</h1>
+  <p class="sub">Pick a client and a finished video. Everything after that runs on the studio Mac: download, transcribe, find people and angles, find and rank stories, pick calm frames, render.</p>
+  <div class="startg">
+    <div class="card">
+      <div class="clients" id="clientChips"></div>
+      <div class="row" style="justify-content:space-between"><p class="small muted" id="srcPath" style="margin:0 0 10px"></p><button class="btn ghost sm" id="srcRefresh">Refresh list</button></div>
+      <div class="vids" id="vids"></div>
+      <div style="margin-top:10px;display:grid;gap:8px">
+        <input class="inp" id="yt" placeholder="Or paste a YouTube link (guest podcasts)" aria-label="YouTube link">
+        <input class="inp" id="localPath" placeholder="Test mode: a video path on the studio Mac" aria-label="Local video path" hidden>
+      </div>
+      <div class="row" style="margin-top:16px;justify-content:space-between">
+        <span class="small muted" id="makeHint">Choose a video above.</span>
+        <button class="btn go big" id="make" disabled>Make carousels</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>In progress</h2>
+      <div id="jobs"></div>
+    </div>
+  </div>
+</section>
+
+<!-- STORIES -->
+<section class="screen" id="s-stories">
+  <div class="row" style="justify-content:space-between;align-items:flex-start">
+    <div><h1 id="stTitle">Stories</h1><p class="sub" id="stSub"></p></div>
+    <select class="inp" id="stVideo" style="max-width:340px" aria-label="Video"></select>
+  </div>
+  <div class="storyg">
+    <div>
+      <div id="stories"></div>
+      <details class="miss" id="missWrap"><summary id="missSum"></summary><div id="miss"></div></details>
+      <div class="row" style="margin-top:16px;justify-content:flex-end"><span id="keptN" class="muted small"></span><a class="btn go big" id="toReview" href="#review">Review</a></div>
+    </div>
+    <aside class="card trans" id="trans"><h2>Transcript</h2><p class="small" style="color:var(--faint)">Click a line on the left, then select words here and press Use selection to replace it.</p><div class="row" style="margin-bottom:10px"><button class="btn sm" id="useSel" disabled>Use selection</button><span class="small muted" id="selHint"></span></div><div id="transBody"></div></aside>
+  </div>
+</section>
+
+<!-- FRAMES -->
+<section class="screen" id="s-frames">
+  <div class="row" style="justify-content:space-between;align-items:flex-start">
+    <div><h1 id="frTitle">Frames</h1><p class="sub">The calmest eyes-open frame is already pinned on every panel. Click another face to swap it; the slide re-renders on the studio Mac.</p></div>
+    <select class="inp" id="frCar" style="max-width:340px" aria-label="Carousel"></select>
+  </div>
+  <div class="frg">
+    <div class="strip" id="strip"></div>
+    <div>
+      <div class="pan" id="pan"><button data-p="top" class="on">Top panel</button><button data-p="bottom">Bottom panel</button></div>
+      <p class="line" id="frLine"></p>
+      <div class="cands" id="cands"></div>
+      <p class="note" id="frNote"></p>
+    </div>
+    <aside class="prev"><img id="frPrev" alt="Slide preview"><p class="small muted" id="frClaude" style="margin-top:10px"></p><a class="btn go" href="#review" style="width:100%;margin-top:10px">Review</a></aside>
+  </div>
+</section>
+
+<!-- REVIEW -->
+<section class="screen" id="s-review">
+  <div class="rhead">
+    <div><h1 id="rvTitle">Review</h1><p class="sub" style="margin:0" id="rvSub"></p></div>
+    <div class="row"><select class="inp" id="rvVideo" style="max-width:300px" aria-label="Video"></select><span id="apN" class="muted small"></span><button class="btn go big" id="apAll">Approve all passing</button></div>
+  </div>
+  <div class="sheet" id="sheet"></div>
+  <p class="note" id="rvNote"></p>
+</section>
+
+<!-- CLIENTS -->
+<section class="screen" id="s-clients">
+  <div class="clients" id="cfgTabs"></div>
+  <h1 id="cfgName">Client</h1>
+  <p class="sub">The look, where finished carousels go, who gets told, and the rules. People and camera angles are found per video, so nothing here is about cameras.</p>
+  <div class="cfg">
+    <div>
+      <div class="card"><h2>Look</h2><div class="fields">
+        <div class="f"><label for="cText">Text colour</label><div class="sw"><i id="cTextSw"></i><input id="cText"></div></div>
+        <div class="f"><label for="cHl">Highlight for {braced} words</label><select id="cHl"><option value="box">Box, dark text</option><option value="color">Colour only</option><option value="none">None</option></select></div>
+        <div class="f"><label for="cHlCol">Highlight colour</label><div class="sw"><i id="cHlSw"></i><input id="cHlCol"></div></div>
+        <div class="f"><label for="cFont">Font</label><select id="cFont"></select></div>
+        <div class="f"><label for="cSize">Text size (px)</label><input id="cSize" type="number" min="36" max="72"></div>
+        <div class="f"><label for="cLines">Max lines per panel</label><input id="cLines" type="number" min="1" max="4"></div>
+        <div class="f"><label for="cCta">Last slide line</label><input id="cCta"></div>
+        <div class="f"><label for="cDiv">Divider between frames</label><select id="cDiv"><option value="0">None</option><option value="1">Thin accent stripe</option></select></div>
+      </div></div>
+      <div class="card" style="margin-top:14px"><h2>Source and output</h2><div class="fields">
+        <div class="f"><label for="cProj">Frame.io project</label><input id="cProj"></div>
+        <div class="f"><label for="cTalent">Client's first name (as speaker)</label><input id="cTalent"></div>
+        <div class="f w"><label for="cSrc">Source folders, in order of preference (one per line, {Month YYYY} allowed)</label><textarea id="cSrc" rows="2"></textarea></div>
+        <div class="f w"><label for="cOut">Upload approved carousels to (Frame.io folder link, or Project / folder path with {Month YYYY})</label><input id="cOut"><small class="muted small" id="cOutR" style="display:block;margin-top:4px"></small></div>
+        <div class="f"><label for="cPer">Folder for each carousel</label><select id="cPer"><option value="topic">Its own folder, named by topic</option><option value="none">Straight into the folder</option></select></div>
+        <div class="f"><label for="cNaming">File names</label><select id="cNaming"><option value="slug-nn">topic-01.png (topic, slide number)</option><option value="nn">01.png</option></select></div>
+        <div class="f"><label for="cType">File type</label><select id="cType"><option value="png">PNG</option><option value="jpg">JPG</option></select></div>
+        <div class="f"><label for="cWhen">When</label><select id="cWhen"><option value="approve">As soon as it's approved</option><option value="manual">When someone presses Upload</option></select></div>
+      </div><div class="row" style="margin-top:10px"><button class="btn sm" id="cCheck">Check folder link</button></div></div>
+      <div class="card" style="margin-top:14px"><h2>Slack</h2><div class="fields">
+        <div class="f"><label for="cCh">Post in</label><input id="cCh" placeholder="#client-channel"></div>
+        <div class="f"><label for="cSl">Send</label><select id="cSl"><option value="batch">One message per batch of uploads</option><option value="off">Don't post</option></select></div>
+        <div class="f w"><label>Message preview</label><div class="msg" id="cMsg"></div></div>
+      </div><p class="small muted" style="margin:10px 0 0">Posted by the studio's Slack app after the upload finishes, never before. Approvals within a few minutes of each other go out as one message.</p></div>
+      <div class="card" style="margin-top:14px"><h2>Rules and spellings</h2><div class="fields">
+        <div class="f w"><label for="cRules">Rules for this client (one per line)</label><textarea id="cRules" rows="4"></textarea></div>
+        <div class="f w"><label for="cGloss">Whisper spellings to fix (one per line: heard = correct)</label><textarea id="cGloss" rows="3"></textarea></div>
+      </div>
+      <div class="row" style="margin-top:14px;justify-content:flex-end"><span class="small muted" id="cSaveMsg"></span><button class="btn go" id="cSave">Save</button></div></div>
+    </div>
+    <div><div class="mock" id="cMock"><p id="pv1" style="bottom:56%"></p><p id="pv2" style="bottom:7%"></p></div><p class="note">Preview of the look.</p></div>
+  </div>
+</section>
+
+<!-- STUDIO MAC -->
+<section class="screen" id="s-mac">
+  <h1>Studio Mac</h1>
+  <p class="sub" id="macSub"></p>
+  <div class="startg">
+    <div class="card"><h2>Queue</h2><div class="scroll"><table><thead><tr><th>Job</th><th>For</th><th>Status</th><th class="n">When</th></tr></thead><tbody id="qBody"></tbody></table></div></div>
+    <div class="card"><h2>Storage</h2><p class="small muted" id="stoSub"></p><div class="scroll"><table><thead><tr><th>Video</th><th class="n">GB</th><th></th></tr></thead><tbody id="stoBody"></tbody></table></div>
+      <h2 style="margin-top:16px">Deleted</h2><div class="scroll"><table><tbody id="delBody"></tbody></table></div></div>
+  </div>
+  <div class="card" style="margin-top:20px"><h2>Log</h2><pre class="log" id="macLog"></pre><p class="small muted">Keys and the work folder are set on the studio Mac itself, at localhost:8767.</p></div>
+</section>
+</main>
+
+<div class="lb" id="lb" role="dialog" aria-label="Slide full size">
+  <button class="nav" id="lbP" aria-label="Previous slide">‹</button>
+  <img id="lbI" alt="">
+  <button class="nav" id="lbN" aria-label="Next slide">›</button>
+  <button class="nav x" id="lbX" aria-label="Close">×</button>
+  <div class="cap" id="lbC"></div>
+</div>
+</div>
+
+<script type="module">
+const $=s=>document.querySelector(s);
+const $$=s=>[...document.querySelectorAll(s)];
+const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const hl=t=>esc(t).replace(/\{([^}]*)\}/g,"<mark>$1</mark>");
+const plain=t=>String(t||"").replace(/[{}]/g,"");
+const safeImg=v=>typeof v==="string"&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v)?v:"";
+const ms=v=>typeof v==="number"?v:(v&&v.toMillis?v.toMillis():0);
+function ago(v){const t=ms(v);if(!t)return "";const m=Math.round((Date.now()-t)/6e4);if(m<1)return "just now";if(m<60)return m+" min ago";const h=Math.round(m/60);if(h<36)return h+" h ago";return Math.round(h/24)+" days ago";}
+const monthName=()=>new Date().toLocaleString("en-US",{month:"long",year:"numeric"});
+const OWNERS=["daniel@anomalycreativestudio.com","info@anomalycreativestudio.com"];
+const FONTS=["Avenir Next Demi Bold","Avenir Next Bold","Helvetica Neue Bold","Futura Medium","Georgia Bold","Times New Roman Bold","Didot Bold"];
+const PARTS=[["hook","Hook"],["build","Build"],["payoff","Payoff"],["alone","Stands alone"],["faithful","Faithful"]];
+const WHY=["Weak hook","No real payoff","Doesn't stand alone","Bad face","Copy off","Repeats another"];
+const LOCAL=new URLSearchParams(location.search).has("local");
+try{const t=localStorage.getItem("hub-theme");if(t==="light")document.documentElement.setAttribute("data-theme","light");}catch(e){}
+
+/* ───────── data layer: Firestore in the hub, the runner's test database with ?local=1 ───────── */
+let DB, USER_EMAIL="";
+function localDB(){
+  const H={"X-Carousel-Runner":"1","Content-Type":"application/json"};
+  const enc=p=>"/db/"+p.split("/").map(encodeURIComponent).join("/");
+  const get=async p=>{const r=await fetch(enc(p),{headers:H});if(!r.ok)throw new Error("db "+r.status);return r.json();};
+  const post=async(p,b)=>{const r=await fetch(enc(p),{method:"POST",headers:H,body:JSON.stringify(b)});const j=await r.json();if(!r.ok)throw new Error(j.error||("db "+r.status));return j;};
+  const poll=(fn,cb)=>{let last="",stop=false;const tick=async()=>{if(stop)return;try{const v=await fn();const s=JSON.stringify(v);if(s!==last){last=s;cb(v);}}catch(e){console.warn(e);}if(!stop)setTimeout(tick,1500);};tick();return()=>{stop=true;};};
+  return {
+    get:async p=>(await get(p)).doc,
+    list:async c=>(await get(c)).docs.map(d=>({id:d.id,...d.data})),
+    set:(p,d,merge)=>post(p,{op:"set",data:d,merge:!!merge}),
+    update:(p,d)=>post(p,{op:"update",data:d}),
+    add:async(c,d)=>(await post(c,{op:"add",data:d})).id,
+    watchDoc:(p,cb)=>poll(async()=>(await get(p)).doc,cb),
+    watchCol:(c,cb,f)=>poll(async()=>(await get(c)).docs.map(d=>({id:d.id,...d.data})).filter(d=>!f||d[f[0]]===f[1]),cb),
+  };
+}
+async function fireDB(){
+  const A=await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
+  const U=await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js");
+  const F=await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
+  const app=A.initializeApp({apiKey:"AIzaSyDqSNiF9EP_rV2rDRo1lf7IFqrKVPQ6tgw",authDomain:"anomaly-post-pipeline.firebaseapp.com",projectId:"anomaly-post-pipeline",appId:"1:657647176747:web:cee710794e2b04a3572e6e"});
+  const auth=U.getAuth(app),db=F.getFirestore(app);
+  const ref=p=>F.doc(db,...p.split("/")),col=c=>F.collection(db,...c.split("/"));
+  const api={
+    get:async p=>{const d=await F.getDoc(ref(p));return d.exists()?d.data():null;},
+    list:async c=>(await F.getDocs(col(c))).docs.map(d=>({id:d.id,...d.data()})),
+    set:(p,d,merge)=>F.setDoc(ref(p),d,merge?{merge:true}:undefined),
+    update:(p,d)=>F.updateDoc(ref(p),d),
+    add:async(c,d)=>(await F.addDoc(col(c),d)).id,
+    watchDoc:(p,cb)=>F.onSnapshot(ref(p),d=>cb(d.exists()?d.data():null),loadFail),
+    watchCol:(c,cb,f)=>F.onSnapshot(f?F.query(col(c),F.where(f[0],"==",f[1])):col(c),s=>cb(s.docs.map(d=>({id:d.id,...d.data()}))),loadFail),
+  };
+  $("#gGoogle").onclick=async()=>{try{await U.signInWithPopup(auth,new U.GoogleAuthProvider());}catch(e){$("#gateMsg").textContent="Sign-in failed: "+(e.code||e.message);}};
+  $("#gOut").onclick=()=>U.signOut(auth);
+  U.onAuthStateChanged(auth,async u=>{
+    if(!u){$("#gate").hidden=false;$("#app").hidden=true;$("#gGoogle").hidden=false;$("#gOut").hidden=true;return;}
+    USER_EMAIL=(u.email||"").toLowerCase();
+    let ok=OWNERS.includes(USER_EMAIL);
+    if(!ok&&USER_EMAIL.endsWith("@anomalycreativestudio.com")){
+      try{const a=await api.get("hub/access");const c=((a||{}).platforms||{}).carousels||{mode:"everyone"};
+        ok=c.mode==="everyone"||(c.mode==="custom"&&(c.emails||[]).map(e=>e.toLowerCase()).includes(USER_EMAIL));}catch(e){ok=true;}
+    }
+    if(!ok){$("#gateTitle").textContent="Restricted";$("#gGoogle").hidden=true;$("#gOut").hidden=false;$("#gateMsg").textContent="Signed in as "+USER_EMAIL+". This account can't open Carousel Studio.";return;}
+    $("#gate").hidden=true;$("#app").hidden=false;start();
+  });
+  return api;
+}
+function loadFail(e){console.error(e);const l=$("#loadErr");l.textContent="Couldn't load ("+(e.code||e.message)+").";l.hidden=false;}
+
+/* ───────── state ───────── */
+const S={clients:{},videos:[],carousels:[],runner:null,storage:null,jobs:[],access:{approvers:[]},source:{},
+  client:null,video:null,car:null,slide:0,panel:"top",selLine:null,decl:{},faces:{},previews:{},transcript:{}};
+const isOwner=()=>OWNERS.includes(USER_EMAIL);
+const isApprover=()=>isOwner()||(S.access.approvers||[]).map(x=>x.toLowerCase()).includes(USER_EMAIL);
+const stamp=()=>Date.now();
+const clientName=k=>(S.clients[k]||{}).name||k;
+const videoTitle=v=>v?(v.title||(v.source||{}).name||v.id):"";
+const carsOf=vid=>S.carousels.filter(c=>c.videoId===vid);
+async function queue(job){await DB.add("carouselJobs",{...job,status:"queued",by:USER_EMAIL,createdAt:stamp()});}
+function toast(msg){const l=$("#loadErr");l.textContent=msg;l.hidden=false;setTimeout(()=>l.hidden=true,6000);}
+
+function start(){
+  DB.watchDoc("carouselSettings/access",a=>{S.access=a||{approvers:[]};render();});
+  DB.watchCol("carouselClients",cs=>{S.clients={};cs.forEach(c=>S.clients[c.id]=c);if(S.wantClient&&S.clients[S.wantClient]){S.client=S.wantClient;S.wantClient=null;}if(!S.client||!S.clients[S.client])S.client=Object.keys(S.clients).sort()[0]||null;watchSource();render();});
+  DB.watchCol("carouselVideos",vs=>{S.videos=vs.sort((a,b)=>ms(b.updatedAt)-ms(a.updatedAt));render();});
+  DB.watchCol("carousels",cs=>{S.carousels=cs;render();});
+  DB.watchDoc("carouselRunner/status",r=>{S.runner=r;renderMac();});
+  DB.watchDoc("carouselRunner/storage",r=>{S.storage=r;renderMac();});
+  DB.watchCol("carouselJobs",j=>{S.jobs=j.sort((a,b)=>ms(b.createdAt)-ms(a.createdAt)).slice(0,60);renderMac();renderStart();});
+  route();
+}
+let srcUnsub=null,srcFor=null;
+function watchSource(){if(!S.client||srcFor===S.client)return;srcFor=S.client;if(srcUnsub)srcUnsub();srcUnsub=DB.watchDoc(`carouselClients/${S.client}/meta/source`,d=>{S.source[srcFor]=d;renderStart();});}
+
+/* ───────── routing ───────── */
+const SCREENS=["start","stories","frames","review","clients","mac"];
+function route(){
+  const [name,arg]=location.hash.slice(1).split("/");
+  const n=SCREENS.includes(name)?name:"start";
+  if(arg){const a=decodeURIComponent(arg);if(n==="frames")S.car=S.wantCar=a;else if(n==="clients")S.client=S.wantClient=a;else S.video=S.wantVideo=a;}
+  SCREENS.forEach(x=>$("#s-"+x).classList.toggle("on",x===n));
+  $$("#tabs a").forEach(a=>a.classList.toggle("on",a.dataset.s===n));
+  S.screen=n;render();window.scrollTo(0,0);
+}
+window.addEventListener("hashchange",route);
+function render(){({start:renderStart,stories:renderStories,frames:renderFrames,review:renderReview,clients:renderClients,mac:renderMac}[S.screen]||(()=>{}))();renderMacPill();}
+
+/* ───────── studio Mac pill ───────── */
+function renderMacPill(){
+  const r=S.runner,dot=$("#macDot"),txt=$("#macTxt");
+  const online=r&&Date.now()-ms(r.at)<90000;
+  const queued=S.jobs.filter(j=>j.status==="queued").length;
+  dot.className="dot "+(!r?"":online?(r.job?"busy":"on"):"off");
+  txt.textContent=!r?"Studio Mac: not seen yet":!online?`Studio Mac offline since ${ago(r.at)}`:r.job?`Studio Mac working · ${queued} waiting`:`Studio Mac online${queued?` · ${queued} waiting`:" · idle"}`;
+}
+$("#macBtn").onclick=()=>{location.hash="mac";};
+
+/* ───────── START ───────── */
+let pickedFile=null;
+const STATUS_TXT={queued:"Queued",downloading:"Downloading",transcribing:"Transcribing",analysing:"Analysing",needs_client:"Needs you",drafting:"Finding stories",framing:"Picking frames",ready:"Ready",error:"Error"};
+function renderStart(){
+  if(S.screen!=="start")return;
+  const keys=Object.keys(S.clients).sort((a,b)=>clientName(a).localeCompare(clientName(b)));
+  $("#clientChips").innerHTML=keys.map(k=>`<button class="cl${k===S.client?" on":""}" data-k="${esc(k)}">${esc(clientName(k))}</button>`).join("")||`<span class="muted">No clients yet.</span>`;
+  const c=S.clients[S.client]||{};
+  const src=S.source[S.client];
+  $("#srcPath").textContent=(c.source||{}).paths?`Frame.io · ${(c.source.project||c.name)} / ${(c.source.paths||[]).map(p=>p.replace("{Month YYYY}",monthName())).join("  then  ")}`:"";
+  const files=(src&&src.files)||[];
+  const made=new Set(S.videos.map(v=>((v.source||{}).fileId)));
+  $("#vids").innerHTML=files.length?files.map((f,i)=>`<label class="vid${pickedFile===f.fileId?" on":""}"><input type="radio" name="v" value="${esc(f.fileId)}" ${pickedFile===f.fileId?"checked":""}><span><b>${esc(f.name)}</b><small>${esc(f.folder||"")} · ${f.size?Math.round(f.size/1e6)+" MB · ":""}${esc(ago(Date.parse(f.created)))}</small></span><span class="chip${made.has(f.fileId)?" ok":""}">${made.has(f.fileId)?"Done before":i===0?"Newest":""}</span></label>`).join("")
+    :`<p class="muted small">${src?"No videos found in the source folders.":"The video list comes from the studio Mac. Press Refresh list."}</p>`;
+  $("#localPath").hidden=!LOCAL;
+  const ready=!!(pickedFile||$("#yt").value.trim()||(LOCAL&&$("#localPath").value.trim()));
+  $("#make").disabled=!ready||!S.client;
+  $("#makeHint").textContent=ready?"Runs on the studio Mac. You can close this page.":"Choose a video above.";
+  // in progress
+  const live=S.videos.filter(v=>v.status!=="ready"||Date.now()-ms(v.updatedAt)<3*864e5).slice(0,12);
+  $("#jobs").innerHTML=live.length?live.map(v=>{
+    const cs=carsOf(v.id),rev=cs.filter(c=>c.status==="review").length;
+    let body="";
+    if(v.status==="needs_client"){
+      body=`<p class="small muted" style="margin:6px 0 0">Found <b style="color:var(--ink)">${(v.cast||{}).people.length} people</b>. Tap the client; the other is the host, and slide 1 shows both.</p><div class="faces">${((v.cast||{}).people||[]).map((p,i)=>`<button class="face" data-v="${esc(v.id)}" data-p="${esc(p.id)}"><img src="${safeImg(p.thumb)}" alt="Person ${i+1}"><span>Person ${i+1}</span></button>`).join("")}</div>`;
+    }else if(v.status==="ready"){
+      body=`<div class="row" style="margin-top:8px">${rev?`<a class="btn go sm" href="#review/${encodeURIComponent(v.id)}">Review ${rev}</a>`:""}<a class="btn ghost sm" href="#stories/${encodeURIComponent(v.id)}">All stories</a></div>`;
+    }else if(v.status==="error"){
+      body=`<p class="err" style="margin:6px 0 0">${esc(v.error||"Something went wrong")}</p><button class="btn ghost sm" data-retry="${esc(v.id)}" style="margin-top:6px">Try again</button>`;
+    }else{
+      body=`<div class="prog"><i style="width:${Math.max(3,v.pct||0)}%"></i></div><p class="small muted" style="margin:0">${esc(v.step||"Waiting for the studio Mac")}</p>`;
+    }
+    const cast=v.cast?castLine(v.cast):"";
+    return `<div class="job"><div class="row" style="justify-content:space-between"><b>${esc(clientName(v.client))} · ${esc(videoTitle(v))}</b><span class="chip${v.status==="ready"?" ok":v.status==="error"?" bad":v.status==="needs_client"?" warn":""}">${esc(v.status==="ready"?(rev?rev+" ready for review":"Done"):STATUS_TXT[v.status]||v.status)}</span></div>${cast?`<p class="small muted" style="margin:4px 0 0">${esc(cast)}</p>`:""}${body}</div>`;
+  }).join(""):`<p class="muted small">Nothing running.</p>`;
+}
+function castLine(cast){const p=cast.people||[];if(!p.length)return "";const ang=p.map(x=>(x.angles||[]).length);
+  return `${p.length} ${p.length===1?"person":"people"}, ${p.length===1?`${ang[0]} camera angle${ang[0]===1?"":"s"}`:cast.layout==="split"?"side by side":"one at a time"}`;}
+$("#clientChips").onclick=e=>{const b=e.target.closest(".cl");if(!b)return;S.client=b.dataset.k;pickedFile=null;watchSource();renderStart();};
+$("#vids").onchange=e=>{pickedFile=e.target.value;renderStart();};
+$("#yt").oninput=renderStart;$("#localPath").oninput=renderStart;
+$("#srcRefresh").onclick=async()=>{await queue({type:"list_source",client:S.client});$("#srcRefresh").textContent="Asked the studio Mac";setTimeout(()=>$("#srcRefresh").textContent="Refresh list",4000);};
+$("#make").onclick=async()=>{
+  const k=S.client,yt=$("#yt").value.trim(),lp=$("#localPath").value.trim();
+  let id,source,title;
+  if(pickedFile){const f=((S.source[k]||{}).files||[]).find(x=>x.fileId===pickedFile);id="fio-"+pickedFile;source={kind:"frameio",fileId:pickedFile,accountId:f.accountId,name:f.name};title=f.name;}
+  else if(yt){const m=yt.match(/(?:v=|youtu\.be\/|shorts\/)([\w-]{6,})/);if(!m)return toast("That doesn't look like a YouTube link.");id="yt-"+m[1];source={kind:"youtube",url:yt};title="YouTube "+m[1];}
+  else if(LOCAL&&lp){id="loc-"+Array.from(lp).reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,7).toString(36);source={kind:"local",path:lp};title=lp.split("/").pop();}
+  else return;
+  $("#make").disabled=true;
+  await DB.set("carouselVideos/"+id,{client:k,title,source,status:"queued",step:"Waiting for the studio Mac",pct:0,createdBy:USER_EMAIL,createdAt:stamp(),updatedAt:stamp()},true);
+  await queue({type:"process",videoId:id});
+  pickedFile=null;$("#yt").value="";$("#localPath").value="";renderStart();
+};
+$("#jobs").onclick=async e=>{
+  const f=e.target.closest(".face[data-v]"),r=e.target.closest("[data-retry]");
+  if(f){const v=S.videos.find(x=>x.id===f.dataset.v);const people=v.cast.people.map(p=>({...p,role:p.id===f.dataset.p?"client":"host"}));
+    await DB.update("carouselVideos/"+v.id,{cast:{...v.cast,people},status:"queued",step:"Finding stories next",updatedAt:stamp()});await queue({type:"resume",videoId:v.id});}
+  if(r){await DB.update("carouselVideos/"+r.dataset.retry,{status:"queued",error:null,step:"Waiting for the studio Mac",updatedAt:stamp()});await queue({type:"process",videoId:r.dataset.retry});}
+};
+
+/* ───────── video pickers (stories / review) ───────── */
+function videoOptions(sel,withAll){
+  const vs=S.videos.filter(v=>carsOf(v.id).length);
+  if(S.wantVideo&&vs.some(v=>v.id===S.wantVideo)){S.video=S.wantVideo;S.wantVideo=null;}
+  if(vs.length&&(!S.video||!vs.some(v=>v.id===S.video)))S.video=vs[0].id;
+  sel.innerHTML=vs.map(v=>`<option value="${esc(v.id)}"${v.id===S.video?" selected":""}>${esc(clientName(v.client))} · ${esc(videoTitle(v))}</option>`).join("");
+}
+$("#stVideo").onchange=e=>{location.hash="stories/"+encodeURIComponent(e.target.value);};
+$("#rvVideo").onchange=e=>{location.hash="review/"+encodeURIComponent(e.target.value);};
+
+/* ───────── STORIES ───────── */
+let openStories=new Set();
+const ORDER=c=>(c.rank||99);
+function flagsFor(c,slide,pos){
+  const acc=((c.checks||{}).accuracy||[]).find(r=>r.slide===slide&&r.panel===pos);
+  if(!acc)return "";
+  let out="";
+  if(acc.added&&acc.added.length)out+=`<span class="flag r">Not said: ${esc(acc.added.join(", "))}</span>`;
+  if(acc.hedges&&acc.hedges.length)out+=`<span class="flag a">Dropped: ${esc(acc.hedges.join(", "))} (changes the meaning?)</span>`;
+  if(acc.error)out+=`<span class="flag r">${esc(acc.error)}</span>`;
+  const lint=((c.checks||{}).lint||[]).filter(i=>i.slide===slide&&(i.panel===pos||(!i.panel&&pos==="top")));
+  lint.forEach(i=>out+=`<span class="flag ${i.level==="error"?"r":"a"}">${esc(i.msg)}</span>`);
+  return out;
+}
+function renderStories(){
+  if(S.screen!=="stories")return;
+  videoOptions($("#stVideo"));
+  const v=S.videos.find(x=>x.id===S.video);
+  if(!v){$("#stTitle").textContent="Stories";$("#stSub").textContent="No stories yet. Start a video first.";$("#stories").innerHTML="";$("#miss").innerHTML="";$("#missWrap").hidden=true;$("#transBody").innerHTML="";return;}
+  const cs=carsOf(v.id),good=cs.filter(c=>c.status!=="missed").sort((a,b)=>ORDER(a)-ORDER(b)),miss=cs.filter(c=>c.status==="missed").sort((a,b)=>ORDER(a)-ORDER(b));
+  $("#stTitle").textContent=`Stories in ${clientName(v.client)}'s ${videoTitle(v)}`;
+  $("#stSub").textContent=`${cs.length} found, ${good.length} cleared the bar. Ranked by hook, build and payoff. Skip the ones you don't want; click a line to edit it.`;
+  $("#stories").innerHTML=good.map((c,i)=>{
+    const sc=c.score||{},kept=c.status!=="skipped",open=openStories.has(c.id);
+    return `<article class="story${kept?" kept":" skipped"}${open?" open":""}" data-id="${esc(c.id)}">
+    <div class="sh"><div class="rank">${i+1}</div><div><p class="thread">${esc(c.topic)}: ${esc(c.thread)}</p><p class="hook">“${hl((c.slides[0]||{}).top?.text||"")}”</p></div><div class="score">${sc.total!=null?Number(sc.total).toFixed(1):"–"}<small>${sc.total!=null?"of 10":"imported"}</small></div></div>
+    ${sc.total!=null?`<div class="bars">${PARTS.map(([k,l])=>`<div>${l} ${sc[k]??"–"}<em><i style="width:${(sc[k]||0)*10}%"></i></em></div>`).join("")}</div>`:""}
+    <div class="lines">${c.slides.map((s,n)=>["top","bottom"].map(pos=>`<div class="ln${S.selLine&&S.selLine.c===c.id&&S.selLine.n===n&&S.selLine.p===pos?" sel":""}"><span>${n+1} ${pos}${s[pos].speaker&&s[pos].speaker!=="main"?`<br>${esc(s[pos].speaker)}`:""}</span><span><span class="ed" contenteditable="${c.status==="uploaded"?"false":"true"}" data-c="${esc(c.id)}" data-n="${n}" data-p="${pos}">${esc(s[pos].text)}</span>${flagsFor(c,n,pos)}</span></div>`).join("")).join("")}</div>
+    <div class="sa"><button class="btn sm ${kept?"go":""}" data-k="${esc(c.id)}">${kept?"Kept":"Keep"}</button><button class="btn ghost sm" data-o="${esc(c.id)}">${open?"Hide lines":"Lines"}</button><button class="btn ghost sm" data-save="${esc(c.id)}" hidden>Save and re-render</button>${statusChip(c)}${(c.checks||{}).hard&&(c.checks||{}).hard.length?`<span class="chip bad">${esc(c.checks.hard[0])}</span>`:""}<a class="btn ghost sm" href="#frames/${encodeURIComponent(c.id)}">Frames</a></div></article>`;
+  }).join("")||`<div class="empty">${v.status==="ready"?"No story cleared the bar in this video.":"Stories appear here once the studio Mac has found them."}</div>`;
+  $("#missWrap").hidden=!miss.length;$("#missSum").textContent=`${miss.length} didn't make it`;
+  $("#miss").innerHTML=miss.map(c=>`<div class="mi"><b>${esc(c.topic)}</b> <span class="chip">${c.score?Number(c.score.total).toFixed(1):""}</span><br><i>${esc(((c.checks||{}).hard||[])[0]||c.reason||"Below the bar")}</i> <button class="btn ghost sm" data-rescue="${esc(c.id)}" style="margin-left:6px">Rescue</button></div>`).join("");
+  $("#keptN").textContent=`${good.filter(c=>c.status!=="skipped").length} kept`;
+  $("#toReview").href="#review/"+encodeURIComponent(v.id);
+  loadTranscript(v);
+}
+function statusChip(c){const m={kept:["Queued for frames",""],framing:["Picking frames","warn"],rendering:["Rendering","warn"],review:["Ready for review","ok"],approved:["Approved","ok"],uploading:["Uploading","warn"],uploaded:["Uploaded","ok"],declined:["Declined","bad"],skipped:["Skipped",""],error:["Error: "+(c.error||""),"bad"]}[c.status]||[c.status,""];return `<span class="chip ${m[1]}">${esc(m[0])}</span>`;}
+async function loadTranscript(v){
+  if(S.transcript.id===v.id)return;
+  S.transcript={id:v.id,segs:[]};$("#transBody").innerHTML=`<p class="small muted">Loading…</p>`;
+  const n=v.transcriptChunks||0,segs=[];
+  for(let i=0;i<n;i++){const d=await DB.get(`carouselVideos/${v.id}/transcript/${String(i).padStart(3,"0")}`);if(d)segs.push(...d.segments);}
+  if(S.transcript.id!==v.id)return;
+  S.transcript.segs=segs;
+  const used=new Set();carsOf(v.id).forEach(c=>c.slides.forEach(s=>["top","bottom"].forEach(p=>{const st=s[p].start;if(st!=null)segs.forEach((g,i)=>{if(g.s<=st+0.5&&g.e>=st-0.5)used.add(i);});})));
+  const fmt=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,"0")}`;
+  $("#transBody").innerHTML=segs.length?segs.map((g,i)=>`<p class="${used.has(i)?"hit":""}" data-s="${g.s}" data-e="${g.e}"><time>${fmt(g.s)}</time>${esc(g.t)}</p>`).join(""):`<p class="small muted">${v.imported?"Transcripts of imported videos stay on the Mac that made them.":"No transcript yet."}</p>`;
+}
+$("#stories").addEventListener("click",async e=>{
+  const k=e.target.closest("[data-k]"),o=e.target.closest("[data-o]"),sv=e.target.closest("[data-save]"),ed=e.target.closest(".ed");
+  if(o){const id=o.dataset.o;openStories.has(id)?openStories.delete(id):openStories.add(id);renderStories();}
+  if(k){const c=S.carousels.find(x=>x.id===k.dataset.k);
+    if(c.status==="skipped"){const back=c.prevStatus||"kept";await DB.update("carousels/"+c.id,{status:back,prevStatus:null,updatedAt:stamp()});if(back==="kept")await queue({type:"rescue",carouselId:c.id});}
+    else if(!["approved","uploading","uploaded"].includes(c.status))await DB.update("carousels/"+c.id,{status:"skipped",prevStatus:c.status,updatedAt:stamp()});}
+  if(ed){S.selLine={c:ed.dataset.c,n:+ed.dataset.n,p:ed.dataset.p};$$(".ln.sel").forEach(x=>x.classList.remove("sel"));ed.closest(".ln").classList.add("sel");$("#useSel").disabled=false;$("#selHint").textContent=`Replacing slide ${S.selLine.n+1} ${S.selLine.p}`;}
+  if(sv)await saveLines(sv.dataset.save);
+});
+$("#stories").addEventListener("input",e=>{const ed=e.target.closest(".ed");if(ed)ed.closest(".story").querySelector("[data-save]").hidden=false;});
+async function saveLines(id){
+  const c=S.carousels.find(x=>x.id===id);const slides=JSON.parse(JSON.stringify(c.slides));const changed=[];
+  $$(`.ed[data-c="${CSS.escape(id)}"]`).forEach(ed=>{const n=+ed.dataset.n,p=ed.dataset.p,t=ed.textContent.replace(/\s+/g," ").trim();if(t&&t!==slides[n][p].text){slides[n][p].text=t;changed.push(`${n}-${p}`);}});
+  if(!changed.length)return;
+  await DB.update("carousels/"+id,{slides,status:"rendering",approved:null,updatedAt:stamp()});
+  await queue({type:"render",carouselId:id,reframe:changed});
+}
+$("#miss").addEventListener("click",async e=>{const b=e.target.closest("[data-rescue]");if(!b)return;await DB.update("carousels/"+b.dataset.rescue,{status:"kept",updatedAt:stamp()});await queue({type:"rescue",carouselId:b.dataset.rescue});});
+$("#transBody").addEventListener("mouseup",()=>{const t=String(window.getSelection()||"").trim();$("#useSel").disabled=!(t&&S.selLine);});
+$("#useSel").onclick=()=>{
+  const t=String(window.getSelection()||"").replace(/\s+/g," ").trim();if(!t||!S.selLine)return;
+  const ed=$(`.ed[data-c="${CSS.escape(S.selLine.c)}"][data-n="${S.selLine.n}"][data-p="${S.selLine.p}"]`);
+  if(!ed)return;ed.textContent=t;ed.closest(".story").querySelector("[data-save]").hidden=false;
+  // timing hint from the transcript paragraph the selection came from
+  const node=window.getSelection().anchorNode;const p=node&&(node.nodeType===1?node:node.parentElement).closest("p[data-s]");
+  if(p){const c=S.carousels.find(x=>x.id===S.selLine.c);const sl=c.slides[S.selLine.n][S.selLine.p];sl.start=+p.dataset.s;sl.end=+p.dataset.e;}
+};
+
+/* ───────── FRAMES ───────── */
+let facesUnsub=null,facesFor=null,prevUnsub=null,prevFor=null;
+function carOptions(sel){
+  const cs=S.carousels.filter(c=>["review","approved","framing","rendering","kept"].includes(c.status)).sort((a,b)=>ms(b.updatedAt)-ms(a.updatedAt));
+  if(S.wantCar&&S.carousels.some(c=>c.id===S.wantCar)){S.car=S.wantCar;S.wantCar=null;}
+  if(S.carousels.length&&(!S.car||!S.carousels.some(c=>c.id===S.car)))S.car=(cs[0]||{}).id||null;
+  const cur=S.carousels.find(c=>c.id===S.car);
+  const list=cur&&!cs.includes(cur)?[cur,...cs]:cs;
+  sel.innerHTML=list.map(c=>`<option value="${esc(c.id)}"${c.id===S.car?" selected":""}>${esc(clientName(c.client))} · ${esc(c.topic)}</option>`).join("");
+}
+$("#frCar").onchange=e=>{location.hash="frames/"+encodeURIComponent(e.target.value);};
+function watchCar(c){
+  const key=`${c.id}|${S.slide}|${S.panel}`;
+  if(facesFor!==key){facesFor=key;if(facesUnsub)facesUnsub();S.faces.cur=null;facesUnsub=DB.watchDoc(`carousels/${c.id}/faces/${S.slide}-${S.panel}`,d=>{S.faces.cur=d;drawCands();});}
+  if(prevFor!==c.id){prevFor=c.id;if(prevUnsub)prevUnsub();S.previews.cur=[];prevUnsub=DB.watchCol(`carousels/${c.id}/previews`,d=>{S.previews.cur=d.sort((a,b)=>a.id.localeCompare(b.id));drawStrip();});}
+}
+function renderFrames(){
+  if(S.screen!=="frames")return;
+  carOptions($("#frCar"));
+  const c=S.carousels.find(x=>x.id===S.car);
+  if(!c){$("#frTitle").textContent="Frames";$("#strip").innerHTML="";$("#cands").innerHTML=`<div class="empty">No carousel picked yet.</div>`;return;}
+  if(S.slide>=c.slides.length)S.slide=0;
+  $("#frTitle").textContent="Frames: "+c.topic;
+  $$("#pan button").forEach(b=>b.classList.toggle("on",b.dataset.p===S.panel));
+  const p=c.slides[S.slide][S.panel];
+  $("#frLine").innerHTML=hl(p.text);
+  const cl=((c.checks||{}).claude||[]).find(x=>x.slide===S.slide&&x.panel===S.panel);
+  $("#frClaude").innerHTML=cl?`<span class="chip ${cl.ok?"ok":"warn"}">Claude: ${esc(cl.ok?"calm, eyes open":cl.issue||"unsure")}</span>`:"";
+  watchCar(c);drawStrip();drawCands();
+}
+function drawStrip(){
+  const c=S.carousels.find(x=>x.id===S.car);if(!c)return;
+  const pv=S.previews.cur||[];
+  $("#strip").innerHTML=c.slides.map((s,n)=>`<button class="sl${n===S.slide?" on":""}" data-n="${n}">${pv[n]?`<img src="${safeImg(pv[n].img)}" alt="Slide ${n+1}">`:`<div style="aspect-ratio:4/5"></div>`}<span>${n+1}</span></button>`).join("");
+  $("#frPrev").src=pv[S.slide]?safeImg(pv[S.slide].img):"";
+}
+function drawCands(){
+  const c=S.carousels.find(x=>x.id===S.car);if(!c)return;
+  const p=c.slides[S.slide][S.panel],d=S.faces.cur;
+  if(p.image){$("#cands").innerHTML=`<div class="empty">This panel is a photo, not a video frame.</div>`;$("#frNote").textContent="";return;}
+  if(!d||!d.cands){$("#cands").innerHTML=`<div class="empty">${c.imported?"Imported carousels have no face sheet. Rescue the story in Stories to get one.":["approved","uploaded","declined"].includes(c.status)?"Face sheets are cleared once a carousel is approved.":"Face sheet is on its way from the studio Mac."}</div>`;$("#frNote").textContent="";return;}
+  $("#cands").innerHTML=d.cands.map((x,i)=>`<button class="cand${x.ok?"":" bad"}${Math.abs(x.t-(p.frame??-99))<0.05?" pin":""}" data-i="${i}"><img src="${safeImg(x.img)}" alt="${esc(x.label)} at ${x.t}s"><span class="pinb">Pinned</span><span class="lab">${esc(x.label)}</span></button>`).join("");
+  $("#frNote").textContent=`${d.cands.length} moments around ${Math.round(p.start||0)} s. Faded ones failed a check.`;
+}
+$("#strip").onclick=e=>{const b=e.target.closest(".sl");if(!b)return;S.slide=+b.dataset.n;renderFrames();};
+$("#pan").onclick=e=>{const b=e.target.closest("button");if(!b)return;S.panel=b.dataset.p;renderFrames();};
+$("#cands").onclick=async e=>{
+  const b=e.target.closest(".cand");if(!b)return;const c=S.carousels.find(x=>x.id===S.car);const x=S.faces.cur.cands[+b.dataset.i];
+  if(["uploaded","uploading"].includes(c.status))return toast("This carousel is already uploaded.");
+  const slides=JSON.parse(JSON.stringify(c.slides));Object.assign(slides[S.slide][S.panel],{frame:x.t,box:x.box,person:x.person,angle:x.angle,face_ok:x.ok,face_label:x.label});
+  await DB.update("carousels/"+c.id,{slides,status:"rendering",approved:null,updatedAt:stamp()});
+  await queue({type:"render",carouselId:c.id,reframe:null});
+};
+
+/* ───────── REVIEW ───────── */
+let rvPrev={},rvUnsubs={};
+function renderReview(){
+  if(S.screen!=="review")return;
+  videoOptions($("#rvVideo"));
+  const v=S.videos.find(x=>x.id===S.video);
+  if(!v){$("#rvTitle").textContent="Review";$("#rvSub").textContent="Nothing to review yet.";$("#sheet").innerHTML="";return;}
+  const cs=carsOf(v.id).filter(c=>["review","approved","uploading","uploaded","declined","rendering","framing","error"].includes(c.status)).sort((a,b)=>ORDER(a)-ORDER(b));
+  $("#rvTitle").textContent=`Review: ${clientName(v.client)}'s ${videoTitle(v)}`;
+  $("#rvSub").textContent=`${cs.length} carousel${cs.length===1?"":"s"}, best first. Tap any slide for full size; arrows move through it.`;
+  cs.forEach(c=>{if(!rvUnsubs[c.id])rvUnsubs[c.id]=DB.watchCol(`carousels/${c.id}/previews`,d=>{rvPrev[c.id]=d.sort((a,b)=>a.id.localeCompare(b.id));drawSheet();});});
+  drawSheet();
+  const ap=isApprover();
+  $("#apAll").hidden=!ap;
+  const cl=S.clients[v.client]||{},out=cl.output||{};
+  $("#rvNote").textContent=(ap?`Approving as ${USER_EMAIL}. `:`Only ${(S.access.approvers||[]).join(", ")} can approve. `)+(out.when==="manual"?"Approved carousels upload when someone presses Upload.":`Approving uploads to ${(out.folderPath||out.folder||"the client's folder").replace("{Month YYYY}",monthName())} and posts one Slack message per batch in ${(cl.slack||{}).channel||"the client's channel"}.`);
+}
+function passing(c){const ch=c.checks||{};return !(ch.hard||[]).length&&!(ch.claude||[]).some(x=>!x.ok)&&!(ch.faces||[]).some(x=>!x.ok)&&!(ch.accuracy||[]).some(r=>r.added&&r.added.length);}
+function drawSheet(){
+  const v=S.videos.find(x=>x.id===S.video);if(!v)return;
+  const cs=carsOf(v.id).filter(c=>["review","approved","uploading","uploaded","declined","rendering","framing","error"].includes(c.status)).sort((a,b)=>ORDER(a)-ORDER(b));
+  const ap=isApprover();
+  $("#sheet").innerHTML=cs.map((c,i)=>{
+    const pv=rvPrev[c.id]||[],ch=c.checks||{};
+    const accBad=(ch.accuracy||[]).filter(r=>r.added&&r.added.length).length,hedge=(ch.accuracy||[]).filter(r=>r.hedges&&r.hedges.length).length;
+    const faceBad=[...(ch.claude||[]).filter(x=>!x.ok),...(ch.faces||[]).filter(x=>!x.ok)];
+    const flagged=new Set(faceBad.map(x=>x.slide));
+    const chips=[c.score&&c.score.total!=null?`<span class="chip">${Number(c.score.total).toFixed(1)}</span>`:`<span class="chip">Imported</span>`,
+      `<span class="chip">Folder: <span class="topic" contenteditable="${["uploading","uploaded"].includes(c.status)?"false":"true"}" data-topic="${esc(c.id)}">${esc(c.topic)}</span></span>`,
+      accBad?`<span class="chip bad">${accBad} line${accBad>1?"s":""} not as said</span>`:hedge?`<span class="chip warn">${hedge} trimmed hedge${hedge>1?"s":""}</span>`:`<span class="chip ok">Copy matches</span>`,
+      faceBad.length?`<span class="chip warn">Slide ${faceBad[0].slide+1}: ${esc(faceBad[0].issue||faceBad[0].label||"face flagged")}</span>`:(ch.faces||[]).length?`<span class="chip ok">Faces calm, eyes open</span>`:""].join("");
+    let acts;
+    if(c.status==="approved")acts=`<span class="status" style="color:var(--sage)">Approved${c.error?` · <span class="err">${esc(c.error)}</span>`:" · uploading next"}</span>${ap?`<button class="btn ghost sm" data-undo="${esc(c.id)}">Undo</button>`:""}${(S.clients[c.client]?.output||{}).when==="manual"&&ap?`<button class="btn sm" data-up="${esc(c.id)}">Upload</button>`:""}`;
+    else if(c.status==="uploading")acts=`<span class="status" style="color:var(--amber)">Uploading</span>`;
+    else if(c.status==="uploaded")acts=`<span class="status" style="color:var(--sage)">Uploaded to ${esc((c.uploaded||{}).path||"Frame.io")}</span>${(c.uploaded||{}).url?`<a class="btn ghost sm" href="${esc(c.uploaded.url)}" target="_blank" rel="noopener">Open</a>`:""}`;
+    else if(c.status==="declined")acts=`<span class="status" style="color:var(--amber)">Declined</span>${ap?`<button class="btn ghost sm" data-undo="${esc(c.id)}">Undo</button>`:""}`;
+    else if(["rendering","framing"].includes(c.status))acts=`<span class="status muted">Re-rendering…</span>`;
+    else if(c.status==="error")acts=`<span class="err">${esc(c.error||"Error")}</span>`;
+    else acts=ap?`<button class="btn ghost sm" data-dec="${esc(c.id)}">Decline</button><button class="btn go sm" data-ap="${esc(c.id)}">Approve</button>`:`<span class="muted small">Waiting for an approver</span>`;
+    const d=S.decl[c.id]||{reasons:[]};
+    return `<article class="car${["approved","uploading","uploaded"].includes(c.status)?" ap":c.status==="declined"?" dc":""}${d.open?" dco":""}" data-id="${esc(c.id)}">
+      <div class="ct"><div><p><b>${i+1}. ${esc(c.topic)}</b> <span class="muted small">${esc(c.thread&&c.thread!==c.topic?c.thread:"")}</span></p><div class="row" style="margin-top:6px">${chips}</div></div><div class="acts">${acts}</div></div>
+      <div class="thumbs${(c.slideCount||5)===6?" n6":""}">${Array.from({length:c.slideCount||c.slides.length},(_,n)=>`<button class="th" data-c="${esc(c.id)}" data-n="${n}">${pv[n]?`<img src="${safeImg(pv[n].img)}" alt="${esc(c.topic)}, slide ${n+1}" loading="lazy">`:""}${flagged.has(n)?`<span class="fl">!</span>`:""}</button>`).join("")}</div>
+      <div class="dnote"><span class="small muted">Why? (optional, teaches the ranking)</span>${WHY.map(w=>`<button class="why${d.reasons.includes(w)?" on":""}" data-why="${esc(w)}">${esc(w)}</button>`).join("")}<input class="inp" style="flex:1;min-width:180px" placeholder="Anything else" data-note="${esc(c.id)}" value="${esc(d.note||"")}"><button class="btn go sm" data-decgo="${esc(c.id)}">Decline</button></div>
+    </article>`;
+  }).join("")||`<div class="empty">Nothing ready for review in this video yet.</div>`;
+  const a=cs.filter(c=>["approved","uploading","uploaded"].includes(c.status)).length;
+  $("#apN").textContent=a?`${a} of ${cs.length} approved`:"";
+  $("#apAll").disabled=!cs.some(c=>c.status==="review"&&passing(c));
+}
+async function approve(c){
+  if(!isApprover())return;
+  await DB.update("carousels/"+c.id,{status:"approved",approved:{by:USER_EMAIL,at:stamp(),hash:c.hash||""},error:null,updatedAt:stamp()});
+  await DB.add("carouselLearning",{client:c.client,carouselId:c.id,decision:"approved",topic:c.topic,hook:plain((c.slides[0]||{}).top?.text),by:USER_EMAIL,at:stamp()});
+}
+$("#sheet").addEventListener("click",async e=>{
+  const t=e.target.closest("button");if(!t)return;const D=t.dataset;
+  const c=S.carousels.find(x=>x.id===(D.ap||D.dec||D.decgo||D.undo||D.up||t.closest(".car")?.dataset.id));
+  if(D.ap)await approve(c);
+  else if(D.dec){S.decl[c.id]={...(S.decl[c.id]||{reasons:[]}),open:!(S.decl[c.id]||{}).open};drawSheet();}
+  else if(D.why){const d=S.decl[c.id];d.reasons.includes(D.why)?d.reasons.splice(d.reasons.indexOf(D.why),1):d.reasons.push(D.why);drawSheet();}
+  else if(D.decgo){const d=S.decl[c.id]||{reasons:[]};const note=(t.parentElement.querySelector("[data-note]")||{}).value||"";
+    await DB.update("carousels/"+c.id,{status:"declined",decline:{reasons:d.reasons,note,by:USER_EMAIL,at:stamp()},updatedAt:stamp()});
+    await DB.add("carouselLearning",{client:c.client,carouselId:c.id,decision:"declined",reasons:d.reasons,note,topic:c.topic,hook:plain((c.slides[0]||{}).top?.text),by:USER_EMAIL,at:stamp()});
+    delete S.decl[c.id];}
+  else if(D.undo){await DB.update("carousels/"+c.id,{status:"review",approved:null,decline:null,updatedAt:stamp()});}
+  else if(D.up){await queue({type:"upload",carouselId:c.id});}
+  else if(t.classList.contains("th"))openLb(D.c,+D.n);
+});
+$("#sheet").addEventListener("input",e=>{const n=e.target.closest("[data-note]");if(n){S.decl[n.dataset.note]={...(S.decl[n.dataset.note]||{reasons:[]}),note:n.value};}});
+$("#sheet").addEventListener("focusout",async e=>{
+  const tp=e.target.closest("[data-topic]");if(!tp)return;const c=S.carousels.find(x=>x.id===tp.dataset.topic);const v=tp.textContent.replace(/\s+/g," ").trim();
+  if(v&&v!==c.topic){await DB.update("carousels/"+c.id,{topic:v,status:"rendering",approved:null,updatedAt:stamp()});await queue({type:"render",carouselId:c.id,reframe:null});}
+});
+$("#sheet").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.closest("[data-topic]")){e.preventDefault();e.target.blur();}});
+$("#apAll").onclick=async()=>{const v=S.videos.find(x=>x.id===S.video);for(const c of carsOf(v.id).filter(c=>c.status==="review"&&passing(c)))await approve(c);};
+let lb={c:null,n:0};
+function openLb(cid,n){lb={c:cid,n};const pv=rvPrev[cid]||[];const c=S.carousels.find(x=>x.id===cid);if(!pv[n])return;$("#lbI").src=safeImg(pv[n].img);$("#lbC").textContent=`${c.topic} · slide ${n+1} of ${pv.length}`;$("#lb").classList.add("on");$("#lbX").focus();}
+const lbStep=k=>{const pv=rvPrev[lb.c]||[];openLb(lb.c,Math.min(pv.length-1,Math.max(0,lb.n+k)));};
+$("#lbP").onclick=()=>lbStep(-1);$("#lbN").onclick=()=>lbStep(1);$("#lbX").onclick=()=>$("#lb").classList.remove("on");
+$("#lb").onclick=e=>{if(e.target.id==="lb")$("#lb").classList.remove("on");};
+document.addEventListener("keydown",e=>{if(!$("#lb").classList.contains("on"))return;if(e.key==="ArrowLeft")lbStep(-1);if(e.key==="ArrowRight")lbStep(1);if(e.key==="Escape")$("#lb").classList.remove("on");});
+
+/* ───────── CLIENTS ───────── */
+let cfgDirty=false;
+function renderClients(){
+  if(S.screen!=="clients")return;
+  const keys=Object.keys(S.clients).sort((a,b)=>clientName(a).localeCompare(clientName(b)));
+  if(!keys.length)return;
+  if(!S.clients[S.client])S.client=keys[0];
+  $("#cfgTabs").innerHTML=keys.map(k=>`<button class="cl${k===S.client?" on":""}" data-k="${esc(k)}">${esc(clientName(k))}</button>`).join("")+(isOwner()?`<button class="cl" id="cfgNew">New client</button>`:"");
+  if(cfgDirty)return;
+  const c=S.clients[S.client]||{},L=c.look||{},H=L.highlight||{},O=c.output||{},SL=c.slack||{},SR=c.source||{};
+  $("#cfgName").textContent=c.name||"Client";
+  $("#cFont").innerHTML=FONTS.map(f=>`<option${f===L.font?" selected":""}>${esc(f)}</option>`).join("");
+  $("#cText").value=L.text||"#F7C531";$("#cHl").value=H.mode||"none";$("#cHlCol").value=H.color||"#F7C531";$("#cSize").value=L.size||52;$("#cLines").value=L.lines||2;$("#cCta").value=L.cta??"Follow for more";$("#cDiv").value=L.divider?"1":"0";
+  $("#cProj").value=SR.project||c.name||"";$("#cTalent").value=c.talent||"";$("#cSrc").value=(SR.paths||[]).join("\n");
+  $("#cOut").value=O.folder||"";$("#cOutR").textContent=O.folderPath?("Found: "+O.folderPath):(O.folder&&O.folder.includes("{Month YYYY}")?("This month: "+O.folder.replace("{Month YYYY}",monthName())+" (created if missing)"):"");
+  $("#cPer").value=O.perCarousel||"topic";$("#cNaming").value=O.naming||"slug-nn";$("#cType").value=O.fileType||"png";$("#cWhen").value=O.when||"approve";
+  $("#cCh").value=SL.channel||"";$("#cSl").value=SL.mode||"batch";
+  $("#cRules").value=(c.rules||[]).join("\n");$("#cGloss").value=Object.entries(c.glossary||{}).map(([a,b])=>`${a} = ${b}`).join("\n");
+  const ro=!isOwner();$$("#s-clients input,#s-clients select,#s-clients textarea").forEach(x=>x.disabled=ro);$("#cSave").hidden=ro;$("#cCheck").hidden=ro;
+  $("#cSaveMsg").textContent=ro?"Only owners can change client settings.":"";
+  preview();
+}
+function preview(){
+  const col=$("#cText").value||"#fff",mode=$("#cHl").value,hc=$("#cHlCol").value||"#F7C531";
+  $("#cTextSw").style.background=col;$("#cHlSw").style.background=hc;
+  const mk=mode==="box"?`<mark style="background:${esc(hc)}">marathon, not a sprint.</mark>`:mode==="color"?`<span style="color:${esc(hc)}">marathon, not a sprint.</span>`:"marathon, not a sprint.";
+  $("#pv1").style.color=col;$("#pv2").style.color=col;$("#pv1").innerHTML="This is a "+mk;
+  $("#pv2").innerHTML=`Half a pound a week is still meaningful progress.${$("#cCta").value?`<span style="display:block;font-size:11px;margin-top:4px;color:#fff">${esc($("#cCta").value)}</span>`:""}`;
+  const out=($("#cOut").value.startsWith("http")?(S.clients[S.client]?.output?.folderPath||"the client's folder"):$("#cOut").value).replace("{Month YYYY}",monthName());
+  const tps=S.carousels.filter(x=>x.client===S.client).sort((a,b)=>ms(b.updatedAt)-ms(a.updatedAt)).slice(0,3).map(x=>x.topic);
+  const ex=tps.length?tps:["First topic","Second topic"];
+  $("#cMsg").textContent=`${ex.length} carousels have been uploaded to ${out||"(no folder set)"}:\n${ex.map(t=>"• "+t).join("\n")}`;
+}
+$("#s-clients").addEventListener("input",()=>{cfgDirty=true;preview();});
+$("#cfgTabs").onclick=async e=>{
+  if(e.target.id==="cfgNew"){const name=prompt("Client name");if(!name)return;const key=name.toLowerCase().replace(/[^a-z0-9]+/g,"").slice(0,20);
+    await DB.set("carouselClients/"+key,{name,talent:name.split(" ")[0],folder:name,look:{text:"#F7C531",highlight:{mode:"none",color:"#F7C531"},font:"Avenir Next Demi Bold",size:52,lines:2,divider:false,cta:"Follow for more"},source:{project:name,paths:[]},output:{folder:"",perCarousel:"topic",naming:"slug-nn",fileType:"png",when:"approve"},slack:{channel:"",mode:"batch"},rules:[],glossary:{},createdAt:stamp(),updatedAt:stamp()});
+    S.client=key;cfgDirty=false;renderClients();return;}
+  const b=e.target.closest(".cl[data-k]");if(!b)return;if(cfgDirty&&!confirm("Discard unsaved changes?"))return;S.client=b.dataset.k;cfgDirty=false;renderClients();
+};
+$("#cSave").onclick=async()=>{
+  const c=S.clients[S.client]||{};const gl={};$("#cGloss").value.split("\n").forEach(l=>{const [a,b]=l.split("=").map(x=>(x||"").trim());if(a&&b)gl[a]=b;});
+  const outVal=$("#cOut").value.trim();
+  const data={talent:$("#cTalent").value.trim(),
+    look:{text:$("#cText").value.trim(),highlight:{mode:$("#cHl").value,color:$("#cHlCol").value.trim()},font:$("#cFont").value,size:+$("#cSize").value||52,lines:+$("#cLines").value||2,divider:$("#cDiv").value==="1",cta:$("#cCta").value},
+    source:{...(c.source||{}),project:$("#cProj").value.trim(),paths:$("#cSrc").value.split("\n").map(x=>x.trim()).filter(Boolean)},
+    output:{...(c.output||{}),folder:outVal,folderPath:outVal===(c.output||{}).folder?(c.output||{}).folderPath||null:null,perCarousel:$("#cPer").value,naming:$("#cNaming").value,fileType:$("#cType").value,when:$("#cWhen").value},
+    slack:{channel:$("#cCh").value.trim(),mode:$("#cSl").value},
+    rules:$("#cRules").value.split("\n").map(x=>x.trim()).filter(Boolean),glossary:gl,updatedAt:stamp(),updatedBy:USER_EMAIL};
+  try{await DB.set("carouselClients/"+S.client,data,true);cfgDirty=false;$("#cSaveMsg").textContent="Saved.";if(outVal.startsWith("http")&&outVal!==(c.output||{}).folder)await queue({type:"resolve_folder",client:S.client,url:outVal});}
+  catch(e){$("#cSaveMsg").textContent="Couldn't save: "+(e.code||e.message);}
+};
+$("#cCheck").onclick=async()=>{const u=$("#cOut").value.trim();if(!u.startsWith("http"))return($("#cOutR").textContent="Paths are checked when the first carousel uploads; links can be checked now.");await queue({type:"resolve_folder",client:S.client,url:u});$("#cOutR").textContent="Asked the studio Mac to check this link…";};
+
+/* ───────── STUDIO MAC ───────── */
+const JOB_TXT={process:"Make carousels",resume:"Continue after client tag",render:"Re-render",rescue:"Rescue story",upload:"Upload",list_source:"Refresh video list",resolve_folder:"Check folder link",delete:"Delete source"};
+function renderMac(){
+  renderMacPill();
+  if(S.screen!=="mac")return;
+  const r=S.runner||{},st=S.storage||{};
+  $("#macSub").textContent=r.mac?`${r.mac} · runner ${r.version} · ${r.mode==="firestore"?"connected":"test database"} · Claude ${r.claude?"ready":"not set"} · Slack ${r.slack?"ready":"not set"} · ${r.freeGb??"?"} GB free · last seen ${ago(r.at)}`:"The studio Mac hasn't reported in yet.";
+  const who=j=>{if(j.videoId){const v=S.videos.find(x=>x.id===j.videoId);return v?`${clientName(v.client)} · ${videoTitle(v)}`:j.videoId;}if(j.carouselId){const c=S.carousels.find(x=>x.id===j.carouselId);return c?`${clientName(c.client)} · ${c.topic}`:j.carouselId;}return clientName(j.client||"");};
+  $("#qBody").innerHTML=S.jobs.slice(0,25).map(j=>`<tr><td>${esc(JOB_TXT[j.type]||j.type)}</td><td>${esc(who(j))}</td><td>${j.status==="error"?`<span class="err">${esc(j.error||"error")}</span>`:esc(j.status)}</td><td class="n">${esc(ago(j.createdAt))}</td></tr>`).join("")||`<tr><td colspan="4" class="muted">No jobs yet.</td></tr>`;
+  $("#stoSub").textContent=st.at?`Source videos are deleted ${st.keepDays||7} days after their last carousel is approved or dropped, never while one is in progress. The cap is ${st.capGb||150} GB, keeping ${st.minFreeGb||50} GB free.`:"";
+  $("#stoBody").innerHTML=(st.videos||[]).map(v=>`<tr><td>${esc(clientName(v.client))} · ${esc(v.name)}<br><span class="small muted">${esc(v.status||"")}</span></td><td class="n">${v.gb}</td><td class="n">${isOwner()?`<button class="btn ghost sm" data-del="${esc(v.videoId)}">Delete now</button>`:""}</td></tr>`).join("")||`<tr><td colspan="3" class="muted">No videos on the studio Mac.</td></tr>`;
+  $("#delBody").innerHTML=(st.deleted||[]).slice().reverse().slice(0,15).map(d=>`<tr><td>${esc(d.name)}<br><span class="small muted">${esc(d.why)}</span></td><td class="n">${d.gb} GB</td><td class="n">${esc(ago(d.at))}</td></tr>`).join("")||`<tr><td class="muted">Nothing deleted yet.</td></tr>`;
+  $("#macLog").textContent=(r.log||[]).join("\n");
+}
+$("#stoBody").onclick=async e=>{const b=e.target.closest("[data-del]");if(!b||!isOwner())return;if(!confirm("Delete this video from the studio Mac? It stays in Frame.io and can be downloaded again."))return;await queue({type:"delete",videoId:b.dataset.del});b.textContent="Deleting…";b.disabled=true;};
+
+/* ───────── boot ───────── */
+if(LOCAL){
+  DB=localDB();USER_EMAIL=(new URLSearchParams(location.search).get("as")||"daniel@anomalycreativestudio.com").toLowerCase();
+  $("#gate").hidden=true;$("#app").hidden=false;start();
+}else{
+  DB=await fireDB();
+}
+</script>
+</body>
+</html>

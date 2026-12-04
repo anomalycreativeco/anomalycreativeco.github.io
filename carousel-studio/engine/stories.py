@@ -1,0 +1,186 @@
+"""Find, write and grade carousel stories with Claude.
+
+Three separate passes so the writer never grades its own work:
+  find  - every thread in the transcript that can carry a carousel on its own
+  write - one carousel per thread: hook, build, payoff, lines taken from the transcript
+  grade - a separate pass scores each one 1-10 on the rubric
+The API key comes from the runner (Keychain); with no key, `stub` mode returns fixtures so the
+pipeline and the hub can be tested end to end.
+"""
+import json
+import concurrent.futures as cf
+
+MODEL = "claude-opus-5-5"
+
+HOUSE_RULES = """You make split-screen Instagram carousels for Anomaly Creative & Co., a content agency.
+Each slide is two video stills stacked, one transcript line on each. Normally 5 slides = 10 lines.
+
+Hard rules:
+- Every word on screen comes from the transcript. You may trim filler ("like", "you know", false starts),
+  tighten, and join two nearby lines from the same speaker, but never add a word, claim or connective the
+  speaker did not say, and never drop a hedge or negative that changes the meaning ("probably", "not", "almost").
+- One story per carousel: hook (slide 1 top) -> each line builds on the one before -> payoff on the last slide.
+  Name the thread in one sentence first; every line must serve it or it is cut. Never a best-quotes grab bag.
+- Slide 1 top is the hook: the most tension-filled line on this thread, a turn or contrast, a hard number if
+  there is one, under about 12 words, never a line that describes the clip ("Today we talk about...").
+- Lines are 4 to 14 words, plain, no AI-sounding phrasing.
+- At most one highlight per slide, marked with {braces}, 1 to 3 words, on the punch only (the number, the
+  surprise, the payoff). A slide with no real punch gets none. Never highlight setup lines.
+- No captions, hashtags or post copy of any kind. Slides only.
+Patterns to use when the transcript has them:
+- Numbered framework: the video lays out N steps/parts -> "It has 4 parts..." then one part per slide
+  (label top, plain meaning bottom).
+- Contrast pairs: a repeated "not this / this" -> the same two-line frame every slide, flipped on the last.
+"""
+
+
+def _client(api_key):
+    import anthropic
+    return anthropic.Anthropic(api_key=api_key, max_retries=3, timeout=600)
+
+
+def _ask(client, system, user, schema, effort="high", images=None):
+    """One structured call: streamed, adaptive thinking, JSON out, server-side refusal fallback."""
+    content = []
+    for img in images or []:
+        content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": img}})
+    content.append({"type": "text", "text": user})
+    with client.beta.messages.stream(
+        model=MODEL, max_tokens=32000,
+        betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+        thinking={"type": "adaptive"},
+        output_config={"effort": effort, "format": {"type": "json_schema", "schema": schema}},
+        system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
+        messages=[{"role": "user", "content": content}],
+    ) as stream:
+        msg = stream.get_final_message()
+    if msg.stop_reason == "refusal":
+        raise RuntimeError("Claude declined this request")
+    if msg.stop_reason == "max_tokens":
+        raise RuntimeError("Claude's answer was cut off (max_tokens)")
+    text = next(b.text for b in msg.content if b.type == "text")
+    return json.loads(text), {"in": msg.usage.input_tokens, "out": msg.usage.output_tokens,
+                              "cache_read": getattr(msg.usage, "cache_read_input_tokens", 0) or 0}
+
+
+def transcript_text(segments, speakers=None):
+    """'[123.4] (Josh) text' lines. speakers: {segment_index: label}."""
+    out = []
+    for i, s in enumerate(segments):
+        who = (speakers or {}).get(i)
+        out.append("[%.1f]%s %s" % (s["start"], " (%s)" % who if who else "", s["text"].strip()))
+    return "\n".join(out)
+
+
+def _system(client_cfg, cast_note, transcript, examples):
+    rules = "\n".join("- " + r for r in (client_cfg.get("rules") or []))
+    ex = ""
+    if examples:
+        ex = "\nHow this client's carousels were judged before (learn from these):\n" + "\n".join(
+            "- %s: \"%s\" (%s)%s" % (e["decision"], e.get("hook", ""), e.get("topic", ""),
+                                     " - " + ", ".join(e.get("reasons") or []) + (" - " + e["note"] if e.get("note") else "")
+                                     if e["decision"] == "declined" else "") for e in examples[-25:])
+    return (HOUSE_RULES + "\nClient: %s\n%s\nPeople in this video: %s\n%s\n\nTRANSCRIPT (seconds, speaker if known):\n%s"
+            % (client_cfg.get("name", ""), ("Client rules:\n" + rules) if rules else "", cast_note, ex, transcript))
+
+
+THREADS = {"type": "object", "additionalProperties": False, "required": ["threads"], "properties": {"threads": {
+    "type": "array", "items": {"type": "object", "additionalProperties": False,
+                               "required": ["topic", "thread", "start", "end", "pattern"],
+                               "properties": {"topic": {"type": "string"}, "thread": {"type": "string"},
+                                              "start": {"type": "number"}, "end": {"type": "number"},
+                                              "pattern": {"type": "string", "enum": ["story", "argument", "framework", "contrast"]}}}}}}
+
+PANEL = {"type": "object", "additionalProperties": False, "required": ["text", "start", "end", "speaker"],
+         "properties": {"text": {"type": "string"}, "start": {"type": "number"}, "end": {"type": "number"},
+                        "speaker": {"type": "string"}}}
+DRAFT = {"type": "object", "additionalProperties": False, "required": ["topic", "thread", "slides"], "properties": {
+    "topic": {"type": "string"}, "thread": {"type": "string"},
+    "slides": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["top", "bottom"],
+                                          "properties": {"top": PANEL, "bottom": PANEL}}}}}
+GRADES = {"type": "object", "additionalProperties": False, "required": ["grades"], "properties": {"grades": {
+    "type": "array", "items": {"type": "object", "additionalProperties": False,
+                               "required": ["index", "hook", "build", "payoff", "alone", "faithful", "reason"],
+                               "properties": {"index": {"type": "integer"}, "hook": {"type": "integer"},
+                                              "build": {"type": "integer"}, "payoff": {"type": "integer"},
+                                              "alone": {"type": "integer"}, "faithful": {"type": "integer"},
+                                              "reason": {"type": "string"}}}}}}
+FACES = {"type": "object", "additionalProperties": False, "required": ["faces"], "properties": {"faces": {
+    "type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["index", "ok", "issue"],
+                               "properties": {"index": {"type": "integer"}, "ok": {"type": "boolean"},
+                                              "issue": {"type": "string"}}}}}}
+
+
+def find_write_grade(api_key, client_cfg, segments, cast_note, speakers=None, examples=None, taken=None, log=print):
+    """Returns (drafts, usage). Each draft: topic, thread, slides, score{...}, reason."""
+    client = _client(api_key)
+    system = _system(client_cfg, cast_note, transcript_text(segments, speakers), examples)
+    usage = []
+    taken_note = ("\nAlready made from this video, do not repeat: " + "; ".join(taken)) if taken else ""
+    found, u = _ask(client, system,
+                    "List every thread in this transcript that can carry a carousel on its own: a claim with its reason, "
+                    "a story with an ending, a list or framework, or a repeated contrast. Each needs a strong hook line, "
+                    "material that builds, and a payoff line, all spoken in the video. Skip housekeeping (channel news, "
+                    "sponsor reads, greetings). Threads must not overlap. topic = 2 to 4 words, title case, plain "
+                    "(e.g. 'Sleep and Hormones'). start/end = the seconds the material spans." + taken_note, THREADS)
+    usage.append(u)
+    threads = found["threads"]
+    log("found %d threads" % len(threads))
+
+    def write(th):
+        d, u2 = _ask(client, system,
+                     "Write the carousel for this thread.\nTopic: %s\nThread: %s\nPattern: %s\nMaterial around %.0f-%.0f s.\n"
+                     "4 to 6 slides. For every panel give the exact text, the start/end seconds it is spoken (from the "
+                     "transcript timestamps) and the speaker label%s. If the video has two people, slide 1 must have one "
+                     "panel from each, each with their own real line."
+                     % (th["topic"], th["thread"], th["pattern"], th["start"], th["end"],
+                        " as shown in the transcript" if speakers else " ('main' if unsure)"), DRAFT)
+        usage.append(u2)
+        return d
+
+    with cf.ThreadPoolExecutor(max_workers=4) as ex:
+        drafts = [f.result() for f in [ex.submit(write, th) for th in threads]]
+    listing = "\n\n".join("#%d %s\nThread: %s\n%s" % (i, d["topic"], d["thread"], "\n".join(
+        "Slide %d: %s / %s" % (k + 1, s["top"]["text"], s["bottom"]["text"]) for k, s in enumerate(d["slides"])))
+        for i, d in enumerate(drafts))
+    graded, u3 = _ask(client, system,
+                      "You are grading carousels someone else wrote from this transcript. Score each 1-10:\n"
+                      "hook = stops the scroll (tension, turn, hard number, short; low if it describes the clip)\n"
+                      "build = one thread, each line leads to the next, nothing off-topic\n"
+                      "payoff = lands what the hook promised, a clear takeaway\n"
+                      "alone = makes sense to someone who never saw the video\n"
+                      "faithful = words and meaning match what was said\n"
+                      "Be strict: 7 means good enough to post. reason = one short sentence on the weakest part.\n\n"
+                      + listing, GRADES)
+    usage.append(u3)
+    by = {g["index"]: g for g in graded["grades"]}
+    for i, d in enumerate(drafts):
+        g = by.get(i) or {}
+        parts = {k: int(g.get(k, 0)) for k in ("hook", "build", "payoff", "alone", "faithful")}
+        d["score"] = dict(parts, total=round(sum(parts.values()) / 5.0, 1))
+        d["reason"] = g.get("reason", "")
+    return drafts, usage
+
+
+def face_check(api_key, jpegs_b64):
+    """Second look at the pinned faces. Returns [{index, ok, issue}]."""
+    client = _client(api_key)
+    res, _ = _ask(client, "You check stills for a social media carousel.",
+                  "Image i is face %s. For each: ok = calm, eyes open, mouth closed or naturally smiling, "
+                  "no grimace, no hand on the face, not mid-blink, not a title card. issue = a few words, or ''."
+                  % ", ".join(str(i) for i in range(len(jpegs_b64))), FACES, effort="low", images=jpegs_b64)
+    return res["faces"]
+
+
+def stub_drafts(fixtures):
+    """No API key: use existing plans (e.g. the imported carousels) as drafts, with neutral scores."""
+    out = []
+    for f in fixtures:
+        slides = [{"top": dict(s["top"]), "bottom": dict(s["bottom"])} for s in f["slides"]]
+        for s in slides:
+            for p in s.values():
+                p.setdefault("speaker", "main")
+        out.append({"topic": f["topic"], "thread": f.get("thread", f["topic"]), "slides": slides,
+                    "score": {"hook": 8, "build": 8, "payoff": 8, "alone": 8, "faithful": 8, "total": 8.0},
+                    "reason": "Sample score (no API key on this Mac)"})
+    return out

@@ -1,0 +1,1059 @@
+#!/usr/bin/env python3
+"""Carousel Studio runner: works the hub's carousel queue on the studio Mac (the M3).
+
+    /usr/bin/python3 carousel-studio/runner.py            # Firestore (needs the service account key in Settings)
+    /usr/bin/python3 carousel-studio/runner.py --local    # local test database, serves the hub page too
+    /usr/bin/python3 carousel-studio/runner.py import <client> "<Split Carousels folder>"
+
+Settings page: http://localhost:8767 (keys go to the Keychain, never to the repo).
+"""
+import argparse
+import base64
+import datetime as dt
+import glob
+import http.server
+import json
+import os
+import re
+import shutil
+import socketserver
+import subprocess
+import sys
+import threading
+import time
+import traceback
+import urllib.parse
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(HERE, "engine"))
+sys.path.insert(0, HERE)
+import store as ST  # noqa: E402
+
+VERSION = "1.0"
+PORT = int(os.environ.get("CAROUSEL_STUDIO_PORT", "8767"))
+DATA = os.environ.get("CAROUSEL_STUDIO_DATA") or os.path.expanduser("~/Library/Application Support/Anomaly Studio Hub/carousel-studio")
+KC = "anomaly-studio-hub.carousel-studio"
+DEFAULT_CFG = {"workdir": os.path.expanduser("~/Movies/Carousel Studio"), "mac": os.uname().nodename,
+               "keep_days": 7, "cap_gb": 150, "min_free_gb": 50, "slack_quiet_s": 180, "bar_total": 7.0, "bar_min": 6}
+OWNERS = ["daniel@anomalycreativestudio.com", "info@anomalycreativestudio.com"]
+APPROVERS = OWNERS + ["tyler@anomalycreativestudio.com"]
+
+LOG = []
+STATE = {"job": None, "started": time.time(), "last_beat": 0}
+
+
+def log(msg):
+    line = "%s %s" % (time.strftime("%H:%M:%S"), msg)
+    LOG.append(line)
+    del LOG[:-300]
+    print(line, flush=True)
+
+
+# ---------------------------------------------------------------- settings
+def kc_get(key):
+    r = subprocess.run(["security", "find-generic-password", "-s", KC, "-a", key, "-w"], capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def kc_set(key, value):
+    subprocess.run(["security", "delete-generic-password", "-s", KC, "-a", key], capture_output=True)
+    if value:
+        subprocess.run(["security", "add-generic-password", "-s", KC, "-a", key, "-w", value], check=True, capture_output=True)
+
+
+def cfg():
+    os.makedirs(DATA, exist_ok=True)
+    p = os.path.join(DATA, "config.json")
+    c = dict(DEFAULT_CFG)
+    if os.path.exists(p):
+        c.update(json.load(open(p)))
+    return c
+
+
+def save_cfg(c):
+    json.dump(c, open(os.path.join(DATA, "config.json"), "w"), indent=1)
+
+
+def frameio():
+    sys.path.insert(0, os.path.join(REPO, "mls-studio"))
+    import server as mls  # reuses MLS Studio's Frame.io sign-in on this Mac
+    return mls.FrameIO(mls.get_config())
+
+
+# ---------------------------------------------------------------- helpers
+def stamp():
+    return ST.now_ms()
+
+
+def data_url(jpg_bytes):
+    return "data:image/jpeg;base64," + base64.b64encode(jpg_bytes).decode()
+
+
+def safe(name):
+    return re.sub(r"[^A-Za-z0-9 ._()-]+", "_", name).strip() or "video"
+
+
+def month_name(when=None):
+    return (when or dt.date.today()).strftime("%B %Y")
+
+
+class Runner:
+    def __init__(self, local=False, stub=False):
+        self.local = local
+        self.c = cfg()
+        os.environ["CAROUSEL_CACHE"] = os.path.join(self.c["workdir"], ".cache")
+        sa = "" if local else kc_get("firestore_sa")
+        if sa:
+            self.db = ST.FirestoreStore(sa)
+            self.mode = "firestore"
+        else:
+            self.db = ST.LocalStore(os.path.join(DATA, "localdb"))
+            self.mode = "local"
+        self.api_key = "" if stub else kc_get("anthropic_key")
+        self.slack_token = kc_get("slack_token")
+        self.stop = False
+        self._last = {}
+
+    # ---------------------------------------------------------- store shortcuts
+    def vset(self, vid, **f):
+        f["updatedAt"] = stamp()
+        self.db.update("carouselVideos/" + vid, f)
+
+    def cset(self, cid, **f):
+        f["updatedAt"] = stamp()
+        self.db.update("carousels/" + cid, f)
+
+    def client(self, key):
+        c = self.db.get("carouselClients/" + key)
+        if not c:
+            raise RuntimeError("No client config for " + key)
+        return c
+
+    def seed(self):
+        seeds = json.load(open(os.path.join(HERE, "seed-clients.json")))
+        for k, v in seeds.items():
+            if not self.db.get("carouselClients/" + k):
+                v = dict(v, createdAt=stamp(), updatedAt=stamp())
+                self.db.set("carouselClients/" + k, v)
+                log("seeded client " + k)
+        if not self.db.get("carouselSettings/access"):
+            self.db.set("carouselSettings/access", {"approvers": APPROVERS, "updatedAt": stamp()})
+
+    # ---------------------------------------------------------- main loop
+    def heartbeat(self, force=False):
+        if not force and time.time() - STATE["last_beat"] < 20:
+            return
+        STATE["last_beat"] = time.time()
+        wd = self.c["workdir"]
+        try:
+            du = shutil.disk_usage(wd if os.path.exists(wd) else os.path.expanduser("~"))
+            free = round(du.free / 1e9, 1)
+        except OSError:
+            free = None
+        queued = len(self.db.query("carouselJobs", "status", "queued"))
+        self.db.set("carouselRunner/status", {
+            "at": stamp(), "mac": self.c["mac"], "version": VERSION, "mode": self.mode,
+            "job": STATE["job"], "queued": queued, "freeGb": free, "usedGb": round(folder_size(wd) / 1e9, 1),
+            "claude": bool(self.api_key), "slack": bool(self.slack_token), "log": LOG[-40:]}, merge=False)
+
+    def loop(self):
+        self.seed()
+        self.heartbeat(True)
+        log("runner %s on %s, %s store, workdir %s" % (VERSION, self.c["mac"], self.mode, self.c["workdir"]))
+        while not self.stop:
+            try:
+                self.heartbeat()
+                job = self.next_job()
+                if job:
+                    self.run_job(*job)
+                    continue
+                self.sweep_approved()
+                self.flush_slack()
+                self.periodic("cleanup", 3600, self.cleanup)
+            except Exception as e:  # noqa
+                log("loop error: %s" % e)
+                traceback.print_exc()
+            time.sleep(2)
+
+    def periodic(self, name, every, fn):
+        if time.time() - self._last.get(name, 0) >= every:
+            self._last[name] = time.time()
+            fn()
+
+    def next_job(self):
+        q = self.db.query("carouselJobs", "status", "queued")
+        if not q:
+            return None
+        q.sort(key=lambda x: x[1].get("createdAt") or 0)
+        jid, job = q[0]
+        self.db.update("carouselJobs/" + jid, {"status": "running", "startedAt": stamp(), "mac": self.c["mac"]})
+        return jid, job
+
+    def run_job(self, jid, job):
+        STATE["job"] = {"id": jid, "type": job.get("type"), "videoId": job.get("videoId"), "carouselId": job.get("carouselId")}
+        self.heartbeat(True)
+        log("job %s %s" % (job.get("type"), job.get("videoId") or job.get("carouselId") or job.get("client") or ""))
+        try:
+            fn = getattr(self, "job_" + (job.get("type") or ""), None)
+            if not fn:
+                raise RuntimeError("unknown job type %r" % job.get("type"))
+            res = fn(job) or {}
+            self.db.update("carouselJobs/" + jid, {"status": "done", "finishedAt": stamp(), "result": res})
+        except Exception as e:  # noqa
+            msg = str(e) or e.__class__.__name__
+            log("job failed: " + msg)
+            traceback.print_exc()
+            self.db.update("carouselJobs/" + jid, {"status": "error", "finishedAt": stamp(), "error": msg[:500]})
+            if job.get("videoId") and job.get("type") in ("process", "resume"):
+                self.vset(job["videoId"], status="error", error=msg[:500], step="")
+            if job.get("carouselId") and job.get("type") in ("render", "rescue", "upload"):
+                self.cset(job["carouselId"], status="error", error=msg[:500])
+        finally:
+            STATE["job"] = None
+            self.heartbeat(True)
+
+    # ---------------------------------------------------------- video pipeline
+    def video_dir(self, client_cfg):
+        d = os.path.join(self.c["workdir"], client_cfg.get("folder") or client_cfg["name"])
+        os.makedirs(os.path.join(d, "source"), exist_ok=True)
+        return d
+
+    def ingest(self, vid, v, ccfg):
+        src = v.get("source") or {}
+        kind = src.get("kind")
+        if kind == "local":
+            if not os.path.exists(src["path"]):
+                raise RuntimeError("The video isn't on this Mac: " + src["path"])
+            return src["path"], None
+        dest_dir = os.path.join(self.video_dir(ccfg), "source")
+        if kind == "frameio":
+            fio = frameio()
+            f = fio.unwrap(fio.call("GET", "/accounts/%s/files/%s?include=media_links.original" % (src["accountId"], src["fileId"])))
+            url = ((f.get("media_links") or {}).get("original") or {}).get("download_url")
+            if not url:
+                raise RuntimeError("Frame.io has no download link for this file yet (still processing?)")
+            path = os.path.join(dest_dir, safe(f["name"]))
+            size = int(f.get("file_size") or 0)
+            if os.path.exists(path) and (not size or os.path.getsize(path) == size):
+                return path, None
+            self.room_for(size)
+            self.vset(vid, status="downloading", step="Downloading from Frame.io", pct=0)
+            part = path + ".part"
+            try:
+                with urllib.request.urlopen(url, timeout=600) as r, open(part, "wb") as fh:
+                    got, last = 0, 0
+                    while True:
+                        chunk = r.read(8 << 20)
+                        if not chunk:
+                            break
+                        fh.write(chunk)
+                        got += len(chunk)
+                        if size and time.time() - last > 5:
+                            last = time.time()
+                            self.vset(vid, pct=round(100 * got / size), step="Downloading from Frame.io, %d of %d MB" % (got >> 20, size >> 20))
+                os.replace(part, path)
+            finally:
+                if os.path.exists(part):
+                    os.remove(part)          # half-finished downloads never stay
+            return path, None
+        if kind == "youtube":
+            ytdlp = shutil.which("yt-dlp") or os.path.expanduser("~/.local/bin/yt-dlp")
+            vid_tpl = os.path.join(dest_dir, "%(title).80s [%(id)s].video.%(ext)s")
+            aud_tpl = os.path.join(dest_dir, "%(title).80s [%(id)s].audio.%(ext)s")
+            extra = []
+            deno = os.path.expanduser("~/.local/bin/deno")
+            if os.path.exists(deno):
+                extra = ["--js-runtimes", "deno:" + deno]
+            self.vset(vid, status="downloading", step="Downloading from YouTube", pct=0)
+            subprocess.run([ytdlp, *extra, "-f", "bv*[vcodec^=avc1][ext=mp4]", "-o", vid_tpl, src["url"]], check=True, capture_output=True)
+            subprocess.run([ytdlp, *extra, "-f", "ba", "-o", aud_tpl, src["url"]], check=True, capture_output=True)
+            video = sorted(glob.glob(os.path.join(dest_dir, "*.video.mp4")), key=os.path.getmtime)[-1]
+            audio = sorted(glob.glob(os.path.join(dest_dir, "*.audio.*")), key=os.path.getmtime)[-1]
+            return video, audio
+        raise RuntimeError("unknown source kind %r" % kind)
+
+    def job_process(self, job):
+        import pipeline as P
+        import scan as S
+        import faces as F
+        vid = job["videoId"]
+        v = self.db.get("carouselVideos/" + vid)
+        ccfg = self.client(v["client"])
+        path, audio = self.ingest(vid, v, ccfg)
+        self.vset(vid, localPath=path, mac=self.c["mac"])
+        # transcript (audio track for YouTube downloads, which come without sound in the video file)
+        t0 = time.time()
+
+        def tprog(x):
+            if time.time() - tprog.last > 5:
+                tprog.last = time.time()
+                el = time.time() - t0
+                left = el / max(x, 0.01) - el
+                self.vset(vid, status="transcribing", pct=round(100 * x), step="Transcribing, about %d min left" % max(1, round(left / 60)))
+        tprog.last = 0
+        self.vset(vid, status="transcribing", step="Transcribing", pct=0)
+        tr_src = audio or path
+        tr = P.transcribe(tr_src, tprog)
+        if audio:
+            shutil.copy(P.transcript_path(audio), P.transcript_path(path))
+        self.save_transcript(vid, tr)
+        # people and angles
+
+        def sprog(x):
+            if time.time() - sprog.last > 5:
+                sprog.last = time.time()
+                self.vset(vid, status="analysing", pct=round(100 * x), step="Finding people and camera angles")
+        sprog.last = 0
+        self.vset(vid, status="analysing", step="Finding people and camera angles", pct=0)
+        data, _ = S.scan(path, progress=sprog)
+        cast = self.cast_doc(path, data, ccfg, v.get("cast"))
+        self.vset(vid, cast=cast, duration=data["duration"], layout=data["layout"], avoidText=data["avoid_text"])
+        if len(cast["people"]) >= 2 and not any(p.get("role") == "client" for p in cast["people"]):
+            self.vset(vid, status="needs_client", step="Who is the client?", pct=0)
+            return {"waiting": "client tag"}
+        return self.stories_and_frames(vid, path, data, tr, ccfg, cast)
+
+    def job_resume(self, job):
+        import pipeline as P
+        import scan as S
+        vid = job["videoId"]
+        v = self.db.get("carouselVideos/" + vid)
+        ccfg = self.client(v["client"])
+        path = v["localPath"]
+        data, _ = S.scan(path)
+        tr = P.transcribe(path)
+        self.remember_client_face(v["client"], data, v["cast"])
+        return self.stories_and_frames(vid, path, data, tr, ccfg, v["cast"])
+
+    def cast_doc(self, path, data, ccfg, old=None):
+        import faces as F
+        import cv2
+        cap = cv2.VideoCapture(path)
+        known = self.known_client_face(ccfg)
+        people = []
+        for p in data["people"]:
+            best = next((f for f in data["faces"] if f.get("person") == p["id"] and f.get("frontal")), None)
+            thumb = None
+            if best:
+                fr = F.grab(cap, best["t"])
+                if fr is not None:
+                    thumb = data_url(F.jpeg(F.face_crop(fr, best["box"], 2.0, 160)))
+            role = None
+            if len(data["people"]) == 1:
+                role = "client"
+            elif known is not None:
+                import numpy as np
+                if float(np.dot(np.array(p["centroid"], np.float32), known)) > 0.5:
+                    role = "client"
+            angles = []
+            for a in p.get("angles", []):
+                af = next((f for f in data["faces"] if f.get("angle") == a["id"]), None)
+                at = None
+                if af:
+                    fr = F.grab(cap, af["t"])
+                    if fr is not None:
+                        at = data_url(F.jpeg(F.face_crop(fr, af["box"], 2.6, 160)))
+                angles.append({"id": a["id"], "thumb": at, "zoom": a["zoom"]})
+            people.append({"id": p["id"], "role": role, "thumb": thumb, "screen": p["screen"], "angles": angles})
+        if any(x["role"] == "client" for x in people):
+            for x in people:
+                x["role"] = x["role"] or "host"
+        return {"people": people, "layout": data["layout"], "tiles": data.get("tiles")}
+
+    def known_client_face(self, ccfg):
+        f = os.path.join(DATA, "faces", re.sub(r"\W+", "_", ccfg["name"]) + ".json")
+        if os.path.exists(f):
+            import numpy as np
+            return np.array(json.load(open(f)), np.float32)
+        return None
+
+    def remember_client_face(self, client_key, data, cast):
+        """Kept only on this Mac: lets the next video of the same client skip the 'who is the client' tap."""
+        cid = next((p["id"] for p in cast["people"] if p.get("role") == "client"), None)
+        p = next((x for x in data["people"] if x["id"] == cid), None)
+        if p:
+            os.makedirs(os.path.join(DATA, "faces"), exist_ok=True)
+            ccfg = self.client(client_key)
+            json.dump(p["centroid"], open(os.path.join(DATA, "faces", re.sub(r"\W+", "_", ccfg["name"]) + ".json"), "w"))
+
+    def names(self, ccfg, cast):
+        out = {}
+        for p in cast["people"]:
+            out[p["id"]] = ccfg.get("talent") or ccfg["name"].split()[0] if p.get("role") == "client" else (p.get("name") or "Host")
+        return out
+
+    def save_transcript(self, vid, tr):
+        segs = [{"s": s["start"], "e": s["end"], "t": s["text"]} for s in tr["segments"]]
+        chunk, n, size = [], 0, 0
+        for s in segs:
+            chunk.append(s)
+            size += len(s["t"]) + 40
+            if size > 400_000:
+                self.db.set("carouselVideos/%s/transcript/%03d" % (vid, n), {"segments": chunk})
+                chunk, n, size = [], n + 1, 0
+        if chunk or n == 0:
+            self.db.set("carouselVideos/%s/transcript/%03d" % (vid, n), {"segments": chunk})
+            n += 1
+        self.vset(vid, transcriptChunks=n)
+
+    def stories_and_frames(self, vid, path, data, tr, ccfg, cast):
+        import pipeline as P
+        import stories as SY
+        import textcheck as T
+        import render as R
+        v = self.db.get("carouselVideos/" + vid)
+        names = self.names(ccfg, cast)
+        labels = {}
+        if len(cast["people"]) >= 2:
+            self.vset(vid, status="analysing", step="Working out who says what", pct=0)
+            labels = P.speaker_labels(path, data, tr, names, lambda x: self.vset(vid, pct=round(100 * x)))
+        self.vset(vid, status="drafting", step="Finding and ranking stories", pct=0)
+        existing = self.db.query("carousels", "videoId", vid)
+        taken = [d.get("topic") for _, d in existing if d.get("status") not in ("missed", "skipped")]
+        examples = [d for _, d in self.db.query("carouselLearning", "client", v["client"])]
+        examples.sort(key=lambda d: d.get("at") or 0)
+        if self.api_key:
+            drafts, usage = SY.find_write_grade(self.api_key, ccfg, tr["segments"], P.cast_note(data, names),
+                                                labels, examples, taken, log)
+            self.vset(vid, usage={"in": sum(u["in"] for u in usage), "out": sum(u["out"] for u in usage),
+                                  "cacheRead": sum(u["cache_read"] for u in usage), "calls": len(usage)})
+        else:
+            fixtures = [d for _, d in existing if d.get("imported")] or self.fixtures_for(path)
+            if not fixtures:
+                raise RuntimeError("No Claude API key on this Mac yet. Add it in the runner's Settings.")
+            drafts = SY.stub_drafts(fixtures)
+            log("no API key: using %d imported carousels as drafts" % len(drafts))
+        look = R.merged_look(ccfg.get("look"))
+        words = T.words_of(tr)
+        made = []
+        for d in drafts:
+            report, lint = T.check_carousel(d["slides"], words, look, {"people": cast["people"]}, ccfg.get("glossary"))
+            bad_copy = [r for r in report if r.get("added") or r.get("error")]
+            hard = []
+            if bad_copy:
+                hard.append("Copy doesn't match what was said (%s)" % ", ".join(
+                    "slide %d: %s" % (r["slide"] + 1, " ".join(r.get("added") or [r.get("error", "")])) for r in bad_copy[:3]))
+            hard += [i["msg"] for i in lint if i["level"] == "error" and "Slide 1" in i["msg"]]
+            sc = d["score"]
+            passes = sc["total"] >= self.c["bar_total"] and min(sc[k] for k in ("hook", "build", "payoff", "alone", "faithful")) >= self.c["bar_min"] and not hard
+            cid = "%s-%s" % (vid, P.topic_slug(d["topic"]))
+            prev = self.db.get("carousels/" + cid)
+            if prev and prev.get("status") in ("approved", "uploaded", "uploading"):
+                continue
+            doc = {"client": v["client"], "videoId": vid, "topic": P.topic_title(d["topic"]), "thread": d["thread"],
+                   "score": sc, "reason": d.get("reason", ""), "slides": d["slides"],
+                   "checks": {"accuracy": report, "lint": lint, "hard": hard},
+                   "status": "kept" if passes else "missed", "createdAt": (prev or {}).get("createdAt") or stamp(),
+                   "updatedAt": stamp(), "imported": bool((prev or {}).get("imported"))}
+            self.db.set("carousels/" + cid, doc)
+            made.append((cid, doc))
+        made.sort(key=lambda x: -x[1]["score"]["total"])
+        for rank, (cid, _) in enumerate(made, 1):
+            self.cset(cid, rank=rank)
+        kept = [(cid, d) for cid, d in made if d["status"] == "kept"]
+        self.vset(vid, status="framing", step="Picking calm frames", pct=0, counts={"stories": len(made), "kept": len(kept)})
+        for k, (cid, _) in enumerate(kept):
+            self.frames_and_render(cid, path, data, ccfg, cast)
+            self.vset(vid, pct=round(100 * (k + 1) / max(1, len(kept))), step="Picking frames and rendering, %d of %d" % (k + 1, len(kept)))
+        self.vset(vid, status="ready", step="", pct=100, counts={"stories": len(made), "kept": len(kept), "review": len(kept)})
+        return {"stories": len(made), "kept": len(kept)}
+
+    def fixtures_for(self, path):
+        """Test mode without a key: the carousels imported from the old tool for this same video."""
+        out = []
+        for vid, v in self.db.list("carouselVideos"):
+            if v.get("imported") and v.get("localPath") == path:
+                out += [d for _, d in self.db.query("carousels", "videoId", vid)]
+        return out
+
+    def frames_and_render(self, cid, path, data, ccfg, cast, only=None):
+        """Pick frames (all panels, or only the listed '<slide>-<pos>' keys), run the face check, render."""
+        import pipeline as P
+        import faces as F
+        import render as R
+        import stories as SY
+        c = self.db.get("carousels/" + cid)
+        slides = c["slides"]
+        names = self.names(ccfg, cast)
+        self.cset(cid, status="framing")
+        if only is None or only:
+            keep = {}
+            if only:
+                for i, sl in enumerate(slides):
+                    for pos in ("top", "bottom"):
+                        if "%d-%s" % (i, pos) not in only:
+                            keep["%d-%s" % (i, pos)] = sl[pos].get("frame")
+            cands = P.make_frames(path, data, names, slides)
+            if only:   # restore pins on panels that weren't asked to change
+                for key, t in keep.items():
+                    i, pos = key.split("-")
+                    if t is not None:
+                        slides[int(i)][pos]["frame"] = t
+            for key, cs in cands.items():
+                if only and key not in only:
+                    continue
+                self.db.set("carousels/%s/faces/%s" % (cid, key), {"cands": [
+                    {k: x[k] for k in ("t", "score", "label", "ok", "person", "angle", "box")} | {"img": data_url(x["jpg"])}
+                    for x in cs]})
+        face_checks = []
+        if self.api_key:
+            try:
+                import cv2
+                cap = cv2.VideoCapture(path)
+                crops, keys = [], []
+                for i, sl in enumerate(slides):
+                    for pos in ("top", "bottom"):
+                        p = sl[pos]
+                        if p.get("frame") is None or not p.get("box"):
+                            continue
+                        fr = F.grab(cap, float(p["frame"]))
+                        if fr is None:
+                            continue
+                        crops.append(base64.b64encode(F.jpeg(F.face_crop(fr, p["box"], 2.2, 320))).decode())
+                        keys.append((i, pos))
+                res = SY.face_check(self.api_key, crops) if crops else []
+                for r in res:
+                    if 0 <= r["index"] < len(keys):
+                        i, pos = keys[r["index"]]
+                        face_checks.append({"slide": i, "panel": pos, "ok": r["ok"], "issue": r["issue"]})
+            except Exception as e:  # noqa
+                log("face check skipped: %s" % e)
+        self.cset(cid, status="rendering", slides=slides)
+        out = self.out_dir(ccfg, c)
+        out_cfg = ccfg.get("output") or {}
+        paths, pil = P.render(path, data, slides, ccfg.get("look"), out, c["topic"],
+                              out_cfg.get("naming", "slug-nn"), out_cfg.get("fileType", "png"))
+        for n, im in enumerate(pil):
+            self.db.set("carousels/%s/previews/%02d" % (cid, n), {"img": data_url(F.jpeg_pil(im, (720, 900), 78))})
+        checks = dict(c.get("checks") or {})
+        checks["faces"] = [{"slide": i, "panel": pos, "ok": bool(sl[pos].get("face_ok")), "label": sl[pos].get("face_label", "")}
+                           for i, sl in enumerate(slides) for pos in ("top", "bottom")]
+        checks["claude"] = face_checks
+        self.cset(cid, status="review", slides=slides, checks=checks, files=[os.path.basename(p) for p in paths],
+                  localDir=out, slideCount=len(pil), hash=P.slides_hash(slides), approved=None, error=None)
+
+    def out_dir(self, ccfg, c):
+        import pipeline as P
+        v = self.db.get("carouselVideos/" + c["videoId"]) or {}
+        vname = P.topic_slug(os.path.splitext(os.path.basename(v.get("localPath") or v.get("title") or "video"))[0])
+        return os.path.join(self.video_dir(ccfg), vname, P.topic_slug(c["topic"]))
+
+    def load_video(self, c):
+        import pipeline as P
+        import scan as S
+        v = self.db.get("carouselVideos/" + c["videoId"])
+        path = v.get("localPath")
+        if not path or not os.path.exists(path):
+            raise RuntimeError("The source video isn't on this Mac any more. Run the video again to download it.")
+        data, _ = S.scan(path)
+        return v, path, data, P.transcribe(path)
+
+    def job_render(self, job):
+        """After an edit in the hub: re-check copy, re-pick frames where text changed or asked, render."""
+        import textcheck as T
+        import render as R
+        cid = job["carouselId"]
+        c = self.db.get("carousels/" + cid)
+        v, path, data, tr = self.load_video(c)
+        ccfg = self.client(c["client"])
+        look = R.merged_look(ccfg.get("look"))
+        report, lint = T.check_carousel(c["slides"], T.words_of(tr), look, {"people": v["cast"]["people"]}, ccfg.get("glossary"))
+        checks = dict(c.get("checks") or {}, accuracy=report, lint=lint)
+        self.cset(cid, slides=c["slides"], checks=checks)
+        reframe = job.get("reframe")       # list of '<slide>-<pos>' or None for frames-only
+        self.frames_and_render(cid, path, data, ccfg, v["cast"], only=reframe if reframe else [])
+        return {"rendered": cid}
+
+    def job_rescue(self, job):
+        c = self.db.get("carousels/" + job["carouselId"])
+        v, path, data, tr = self.load_video(c)
+        ccfg = self.client(c["client"])
+        self.frames_and_render(job["carouselId"], path, data, ccfg, v["cast"])
+        return {"rescued": job["carouselId"]}
+
+    # ---------------------------------------------------------- Frame.io + Slack
+    def job_list_source(self, job):
+        """List the client's source folders so the hub can offer the newest videos."""
+        key = job["client"]
+        ccfg = self.client(key)
+        src = ccfg.get("source") or {}
+        fio = frameio()
+        files = []
+        for path_tpl in src.get("paths", []):
+            path = path_tpl.replace("{Month YYYY}", month_name())
+            folder = self.find_folder(fio, src.get("project") or ccfg["name"], path, create=False)
+            if not folder:
+                continue
+            for k in fio.children(folder["account_id"], folder["folder_id"]):
+                if k.get("type") == "file" and (k.get("media_type") or "").startswith("video"):
+                    files.append({"fileId": k["id"], "accountId": folder["account_id"], "name": k.get("name"),
+                                  "size": k.get("file_size"), "created": k.get("created_at"), "folder": folder["path"]})
+        files.sort(key=lambda f: f.get("created") or "", reverse=True)
+        self.db.set("carouselClients/%s/meta/source" % key, {"files": files[:40], "at": stamp()})
+        return {"files": len(files)}
+
+    def job_resolve_folder(self, job):
+        res = frameio().resolve_link(job["url"])
+        self.db.update("carouselClients/" + job["client"], {"output": dict(self.client(job["client"]).get("output") or {},
+                                                                             folder=job["url"], folderPath=res["path"])})
+        return {"path": res["path"]}
+
+    def find_folder(self, fio, project_name, path, create=False):
+        accounts = fio.accounts()
+        for a in accounts:
+            for w in fio.workspaces(a["id"]):
+                for p in fio.projects(a["id"], w["id"]):
+                    if (p.get("name") or "").lower() != project_name.lower() or p.get("status") == "inactive":
+                        continue
+                    fid, trail = p["root_folder_id"], [p["name"]]
+                    for name in [x.strip() for x in path.split("/") if x.strip()]:
+                        kids = fio.children(a["id"], fid)
+                        nxt = next((k for k in kids if k.get("type") == "folder" and (k.get("name") or "").lower() == name.lower()), None)
+                        if not nxt:
+                            if not create:
+                                return None
+                            nxt = fio.create_folder(a["id"], fid, name)
+                        fid, trail = nxt["id"], trail + [nxt.get("name") or name]
+                    return {"account_id": a["id"], "project_id": p["id"], "folder_id": fid, "path": " / ".join(trail)}
+        return None
+
+    def output_folder(self, fio, ccfg):
+        out = ccfg.get("output") or {}
+        target = (out.get("folder") or "").strip()
+        if not target:
+            raise RuntimeError("No output folder set for %s" % ccfg["name"])
+        if target.startswith("http"):
+            r = fio.resolve_link(target)
+            return {"account_id": r["account_id"], "project_id": r["project_id"], "folder_id": r["folder_id"], "path": r["path"]}
+        parts = [x.strip() for x in target.replace("{Month YYYY}", month_name()).split("/")]
+        f = self.find_folder(fio, parts[0], "/".join(parts[1:]), create=True)
+        if not f:
+            raise RuntimeError("No Frame.io project named " + parts[0])
+        return f
+
+    def sweep_approved(self):
+        for cid, c in self.db.query("carousels", "status", "approved"):
+            ccfg = self.client(c["client"])
+            if (ccfg.get("output") or {}).get("when", "approve") == "approve":
+                self.upload(cid, c, ccfg)
+
+    def job_upload(self, job):
+        c = self.db.get("carousels/" + job["carouselId"])
+        self.upload(job["carouselId"], c, self.client(c["client"]))
+
+    def upload(self, cid, c, ccfg):
+        import pipeline as P
+        if (c.get("approved") or {}).get("hash") != c.get("hash"):
+            self.cset(cid, status="review", approved=None, error="Changed after approval; approve again.")
+            return
+        files = [os.path.join(c.get("localDir") or "", f) for f in c.get("files") or []]
+        if not files or not all(os.path.exists(f) for f in files):
+            raise RuntimeError("Rendered slides are missing on this Mac; render again.")
+        self.cset(cid, status="uploading")
+        if self.local:
+            # test mode never touches Frame.io: record what would have happened
+            out = (ccfg.get("output") or {})
+            path = (out.get("folderPath") or out.get("folder") or "?").replace("{Month YYYY}", month_name())
+            name = P.topic_title(c["topic"])
+            log("[local test] would upload %d files to %s / %s" % (len(files), path, name))
+            self.cset(cid, status="uploaded", uploaded={"at": stamp(), "path": "TEST, not uploaded: %s / %s" % (path, name), "url": None, "folder": name})
+            q = self.db.get("carouselSlackQueue/" + c["client"]) or {"items": []}
+            q["items"].append({"topic": name, "at": stamp()})
+            q.update({"path": path, "url": "https://next.frame.io", "last": stamp()})
+            self.db.set("carouselSlackQueue/" + c["client"], q)
+            return
+        try:
+            fio = frameio()
+            base = self.output_folder(fio, ccfg)
+            target, name = base, None
+            if (ccfg.get("output") or {}).get("perCarousel", "topic") == "topic":
+                name = P.topic_title(c["topic"])
+                kids = fio.children(base["account_id"], base["folder_id"])
+                taken = {k.get("name") for k in kids if k.get("type") == "folder"}
+                k = 2
+                while name in taken:
+                    name = "%s %d" % (P.topic_title(c["topic"]), k)
+                    k += 1
+                f = fio.create_folder(base["account_id"], base["folder_id"], name)
+                target = dict(base, folder_id=f["id"], path=base["path"] + " / " + name)
+            for p in files:
+                fio.upload_file(target["account_id"], target["folder_id"], p, existing_names=None)
+            url = "https://next.frame.io/project/%s/%s" % (target["project_id"], target["folder_id"])
+            self.cset(cid, status="uploaded", uploaded={"at": stamp(), "path": target["path"], "url": url, "folder": name})
+            log("uploaded %s to %s" % (c["topic"], target["path"]))
+            q = self.db.get("carouselSlackQueue/" + c["client"]) or {"items": []}
+            q["items"].append({"topic": name or c["topic"], "at": stamp()})
+            q.update({"path": base["path"], "url": "https://next.frame.io/project/%s/%s" % (base["project_id"], base["folder_id"]), "last": stamp()})
+            self.db.set("carouselSlackQueue/" + c["client"], q)
+        except Exception as e:  # noqa
+            self.cset(cid, status="approved", error="Upload failed: %s" % str(e)[:300])
+            raise
+
+    def flush_slack(self):
+        for key, q in self.db.list("carouselSlackQueue"):
+            if not q.get("items") or stamp() - (q.get("last") or 0) < self.c["slack_quiet_s"] * 1000:
+                continue
+            ccfg = self.client(key)
+            sl = ccfg.get("slack") or {}
+            n = len(q["items"])
+            text = "%d carousel%s %s been uploaded to <%s|%s>:\n%s" % (
+                n, "" if n == 1 else "s", "has" if n == 1 else "have", q["url"], q["path"],
+                "\n".join("• " + i["topic"] for i in q["items"]))
+            if sl.get("mode", "batch") != "off" and sl.get("channel"):
+                if not self.slack_token:
+                    log("Slack not set up on this Mac; message not sent: " + text.replace("\n", " "))
+                elif self.local:
+                    log("[local test] would post to %s: %s" % (sl["channel"], text.replace("\n", " | ")))
+                else:
+                    self.slack_post(sl["channel"], text)
+            self.db.set("carouselSlackQueue/" + key, {"items": [], "last": stamp(), "sent": stamp(), "lastText": text})
+
+    def slack_post(self, channel, text):
+        req = urllib.request.Request("https://slack.com/api/chat.postMessage",
+                                     data=json.dumps({"channel": channel, "text": text, "unfurl_links": False}).encode(),
+                                     headers={"Authorization": "Bearer " + self.slack_token, "Content-Type": "application/json; charset=utf-8"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            res = json.load(r)
+        if not res.get("ok"):
+            log("Slack refused the message: %s" % res.get("error"))
+        else:
+            log("posted to %s" % channel)
+
+    # ---------------------------------------------------------- storage
+    def room_for(self, size):
+        need = size / 1e9
+        for _ in range(50):
+            used = folder_size(self.c["workdir"]) / 1e9
+            free = shutil.disk_usage(os.path.expanduser("~")).free / 1e9
+            if used + need <= self.c["cap_gb"] and free - need >= self.c["min_free_gb"]:
+                return
+            if not self.delete_oldest_idle():
+                raise RuntimeError("Not enough room on this Mac for a %.1f GB video (cap %d GB, keep %d GB free)."
+                                   % (need, self.c["cap_gb"], self.c["min_free_gb"]))
+
+    def idle_videos(self):
+        out = []
+        for vid, v in self.db.list("carouselVideos"):
+            p = v.get("localPath")
+            if not p or not os.path.exists(p) or v.get("source", {}).get("kind") == "local":
+                continue
+            cs = self.db.query("carousels", "videoId", vid)
+            busy = any(c.get("status") in ("kept", "framing", "rendering", "review", "approved", "uploading") for _, c in cs)
+            if busy or v.get("status") not in ("ready", "error"):
+                continue
+            done = max([c.get("updatedAt") or 0 for _, c in cs] + [v.get("updatedAt") or 0])
+            out.append((done, vid, v))
+        out.sort()
+        return out
+
+    def delete_source(self, vid, v, why):
+        p = v.get("localPath")
+        if p and os.path.exists(p) and p.startswith(self.c["workdir"]):
+            size = os.path.getsize(p)
+            os.remove(p)
+            self.vset(vid, sourceDeleted=stamp())
+            self.log_deletion(v, size, why)
+            return True
+        return False
+
+    def delete_oldest_idle(self):
+        for _, vid, v in self.idle_videos():
+            if self.delete_source(vid, v, "making room"):
+                return True
+        return False
+
+    def log_deletion(self, v, size, why):
+        d = self.db.get("carouselRunner/storage") or {"deleted": []}
+        d["deleted"] = (d.get("deleted") or [])[-60:] + [{"name": os.path.basename(v.get("localPath") or ""), "client": v.get("client"),
+                                                        "gb": round(size / 1e9, 2), "why": why, "at": stamp()}]
+        self.db.set("carouselRunner/storage", d)
+        log("deleted %s (%s)" % (os.path.basename(v.get("localPath") or ""), why))
+
+    def cleanup(self):
+        keep_ms = self.c["keep_days"] * 86400 * 1000
+        for done, vid, v in self.idle_videos():
+            if stamp() - done > keep_ms:
+                self.delete_source(vid, v, "all its carousels finished %d days ago" % self.c["keep_days"])
+        for p in glob.glob(os.path.join(self.c["workdir"], "*", "source", "*.part")):
+            os.remove(p)
+        # face sheets leave the hub once a carousel is approved; full-size slides 90 days after
+        for status in ("approved", "uploaded", "declined"):
+            for cid, c in self.db.query("carousels", "status", status):
+                if not c.get("facesCleared"):
+                    for fid, _ in self.db.list("carousels/%s/faces" % cid):
+                        self.db.delete("carousels/%s/faces/%s" % (cid, fid))
+                    self.cset(cid, facesCleared=stamp())
+                if status == "uploaded" and stamp() - (c.get("updatedAt") or 0) > 90 * 86400 * 1000 and c.get("localDir") and os.path.isdir(c["localDir"]):
+                    shutil.rmtree(c["localDir"])
+                    self.cset(cid, localDir=None)
+        self.storage_report()
+
+    def storage_report(self):
+        rows = []
+        for vid, v in self.db.list("carouselVideos"):
+            p = v.get("localPath")
+            if (v.get("source") or {}).get("kind") == "local" or not p or not p.startswith(self.c["workdir"]):
+                continue                     # not downloaded by the runner: never listed, never deleted
+            if os.path.exists(p):
+                rows.append({"videoId": vid, "client": v.get("client"), "name": os.path.basename(p),
+                             "gb": round(os.path.getsize(p) / 1e9, 2), "status": v.get("status")})
+        d = self.db.get("carouselRunner/storage") or {}
+        d.update({"videos": rows, "at": stamp(), "capGb": self.c["cap_gb"], "minFreeGb": self.c["min_free_gb"], "keepDays": self.c["keep_days"]})
+        self.db.set("carouselRunner/storage", d)
+
+    def job_delete(self, job):
+        v = self.db.get("carouselVideos/" + job["videoId"])
+        if v and self.delete_source(job["videoId"], v, "deleted from the hub by %s" % (job.get("by") or "an owner")):
+            self.storage_report()
+            return {"deleted": True}
+        return {"deleted": False}
+
+    # ---------------------------------------------------------- import existing carousels
+    def import_folder(self, client_key, folder):
+        """Bring carousels made with the old tool into the hub (review queue). Caption keys are dropped."""
+        import pipeline as P
+        import textcheck as T
+        import faces as F
+        import render as R
+        from PIL import Image
+        ccfg = self.client(client_key)
+        look = R.merged_look(ccfg.get("look"))
+        n = 0
+        for plan_path in sorted(glob.glob(os.path.join(folder, "*", "plan.json"))):
+            d = os.path.dirname(plan_path)
+            slug = os.path.basename(d)
+            if slug.startswith(("_", "source")):
+                continue
+            plan = json.load(open(plan_path))
+            plan.pop("caption", None)
+            frames = {}
+            for line in open(os.path.join(d, "_frames.txt")) if os.path.exists(os.path.join(d, "_frames.txt")) else []:
+                m = re.match(r"slide (\d+) (top|bottom)\s+@\s*([\d.]+)s\s+\[(.+?)\]", line)
+                if m:
+                    frames[(int(m.group(1)) - 1, m.group(2))] = (float(m.group(3)), m.group(4))
+            video_name = next((v for _, v in frames.values()), None)
+            src = next(iter(glob.glob(os.path.join(folder, "source", "**", video_name), recursive=True)), None) if video_name else None
+            vid = "imp-" + P.topic_slug(os.path.splitext(video_name or slug)[0])
+            if src and not self.db.get("carouselVideos/" + vid):
+                self.db.set("carouselVideos/" + vid, {"client": client_key, "title": video_name, "status": "ready",
+                                                      "source": {"kind": "local", "path": src}, "localPath": src,
+                                                      "imported": True, "createdAt": stamp(), "updatedAt": stamp(), "mac": self.c["mac"]})
+            slides = []
+            for i, s in enumerate(plan["slides"]):
+                sl = {}
+                for pos in ("top", "bottom"):
+                    p = {k: s[pos][k] for k in ("text", "start", "end", "image", "focus", "zoom") if k in s[pos]}
+                    if p.get("image"):
+                        p["image"] = os.path.normpath(os.path.join(d, p["image"]))
+                    if (i, pos) in frames:
+                        p["frame"] = frames[(i, pos)][0]
+                    p["speaker"] = "main"
+                    sl[pos] = p
+                slides.append(sl)
+            report, lint = [], T.lint_carousel(slides, look)
+            if src and os.path.exists(P.transcript_path(src)):
+                report, lint = T.check_carousel(slides, T.words_of(json.load(open(P.transcript_path(src)))), look, None, ccfg.get("glossary"))
+            imgs = sorted(glob.glob(os.path.join(d, "[0-9][0-9].jpg")))
+            cid = "%s-%s" % (vid, slug)
+            topic = slug.replace("qna-", "").replace("pod-", "").replace("-", " ").title()
+            self.db.set("carousels/" + cid, {
+                "client": client_key, "videoId": vid, "topic": topic, "thread": topic, "status": "review", "imported": True,
+                "score": None, "reason": "Made with the old tool before Carousel Studio", "slides": slides,
+                "checks": {"accuracy": report, "lint": lint, "hard": []}, "files": [os.path.basename(x) for x in imgs],
+                "localDir": d, "slideCount": len(imgs), "hash": P.slides_hash(slides),
+                "createdAt": int(os.path.getmtime(plan_path) * 1000), "updatedAt": stamp()})
+            for k, im in enumerate(imgs):
+                self.db.set("carousels/%s/previews/%02d" % (cid, k), {"img": data_url(F.jpeg_pil(Image.open(im).convert("RGB"), (720, 900), 78))})
+            n += 1
+            log("imported %s" % cid)
+        return n
+
+
+def folder_size(path):
+    total = 0
+    for root, _, files in os.walk(path):
+        for f in files:
+            try:
+                total += os.path.getsize(os.path.join(root, f))
+            except OSError:
+                pass
+    return total
+
+
+# ---------------------------------------------------------------- HTTP: settings page + local test database
+SETTINGS_HTML = """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Carousel Studio runner</title><style>
+body{margin:0;background:#0C0D0E;color:#F2F3F3;font:15px/1.5 -apple-system,system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:24px 16px}h1{font-size:26px;margin:0 0 4px}.m{color:#9BA1A5}
+.c{background:#161819;border-radius:16px;padding:16px 18px;margin:14px 0}label{display:block;font-weight:600;margin:12px 0 4px}
+input,textarea{width:100%;box-sizing:border-box;background:#1E2123;border:1px solid #333;border-radius:10px;color:inherit;padding:10px;font:14px ui-monospace,Menlo,monospace}
+button{background:#F7C531;color:#111;border:0;border-radius:999px;padding:10px 18px;font-weight:700;margin-top:12px;cursor:pointer}
+.ok{color:#8FB3AC}.no{color:#E0785C}pre{white-space:pre-wrap;font-size:12px;color:#9BA1A5;max-height:300px;overflow:auto}
+</style></head><body><main><h1>Carousel Studio runner</h1><p class="m" id="st">Loading...</p>
+<div class="c"><b>Keys</b><p class="m">Saved in this Mac's Keychain. Leave a box empty to keep what's there.</p>
+<label for="ak">Anthropic API key (drafting and the face check)</label><input id="ak" type="password" autocomplete="off">
+<label for="sa">Firestore service account key (paste the whole JSON)</label><textarea id="sa" rows="3"></textarea>
+<label for="sk">Slack bot token (xoxb-..., needs chat:write, invited to the client channels)</label><input id="sk" type="password" autocomplete="off">
+<label for="wd">Work folder for videos and slides</label><input id="wd">
+<button id="save">Save</button> <span id="msg" class="m"></span></div>
+<div class="c"><b>Frame.io</b><p class="m">Uses MLS Studio's Frame.io sign-in on this Mac. If Frame.io isn't connected, open MLS Studio, Settings, Connect Frame.io.</p></div>
+<div class="c"><b>Log</b><pre id="log"></pre></div></main>
+<script>
+const $=s=>document.querySelector(s);
+async function load(){const r=await fetch('/api/status',{headers:{'X-Carousel-Runner':'1'}});const s=await r.json();
+$('#st').innerHTML='';const t=document.createElement('span');t.textContent=`Version ${s.version} on ${s.mac} · ${s.mode==='firestore'?'connected to the hub':'local test database'} · Claude ${s.claude?'ready':'not set'} · Slack ${s.slack?'ready':'not set'}`;$('#st').append(t);
+if(!$('#wd').value)$('#wd').value=s.workdir;$('#log').textContent=(s.log||[]).join('\\n');}
+$('#save').onclick=async()=>{const body={anthropic_key:$('#ak').value.trim(),firestore_sa:$('#sa').value.trim(),slack_token:$('#sk').value.trim(),workdir:$('#wd').value.trim()};
+const r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json','X-Carousel-Runner':'1'},body:JSON.stringify(body)});
+$('#msg').textContent=r.ok?'Saved. Restart the runner to switch databases.':'Could not save';$('#ak').value=$('#sa').value=$('#sk').value='';load();};
+load();setInterval(load,5000);
+</script></body></html>"""
+
+
+def make_handler(runner):
+    allowed_origins = {"https://anomalycreativeco.github.io", "http://localhost:%d" % PORT, "http://127.0.0.1:%d" % PORT}
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _cors(self):
+            o = self.headers.get("Origin")
+            if o in allowed_origins:
+                self.send_header("Access-Control-Allow-Origin", o)
+                self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Carousel-Runner")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+                self.send_header("Access-Control-Allow-Private-Network", "true")
+
+        def _send(self, code, body, ctype="application/json"):
+            data = body if isinstance(body, bytes) else (json.dumps(body) if ctype == "application/json" else body).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Cache-Control", "no-store")
+            self._cors()
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_OPTIONS(self):
+            self.send_response(204)
+            self._cors()
+            self.end_headers()
+
+        def _guard(self):
+            """Every API call carries a custom header, so another website can't drive this runner."""
+            if self.headers.get("X-Carousel-Runner") != "1":
+                self._send(403, {"error": "missing header"})
+                return False
+            return True
+
+        def do_GET(self):
+            u = urllib.parse.urlparse(self.path)
+            if u.path == "/" or u.path == "/settings":
+                return self._send(200, SETTINGS_HTML, "text/html; charset=utf-8")
+            if u.path == "/api/status":
+                if not self._guard():
+                    return
+                return self._send(200, {"version": VERSION, "mac": runner.c["mac"], "mode": runner.mode, "workdir": runner.c["workdir"],
+                                        "claude": bool(runner.api_key), "slack": bool(runner.slack_token), "job": STATE["job"], "log": LOG[-80:]})
+            if u.path.startswith("/db/") and runner.mode == "local":
+                if not self._guard():
+                    return
+                path = urllib.parse.unquote(u.path[4:])
+                parts = [p for p in path.split("/") if p]
+                if len(parts) % 2:
+                    return self._send(200, {"docs": [{"id": i, "data": d} for i, d in runner.db.list(path)]})
+                return self._send(200, {"doc": runner.db.get(path)})
+            if runner.local and runner.mode == "local":
+                # test mode: serve the hub page and its assets from the repo
+                rel = os.path.normpath(urllib.parse.unquote(u.path)).lstrip("/")
+                f = os.path.join(REPO, rel)
+                if rel and not rel.startswith("..") and os.path.isfile(f) and os.path.realpath(f).startswith(os.path.realpath(REPO)):
+                    ctype = {"html": "text/html; charset=utf-8", "js": "text/javascript", "css": "text/css", "png": "image/png",
+                             "jpg": "image/jpeg", "json": "application/json", "svg": "image/svg+xml"}.get(f.rsplit(".", 1)[-1], "application/octet-stream")
+                    return self._send(200, open(f, "rb").read(), ctype)
+            self._send(404, {"error": "not found"})
+
+        def do_POST(self):
+            if not self._guard():
+                return
+            u = urllib.parse.urlparse(self.path)
+            n = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(n) or b"{}")
+            if u.path == "/api/settings":
+                for k in ("anthropic_key", "firestore_sa", "slack_token"):
+                    if body.get(k):
+                        if k == "firestore_sa":
+                            json.loads(body[k])
+                        kc_set(k, body[k])
+                c = cfg()
+                if body.get("workdir"):
+                    c["workdir"] = os.path.expanduser(body["workdir"])
+                save_cfg(c)
+                runner.c = cfg()
+                runner.api_key = kc_get("anthropic_key") if not runner.local else runner.api_key
+                runner.slack_token = kc_get("slack_token")
+                return self._send(200, {"ok": True})
+            if u.path.startswith("/db/") and runner.mode == "local":
+                path = urllib.parse.unquote(u.path[4:])
+                op = body.get("op")
+                try:
+                    if op == "set":
+                        runner.db.set(path, body["data"], merge=bool(body.get("merge")))
+                    elif op == "update":
+                        runner.db.update(path, body["data"])
+                    elif op == "add":
+                        return self._send(200, {"id": runner.db.add(path, body["data"])})
+                    elif op == "delete":
+                        runner.db.delete(path)
+                    else:
+                        return self._send(400, {"error": "bad op"})
+                except ST.StoreError as e:
+                    return self._send(400, {"error": str(e)})
+                return self._send(200, {"ok": True})
+            self._send(404, {"error": "not found"})
+    return H
+
+
+class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+def keep_awake():
+    """Keep the Mac awake while the runner is up (lid open, plugged in)."""
+    try:
+        return subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
+    except OSError:
+        return None
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--local", action="store_true", help="local test database instead of Firestore; serves the hub page")
+    ap.add_argument("--stub", action="store_true", help="no Claude calls (uses imported carousels as drafts)")
+    ap.add_argument("--open", action="store_true")
+    ap.add_argument("cmd", nargs="*")
+    a = ap.parse_args()
+    r = Runner(local=a.local, stub=a.stub)
+    if a.cmd and a.cmd[0] == "import":
+        r.seed()
+        print("imported", r.import_folder(a.cmd[1], a.cmd[2]))
+        return
+    if a.cmd and a.cmd[0] == "seed":
+        r.seed()
+        return
+    srv = Server(("127.0.0.1", PORT), make_handler(r))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    keep_awake()
+    if a.open:
+        subprocess.run(["open", "http://localhost:%d/%s" % (PORT, "carousels.html?local=1" if r.mode == "local" else "")])
+    try:
+        r.loop()
+    except KeyboardInterrupt:
+        r.stop = True
+
+
+if __name__ == "__main__":
+    main()
