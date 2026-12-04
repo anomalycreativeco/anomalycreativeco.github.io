@@ -3,8 +3,10 @@
 Split-screen Instagram carousels from clients' finished long-form videos: 1080x1350 slides, two
 stills stacked per slide, one transcript line on each. Slides only: no captions or hashtags.
 
-- **Hub page:** `carousels.html` (dock: Post → Carousels). Start, Stories, Frames, Review, Clients,
-  and the Studio Mac panel (queue, storage, log). Works on a phone for review and approval.
+- **Hub page:** `carousels.html` (dock: Post → Carousels). Three tabs: **Start** (pick a video),
+  **Review** (every carousel from a video on one sheet; Edit opens its lines, face choices and
+  scores in place; stories below the bar can be rescued), **Clients** (settings), plus the Studio
+  Mac panel (queue, storage, log). Works on a phone for review and approval.
 - **Runner:** `carousel-studio/runner.py` on the studio Mac (the M3). It works the
   `carouselJobs` queue in Firestore, so anyone can start a carousel from any computer.
 - **Engine:** `carousel-studio/engine/` (scan, faces, textcheck, stories, render, pipeline),
@@ -55,7 +57,7 @@ cameras. Seeds for Josh Holyfield and Stephen Dunn are in `seed-clients.json`.
 
 Source videos are deleted 7 days after the last carousel from them is approved or dropped, never
 while one is in progress; half-finished downloads straight away. Folder cap 150 GB, keeping 50 GB
-free; the oldest idle video goes first. Face sheets leave Firestore once a carousel is approved;
+free; the oldest idle video goes first. Face choices leave Firestore once a carousel is uploaded (or declined for 30 days);
 full-size slides 90 days after upload. The runner only deletes inside its own work folder.
 
 ## Install on the M3

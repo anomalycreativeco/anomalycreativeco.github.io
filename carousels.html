@@ -158,6 +158,22 @@ details.miss summary{cursor:pointer;color:var(--mid);font-weight:600;padding:8px
 .lb .nav{background:rgba(255,255,255,.12);color:#fff;border:0;border-radius:50%;width:48px;height:48px;font-size:22px;cursor:pointer;flex:none}
 .lb .x{position:absolute;top:14px;right:16px}
 .lb .cap{position:absolute;bottom:14px;left:0;right:0;text-align:center;color:#ddd;font-size:14px;padding:0 16px}
+/* editor inside a review row */
+.edit{margin-top:14px;border-top:1px solid var(--line);padding-top:14px;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;align-items:start}
+.eslide{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.eslide:first-child{border-top:0;padding-top:0}
+.eslide>img,.eslide>div.ph{width:96px;aspect-ratio:4/5;border-radius:8px;background:#000;object-fit:cover}
+.epan{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start;padding:4px 0}
+.epan small{display:block;color:var(--faint);font-size:12px}
+.fpick{grid-column:1/-1;margin:6px 0 4px}
+.fpick .cands{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.etrans{position:sticky;top:76px;max-height:70vh;overflow:auto;background:var(--card2);border-radius:14px;padding:12px 14px}
+.etrans p{font-size:13.5px;color:var(--mid);margin:0 0 8px;cursor:text}
+.etrans p.hit{color:var(--ink)}
+.etrans time{display:block;font-size:11px;color:var(--faint)}
+.sel .ed{box-shadow:inset 3px 0 0 var(--yel)}
+@media(max-width:900px){.edit{grid-template-columns:minmax(0,1fr)}.etrans{position:static;max-height:300px}}
+@media(max-width:600px){.eslide{grid-template-columns:56px minmax(0,1fr);gap:10px}.eslide>img,.eslide>div.ph{width:56px}.epan{grid-template-columns:minmax(0,1fr)}.epan>.btn{justify-self:start}}
 /* clients */
 .cfg{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start}
 .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
@@ -192,7 +208,7 @@ pre.log{white-space:pre-wrap;font-size:12px;color:var(--mid);max-height:260px;ov
 <header class="bar">
   <a class="brand" href="index.html"><img src="logomark-white.png" alt="">Carousel Studio</a>
   <nav class="tabs" id="tabs">
-    <a href="#start" data-s="start">Start</a><a href="#stories" data-s="stories">Stories</a><a href="#frames" data-s="frames">Frames</a><a href="#review" data-s="review">Review</a><a href="#clients" data-s="clients">Clients</a>
+    <a href="#start" data-s="start">Start</a><a href="#review" data-s="review">Review</a><a href="#clients" data-s="clients">Clients</a>
   </nav>
   <button class="q" id="macBtn" title="Studio Mac: queue and storage"><i class="dot" id="macDot"></i><span id="macTxt">Studio Mac: checking</span></button>
 </header>
@@ -224,47 +240,14 @@ pre.log{white-space:pre-wrap;font-size:12px;color:var(--mid);max-height:260px;ov
   </div>
 </section>
 
-<!-- STORIES -->
-<section class="screen" id="s-stories">
-  <div class="row" style="justify-content:space-between;align-items:flex-start">
-    <div><h1 id="stTitle">Stories</h1><p class="sub" id="stSub"></p></div>
-    <select class="inp" id="stVideo" style="max-width:340px" aria-label="Video"></select>
-  </div>
-  <div class="storyg">
-    <div>
-      <div id="stories"></div>
-      <details class="miss" id="missWrap"><summary id="missSum"></summary><div id="miss"></div></details>
-      <div class="row" style="margin-top:16px;justify-content:flex-end"><span id="keptN" class="muted small"></span><a class="btn go big" id="toReview" href="#review">Review</a></div>
-    </div>
-    <aside class="card trans" id="trans"><h2>Transcript</h2><p class="small" style="color:var(--faint)">Click a line on the left, then select words here and press Use selection to replace it.</p><div class="row" style="margin-bottom:10px"><button class="btn sm" id="useSel" disabled>Use selection</button><span class="small muted" id="selHint"></span></div><div id="transBody"></div></aside>
-  </div>
-</section>
-
-<!-- FRAMES -->
-<section class="screen" id="s-frames">
-  <div class="row" style="justify-content:space-between;align-items:flex-start">
-    <div><h1 id="frTitle">Frames</h1><p class="sub">The calmest eyes-open frame is already pinned on every panel. Click another face to swap it; the slide re-renders on the studio Mac.</p></div>
-    <select class="inp" id="frCar" style="max-width:340px" aria-label="Carousel"></select>
-  </div>
-  <div class="frg">
-    <div class="strip" id="strip"></div>
-    <div>
-      <div class="pan" id="pan"><button data-p="top" class="on">Top panel</button><button data-p="bottom">Bottom panel</button></div>
-      <p class="line" id="frLine"></p>
-      <div class="cands" id="cands"></div>
-      <p class="note" id="frNote"></p>
-    </div>
-    <aside class="prev"><img id="frPrev" alt="Slide preview"><p class="small muted" id="frClaude" style="margin-top:10px"></p><a class="btn go" href="#review" style="width:100%;margin-top:10px">Review</a></aside>
-  </div>
-</section>
-
-<!-- REVIEW -->
+<!-- REVIEW: stories, frames and approval in one place -->
 <section class="screen" id="s-review">
   <div class="rhead">
     <div><h1 id="rvTitle">Review</h1><p class="sub" style="margin:0" id="rvSub"></p></div>
     <div class="row"><select class="inp" id="rvVideo" style="max-width:300px" aria-label="Video"></select><span id="apN" class="muted small"></span><button class="btn go big" id="apAll">Approve all passing</button></div>
   </div>
   <div class="sheet" id="sheet"></div>
+  <details class="miss" id="missWrap"><summary id="missSum"></summary><div id="miss"></div></details>
   <p class="note" id="rvNote"></p>
 </section>
 
@@ -413,7 +396,7 @@ function loadFail(e){console.error(e);const l=$("#loadErr");l.textContent="Could
 
 /* ───────── state ───────── */
 const S={clients:{},videos:[],carousels:[],runner:null,storage:null,jobs:[],access:{approvers:[]},source:{},
-  client:null,video:null,car:null,slide:0,panel:"top",selLine:null,decl:{},faces:{},previews:{},transcript:{}};
+  client:null,video:null,edit:null,pick:null,selLine:null,decl:{},faces:{},transcript:{},timing:{}};
 const isOwner=()=>OWNERS.includes(USER_EMAIL);
 const isApprover=()=>isOwner()||(S.access.approvers||[]).map(x=>x.toLowerCase()).includes(USER_EMAIL);
 const stamp=()=>Date.now();
@@ -437,17 +420,19 @@ let srcUnsub=null,srcFor=null;
 function watchSource(){if(!S.client||srcFor===S.client)return;srcFor=S.client;if(srcUnsub)srcUnsub();srcUnsub=DB.watchDoc(`carouselClients/${S.client}/meta/source`,d=>{S.source[srcFor]=d;renderStart();});}
 
 /* ───────── routing ───────── */
-const SCREENS=["start","stories","frames","review","clients","mac"];
+const SCREENS=["start","review","clients","mac"];
 function route(){
-  const [name,arg]=location.hash.slice(1).split("/");
+  let [name,arg,arg2]=location.hash.slice(1).split("/");
+  if(name==="stories"||name==="frames")name="review";          // old links
   const n=SCREENS.includes(name)?name:"start";
-  if(arg){const a=decodeURIComponent(arg);if(n==="frames")S.car=S.wantCar=a;else if(n==="clients")S.client=S.wantClient=a;else S.video=S.wantVideo=a;}
+  if(arg){const a=decodeURIComponent(arg);if(n==="clients")S.client=S.wantClient=a;else S.video=S.wantVideo=a;}
+  if(arg2&&n==="review"){S.edit=decodeURIComponent(arg2);S.wantEdit=true;}
   SCREENS.forEach(x=>$("#s-"+x).classList.toggle("on",x===n));
   $$("#tabs a").forEach(a=>a.classList.toggle("on",a.dataset.s===n));
   S.screen=n;render();window.scrollTo(0,0);
 }
 window.addEventListener("hashchange",route);
-function render(){({start:renderStart,stories:renderStories,frames:renderFrames,review:renderReview,clients:renderClients,mac:renderMac}[S.screen]||(()=>{}))();renderMacPill();}
+function render(){({start:renderStart,review:renderReview,clients:renderClients,mac:renderMac}[S.screen]||(()=>{}))();renderMacPill();}
 
 /* ───────── studio Mac pill ───────── */
 function renderMacPill(){
@@ -485,7 +470,7 @@ function renderStart(){
     if(v.status==="needs_client"){
       body=`<p class="small muted" style="margin:6px 0 0">Found <b style="color:var(--ink)">${(v.cast||{}).people.length} people</b>. Tap the client; the other is the host, and slide 1 shows both.</p><div class="faces">${((v.cast||{}).people||[]).map((p,i)=>`<button class="face" data-v="${esc(v.id)}" data-p="${esc(p.id)}"><img src="${safeImg(p.thumb)}" alt="Person ${i+1}"><span>Person ${i+1}</span></button>`).join("")}</div>`;
     }else if(v.status==="ready"){
-      body=`<div class="row" style="margin-top:8px">${rev?`<a class="btn go sm" href="#review/${encodeURIComponent(v.id)}">Review ${rev}</a>`:""}<a class="btn ghost sm" href="#stories/${encodeURIComponent(v.id)}">All stories</a></div>`;
+      body=`<div class="row" style="margin-top:8px"><a class="btn ${rev?"go":"ghost"} sm" href="#review/${encodeURIComponent(v.id)}">${rev?`Review ${rev}`:"Open"}</a></div>`;
     }else if(v.status==="error"){
       body=`<p class="err" style="margin:6px 0 0">${esc(v.error||"Something went wrong")}</p><button class="btn ghost sm" data-retry="${esc(v.id)}" style="margin-top:6px">Try again</button>`;
     }else{
@@ -520,195 +505,144 @@ $("#jobs").onclick=async e=>{
   if(r){await DB.update("carouselVideos/"+r.dataset.retry,{status:"queued",error:null,step:"Waiting for the studio Mac",updatedAt:stamp()});await queue({type:"process",videoId:r.dataset.retry});}
 };
 
-/* ───────── video pickers (stories / review) ───────── */
-function videoOptions(sel,withAll){
+/* ───────── REVIEW: every carousel from one video, with its editor in place ───────── */
+const ORDER=c=>(c.rank||99);
+const SHOWN=["review","approved","uploading","uploaded","declined","rendering","framing","kept","error","skipped"];
+let rvPrev={},rvUnsubs={};
+function videoOptions(sel){
   const vs=S.videos.filter(v=>carsOf(v.id).length);
   if(S.wantVideo&&vs.some(v=>v.id===S.wantVideo)){S.video=S.wantVideo;S.wantVideo=null;}
   if(vs.length&&(!S.video||!vs.some(v=>v.id===S.video)))S.video=vs[0].id;
   sel.innerHTML=vs.map(v=>`<option value="${esc(v.id)}"${v.id===S.video?" selected":""}>${esc(clientName(v.client))} · ${esc(videoTitle(v))}</option>`).join("");
 }
-$("#stVideo").onchange=e=>{location.hash="stories/"+encodeURIComponent(e.target.value);};
 $("#rvVideo").onchange=e=>{location.hash="review/"+encodeURIComponent(e.target.value);};
-
-/* ───────── STORIES ───────── */
-let openStories=new Set();
-const ORDER=c=>(c.rank||99);
 function flagsFor(c,slide,pos){
   const acc=((c.checks||{}).accuracy||[]).find(r=>r.slide===slide&&r.panel===pos);
-  if(!acc)return "";
   let out="";
-  if(acc.added&&acc.added.length)out+=`<span class="flag r">Not said: ${esc(acc.added.join(", "))}</span>`;
-  if(acc.hedges&&acc.hedges.length)out+=`<span class="flag a">Dropped: ${esc(acc.hedges.join(", "))} (changes the meaning?)</span>`;
-  if(acc.error)out+=`<span class="flag r">${esc(acc.error)}</span>`;
-  const lint=((c.checks||{}).lint||[]).filter(i=>i.slide===slide&&(i.panel===pos||(!i.panel&&pos==="top")));
-  lint.forEach(i=>out+=`<span class="flag ${i.level==="error"?"r":"a"}">${esc(i.msg)}</span>`);
+  if(acc){
+    if(acc.added&&acc.added.length)out+=`<span class="flag r">Not said: ${esc(acc.added.join(", "))}</span>`;
+    if(acc.hedges&&acc.hedges.length)out+=`<span class="flag a">Dropped: ${esc(acc.hedges.join(", "))} (changes the meaning?)</span>`;
+    if(acc.error)out+=`<span class="flag r">${esc(acc.error)}</span>`;
+  }
+  ((c.checks||{}).lint||[]).filter(i=>i.slide===slide&&(i.panel===pos||(!i.panel&&pos==="top"))).forEach(i=>out+=`<span class="flag ${i.level==="error"?"r":"a"}">${esc(i.msg)}</span>`);
+  const f=((c.checks||{}).faces||[]).find(x=>x.slide===slide&&x.panel===pos),cl=((c.checks||{}).claude||[]).find(x=>x.slide===slide&&x.panel===pos);
+  if(f&&!f.ok)out+=`<span class="flag a">Face: ${esc(f.label||"flagged")}</span>`;
+  if(cl&&!cl.ok)out+=`<span class="flag a">Claude: ${esc(cl.issue||"unsure about this face")}</span>`;
   return out;
 }
-function renderStories(){
-  if(S.screen!=="stories")return;
-  videoOptions($("#stVideo"));
-  const v=S.videos.find(x=>x.id===S.video);
-  if(!v){$("#stTitle").textContent="Stories";$("#stSub").textContent="No stories yet. Start a video first.";$("#stories").innerHTML="";$("#miss").innerHTML="";$("#missWrap").hidden=true;$("#transBody").innerHTML="";return;}
-  const cs=carsOf(v.id),good=cs.filter(c=>c.status!=="missed").sort((a,b)=>ORDER(a)-ORDER(b)),miss=cs.filter(c=>c.status==="missed").sort((a,b)=>ORDER(a)-ORDER(b));
-  $("#stTitle").textContent=`Stories in ${clientName(v.client)}'s ${videoTitle(v)}`;
-  $("#stSub").textContent=`${cs.length} found, ${good.length} cleared the bar. Ranked by hook, build and payoff. Skip the ones you don't want; click a line to edit it.`;
-  $("#stories").innerHTML=good.map((c,i)=>{
-    const sc=c.score||{},kept=c.status!=="skipped",open=openStories.has(c.id);
-    return `<article class="story${kept?" kept":" skipped"}${open?" open":""}" data-id="${esc(c.id)}">
-    <div class="sh"><div class="rank">${i+1}</div><div><p class="thread">${esc(c.topic)}: ${esc(c.thread)}</p><p class="hook">“${hl((c.slides[0]||{}).top?.text||"")}”</p></div><div class="score">${sc.total!=null?Number(sc.total).toFixed(1):"–"}<small>${sc.total!=null?"of 10":"imported"}</small></div></div>
-    ${sc.total!=null?`<div class="bars">${PARTS.map(([k,l])=>`<div>${l} ${sc[k]??"–"}<em><i style="width:${(sc[k]||0)*10}%"></i></em></div>`).join("")}</div>`:""}
-    <div class="lines">${c.slides.map((s,n)=>["top","bottom"].map(pos=>`<div class="ln${S.selLine&&S.selLine.c===c.id&&S.selLine.n===n&&S.selLine.p===pos?" sel":""}"><span>${n+1} ${pos}${s[pos].speaker&&s[pos].speaker!=="main"?`<br>${esc(s[pos].speaker)}`:""}</span><span><span class="ed" contenteditable="${c.status==="uploaded"?"false":"true"}" data-c="${esc(c.id)}" data-n="${n}" data-p="${pos}">${esc(s[pos].text)}</span>${flagsFor(c,n,pos)}</span></div>`).join("")).join("")}</div>
-    <div class="sa"><button class="btn sm ${kept?"go":""}" data-k="${esc(c.id)}">${kept?"Kept":"Keep"}</button><button class="btn ghost sm" data-o="${esc(c.id)}">${open?"Hide lines":"Lines"}</button><button class="btn ghost sm" data-save="${esc(c.id)}" hidden>Save and re-render</button>${statusChip(c)}${(c.checks||{}).hard&&(c.checks||{}).hard.length?`<span class="chip bad">${esc(c.checks.hard[0])}</span>`:""}<a class="btn ghost sm" href="#frames/${encodeURIComponent(c.id)}">Frames</a></div></article>`;
-  }).join("")||`<div class="empty">${v.status==="ready"?"No story cleared the bar in this video.":"Stories appear here once the studio Mac has found them."}</div>`;
-  $("#missWrap").hidden=!miss.length;$("#missSum").textContent=`${miss.length} didn't make it`;
-  $("#miss").innerHTML=miss.map(c=>`<div class="mi"><b>${esc(c.topic)}</b> <span class="chip">${c.score?Number(c.score.total).toFixed(1):""}</span><br><i>${esc(((c.checks||{}).hard||[])[0]||c.reason||"Below the bar")}</i> <button class="btn ghost sm" data-rescue="${esc(c.id)}" style="margin-left:6px">Rescue</button></div>`).join("");
-  $("#keptN").textContent=`${good.filter(c=>c.status!=="skipped").length} kept`;
-  $("#toReview").href="#review/"+encodeURIComponent(v.id);
-  loadTranscript(v);
-}
-function statusChip(c){const m={kept:["Queued for frames",""],framing:["Picking frames","warn"],rendering:["Rendering","warn"],review:["Ready for review","ok"],approved:["Approved","ok"],uploading:["Uploading","warn"],uploaded:["Uploaded","ok"],declined:["Declined","bad"],skipped:["Skipped",""],error:["Error: "+(c.error||""),"bad"]}[c.status]||[c.status,""];return `<span class="chip ${m[1]}">${esc(m[0])}</span>`;}
-async function loadTranscript(v){
-  if(S.transcript.id===v.id)return;
-  S.transcript={id:v.id,segs:[]};$("#transBody").innerHTML=`<p class="small muted">Loading…</p>`;
-  const n=v.transcriptChunks||0,segs=[];
-  for(let i=0;i<n;i++){const d=await DB.get(`carouselVideos/${v.id}/transcript/${String(i).padStart(3,"0")}`);if(d)segs.push(...d.segments);}
-  if(S.transcript.id!==v.id)return;
-  S.transcript.segs=segs;
-  const used=new Set();carsOf(v.id).forEach(c=>c.slides.forEach(s=>["top","bottom"].forEach(p=>{const st=s[p].start;if(st!=null)segs.forEach((g,i)=>{if(g.s<=st+0.5&&g.e>=st-0.5)used.add(i);});})));
-  const fmt=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,"0")}`;
-  $("#transBody").innerHTML=segs.length?segs.map((g,i)=>`<p class="${used.has(i)?"hit":""}" data-s="${g.s}" data-e="${g.e}"><time>${fmt(g.s)}</time>${esc(g.t)}</p>`).join(""):`<p class="small muted">${v.imported?"Transcripts of imported videos stay on the Mac that made them.":"No transcript yet."}</p>`;
-}
-$("#stories").addEventListener("click",async e=>{
-  const k=e.target.closest("[data-k]"),o=e.target.closest("[data-o]"),sv=e.target.closest("[data-save]"),ed=e.target.closest(".ed");
-  if(o){const id=o.dataset.o;openStories.has(id)?openStories.delete(id):openStories.add(id);renderStories();}
-  if(k){const c=S.carousels.find(x=>x.id===k.dataset.k);
-    if(c.status==="skipped"){const back=c.prevStatus||"kept";await DB.update("carousels/"+c.id,{status:back,prevStatus:null,updatedAt:stamp()});if(back==="kept")await queue({type:"rescue",carouselId:c.id});}
-    else if(!["approved","uploading","uploaded"].includes(c.status))await DB.update("carousels/"+c.id,{status:"skipped",prevStatus:c.status,updatedAt:stamp()});}
-  if(ed){S.selLine={c:ed.dataset.c,n:+ed.dataset.n,p:ed.dataset.p};$$(".ln.sel").forEach(x=>x.classList.remove("sel"));ed.closest(".ln").classList.add("sel");$("#useSel").disabled=false;$("#selHint").textContent=`Replacing slide ${S.selLine.n+1} ${S.selLine.p}`;}
-  if(sv)await saveLines(sv.dataset.save);
-});
-$("#stories").addEventListener("input",e=>{const ed=e.target.closest(".ed");if(ed)ed.closest(".story").querySelector("[data-save]").hidden=false;});
-async function saveLines(id){
-  const c=S.carousels.find(x=>x.id===id);const slides=JSON.parse(JSON.stringify(c.slides));const changed=[];
-  $$(`.ed[data-c="${CSS.escape(id)}"]`).forEach(ed=>{const n=+ed.dataset.n,p=ed.dataset.p,t=ed.textContent.replace(/\s+/g," ").trim();if(t&&t!==slides[n][p].text){slides[n][p].text=t;changed.push(`${n}-${p}`);}});
-  if(!changed.length)return;
-  await DB.update("carousels/"+id,{slides,status:"rendering",approved:null,updatedAt:stamp()});
-  await queue({type:"render",carouselId:id,reframe:changed});
-}
-$("#miss").addEventListener("click",async e=>{const b=e.target.closest("[data-rescue]");if(!b)return;await DB.update("carousels/"+b.dataset.rescue,{status:"kept",updatedAt:stamp()});await queue({type:"rescue",carouselId:b.dataset.rescue});});
-$("#transBody").addEventListener("mouseup",()=>{const t=String(window.getSelection()||"").trim();$("#useSel").disabled=!(t&&S.selLine);});
-$("#useSel").onclick=()=>{
-  const t=String(window.getSelection()||"").replace(/\s+/g," ").trim();if(!t||!S.selLine)return;
-  const ed=$(`.ed[data-c="${CSS.escape(S.selLine.c)}"][data-n="${S.selLine.n}"][data-p="${S.selLine.p}"]`);
-  if(!ed)return;ed.textContent=t;ed.closest(".story").querySelector("[data-save]").hidden=false;
-  // timing hint from the transcript paragraph the selection came from
-  const node=window.getSelection().anchorNode;const p=node&&(node.nodeType===1?node:node.parentElement).closest("p[data-s]");
-  if(p){const c=S.carousels.find(x=>x.id===S.selLine.c);const sl=c.slides[S.selLine.n][S.selLine.p];sl.start=+p.dataset.s;sl.end=+p.dataset.e;}
-};
-
-/* ───────── FRAMES ───────── */
-let facesUnsub=null,facesFor=null,prevUnsub=null,prevFor=null;
-function carOptions(sel){
-  const cs=S.carousels.filter(c=>["review","approved","framing","rendering","kept"].includes(c.status)).sort((a,b)=>ms(b.updatedAt)-ms(a.updatedAt));
-  if(S.wantCar&&S.carousels.some(c=>c.id===S.wantCar)){S.car=S.wantCar;S.wantCar=null;}
-  if(S.carousels.length&&(!S.car||!S.carousels.some(c=>c.id===S.car)))S.car=(cs[0]||{}).id||null;
-  const cur=S.carousels.find(c=>c.id===S.car);
-  const list=cur&&!cs.includes(cur)?[cur,...cs]:cs;
-  sel.innerHTML=list.map(c=>`<option value="${esc(c.id)}"${c.id===S.car?" selected":""}>${esc(clientName(c.client))} · ${esc(c.topic)}</option>`).join("");
-}
-$("#frCar").onchange=e=>{location.hash="frames/"+encodeURIComponent(e.target.value);};
-function watchCar(c){
-  const key=`${c.id}|${S.slide}|${S.panel}`;
-  if(facesFor!==key){facesFor=key;if(facesUnsub)facesUnsub();S.faces.cur=null;facesUnsub=DB.watchDoc(`carousels/${c.id}/faces/${S.slide}-${S.panel}`,d=>{S.faces.cur=d;drawCands();});}
-  if(prevFor!==c.id){prevFor=c.id;if(prevUnsub)prevUnsub();S.previews.cur=[];prevUnsub=DB.watchCol(`carousels/${c.id}/previews`,d=>{S.previews.cur=d.sort((a,b)=>a.id.localeCompare(b.id));drawStrip();});}
-}
-function renderFrames(){
-  if(S.screen!=="frames")return;
-  carOptions($("#frCar"));
-  const c=S.carousels.find(x=>x.id===S.car);
-  if(!c){$("#frTitle").textContent="Frames";$("#strip").innerHTML="";$("#cands").innerHTML=`<div class="empty">No carousel picked yet.</div>`;return;}
-  if(S.slide>=c.slides.length)S.slide=0;
-  $("#frTitle").textContent="Frames: "+c.topic;
-  $$("#pan button").forEach(b=>b.classList.toggle("on",b.dataset.p===S.panel));
-  const p=c.slides[S.slide][S.panel];
-  $("#frLine").innerHTML=hl(p.text);
-  const cl=((c.checks||{}).claude||[]).find(x=>x.slide===S.slide&&x.panel===S.panel);
-  $("#frClaude").innerHTML=cl?`<span class="chip ${cl.ok?"ok":"warn"}">Claude: ${esc(cl.ok?"calm, eyes open":cl.issue||"unsure")}</span>`:"";
-  watchCar(c);drawStrip();drawCands();
-}
-function drawStrip(){
-  const c=S.carousels.find(x=>x.id===S.car);if(!c)return;
-  const pv=S.previews.cur||[];
-  $("#strip").innerHTML=c.slides.map((s,n)=>`<button class="sl${n===S.slide?" on":""}" data-n="${n}">${pv[n]?`<img src="${safeImg(pv[n].img)}" alt="Slide ${n+1}">`:`<div style="aspect-ratio:4/5"></div>`}<span>${n+1}</span></button>`).join("");
-  $("#frPrev").src=pv[S.slide]?safeImg(pv[S.slide].img):"";
-}
-function drawCands(){
-  const c=S.carousels.find(x=>x.id===S.car);if(!c)return;
-  const p=c.slides[S.slide][S.panel],d=S.faces.cur;
-  if(p.image){$("#cands").innerHTML=`<div class="empty">This panel is a photo, not a video frame.</div>`;$("#frNote").textContent="";return;}
-  if(!d||!d.cands){$("#cands").innerHTML=`<div class="empty">${c.imported?"Imported carousels have no face sheet. Rescue the story in Stories to get one.":["approved","uploaded","declined"].includes(c.status)?"Face sheets are cleared once a carousel is approved.":"Face sheet is on its way from the studio Mac."}</div>`;$("#frNote").textContent="";return;}
-  $("#cands").innerHTML=d.cands.map((x,i)=>`<button class="cand${x.ok?"":" bad"}${Math.abs(x.t-(p.frame??-99))<0.05?" pin":""}" data-i="${i}"><img src="${safeImg(x.img)}" alt="${esc(x.label)} at ${x.t}s"><span class="pinb">Pinned</span><span class="lab">${esc(x.label)}</span></button>`).join("");
-  $("#frNote").textContent=`${d.cands.length} moments around ${Math.round(p.start||0)} s. Faded ones failed a check.`;
-}
-$("#strip").onclick=e=>{const b=e.target.closest(".sl");if(!b)return;S.slide=+b.dataset.n;renderFrames();};
-$("#pan").onclick=e=>{const b=e.target.closest("button");if(!b)return;S.panel=b.dataset.p;renderFrames();};
-$("#cands").onclick=async e=>{
-  const b=e.target.closest(".cand");if(!b)return;const c=S.carousels.find(x=>x.id===S.car);const x=S.faces.cur.cands[+b.dataset.i];
-  if(["uploaded","uploading"].includes(c.status))return toast("This carousel is already uploaded.");
-  const slides=JSON.parse(JSON.stringify(c.slides));Object.assign(slides[S.slide][S.panel],{frame:x.t,box:x.box,person:x.person,angle:x.angle,face_ok:x.ok,face_label:x.label});
-  await DB.update("carousels/"+c.id,{slides,status:"rendering",approved:null,updatedAt:stamp()});
-  await queue({type:"render",carouselId:c.id,reframe:null});
-};
-
-/* ───────── REVIEW ───────── */
-let rvPrev={},rvUnsubs={};
+function passing(c){const ch=c.checks||{};return !(ch.hard||[]).length&&!(ch.claude||[]).some(x=>!x.ok)&&!(ch.faces||[]).some(x=>!x.ok)&&!(ch.accuracy||[]).some(r=>r.added&&r.added.length);}
 function renderReview(){
   if(S.screen!=="review")return;
   videoOptions($("#rvVideo"));
   const v=S.videos.find(x=>x.id===S.video);
-  if(!v){$("#rvTitle").textContent="Review";$("#rvSub").textContent="Nothing to review yet.";$("#sheet").innerHTML="";return;}
-  const cs=carsOf(v.id).filter(c=>["review","approved","uploading","uploaded","declined","rendering","framing","error"].includes(c.status)).sort((a,b)=>ORDER(a)-ORDER(b));
-  $("#rvTitle").textContent=`Review: ${clientName(v.client)}'s ${videoTitle(v)}`;
-  $("#rvSub").textContent=`${cs.length} carousel${cs.length===1?"":"s"}, best first. Tap any slide for full size; arrows move through it.`;
+  if(!v){$("#rvTitle").textContent="Review";$("#rvSub").textContent="Nothing to review yet. Start a video first.";$("#sheet").innerHTML="";$("#missWrap").hidden=true;$("#apAll").hidden=true;return;}
+  const all=carsOf(v.id),cs=all.filter(c=>SHOWN.includes(c.status));
+  const miss=all.filter(c=>c.status==="missed").sort((a,b)=>ORDER(a)-ORDER(b));
+  $("#rvTitle").textContent=`${clientName(v.client)} · ${videoTitle(v)}`;
+  $("#rvSub").textContent=`${all.length} stor${all.length===1?"y":"ies"} found, ${cs.length} cleared the bar, best first. Tap a slide for full size; Edit to change a line or a face.`;
   cs.forEach(c=>{if(!rvUnsubs[c.id])rvUnsubs[c.id]=DB.watchCol(`carousels/${c.id}/previews`,d=>{rvPrev[c.id]=d.sort((a,b)=>a.id.localeCompare(b.id));drawSheet();});});
+  if(S.wantEdit&&S.edit&&cs.some(c=>c.id===S.edit)){S.wantEdit=false;setTimeout(()=>{const el=$(`.car[data-id="${CSS.escape(S.edit)}"]`);if(el)el.scrollIntoView({block:"start"});},50);}
   drawSheet();
+  $("#missWrap").hidden=!miss.length;$("#missSum").textContent=`${miss.length} didn't make it`;
+  $("#miss").innerHTML=miss.map(c=>`<div class="mi"><b>${esc(c.topic)}</b> <span class="chip">${c.score?Number(c.score.total).toFixed(1):""}</span><br><i>${esc(((c.checks||{}).hard||[])[0]||c.reason||"Below the bar")}</i> <button class="btn ghost sm" data-rescue="${esc(c.id)}" style="margin-left:6px">Rescue</button></div>`).join("");
   const ap=isApprover();
   $("#apAll").hidden=!ap;
   const cl=S.clients[v.client]||{},out=cl.output||{};
   $("#rvNote").textContent=(ap?`Approving as ${USER_EMAIL}. `:`Only ${(S.access.approvers||[]).join(", ")} can approve. `)+(out.when==="manual"?"Approved carousels upload when someone presses Upload.":`Approving uploads to ${(out.folderPath||out.folder||"the client's folder").replace("{Month YYYY}",monthName())} and posts one Slack message per batch in ${(cl.slack||{}).channel||"the client's channel"}.`);
+  if(S.edit&&cs.some(c=>c.id===S.edit))loadTranscript(v);
 }
-function passing(c){const ch=c.checks||{};return !(ch.hard||[]).length&&!(ch.claude||[]).some(x=>!x.ok)&&!(ch.faces||[]).some(x=>!x.ok)&&!(ch.accuracy||[]).some(r=>r.added&&r.added.length);}
+function rowActions(c,ap){
+  if(c.status==="approved")return `<span class="status" style="color:var(--sage)">Approved${c.error?` · <span class="err">${esc(c.error)}</span>`:" · uploading next"}</span>${ap?`<button class="btn ghost sm" data-undo="${esc(c.id)}">Undo</button>`:""}${(S.clients[c.client]?.output||{}).when==="manual"&&ap?`<button class="btn sm" data-up="${esc(c.id)}">Upload</button>`:""}`;
+  if(c.status==="uploading")return `<span class="status" style="color:var(--amber)">Uploading</span>`;
+  if(c.status==="uploaded")return `<span class="status" style="color:var(--sage)">Uploaded to ${esc((c.uploaded||{}).path||"Frame.io")}</span>${(c.uploaded||{}).url?`<a class="btn ghost sm" href="${esc(c.uploaded.url)}" target="_blank" rel="noopener">Open</a>`:""}`;
+  if(c.status==="declined")return `<span class="status" style="color:var(--amber)">Declined</span>${ap?`<button class="btn ghost sm" data-undo="${esc(c.id)}">Undo</button>`:""}`;
+  if(["rendering","framing","kept"].includes(c.status))return `<span class="status muted">${c.status==="kept"?"Waiting for the studio Mac":c.status==="framing"?"Picking frames…":"Rendering…"}</span>`;
+  if(c.status==="skipped")return `<span class="status muted">Skipped</span><button class="btn ghost sm" data-undo="${esc(c.id)}">Bring back</button>`;
+  if(c.status==="error")return `<span class="err">${esc(c.error||"Error")}</span>`;
+  const edit=`<button class="btn ghost sm" data-edit="${esc(c.id)}">${S.edit===c.id?"Close":"Edit"}</button>`;
+  return edit+(ap?`<button class="btn ghost sm" data-dec="${esc(c.id)}">Decline</button><button class="btn go sm" data-ap="${esc(c.id)}">Approve</button>`:`<span class="muted small">Waiting for an approver</span>`);
+}
 function drawSheet(){
   const v=S.videos.find(x=>x.id===S.video);if(!v)return;
-  const cs=carsOf(v.id).filter(c=>["review","approved","uploading","uploaded","declined","rendering","framing","error"].includes(c.status)).sort((a,b)=>ORDER(a)-ORDER(b));
+  const cs=carsOf(v.id).filter(c=>SHOWN.includes(c.status)).sort((a,b)=>ORDER(a)-ORDER(b));
   const ap=isApprover();
+  // keep typing and scroll intact while someone is editing a line
+  const ae=document.activeElement;
+  if(S.edit&&ae&&ae.matches&&ae.matches(".edit .ed, .edit input, .topic"))return;
   $("#sheet").innerHTML=cs.map((c,i)=>{
-    const pv=rvPrev[c.id]||[],ch=c.checks||{};
+    const pv=rvPrev[c.id]||[],ch=c.checks||{},sc=c.score||{};
     const accBad=(ch.accuracy||[]).filter(r=>r.added&&r.added.length).length,hedge=(ch.accuracy||[]).filter(r=>r.hedges&&r.hedges.length).length;
     const faceBad=[...(ch.claude||[]).filter(x=>!x.ok),...(ch.faces||[]).filter(x=>!x.ok)];
     const flagged=new Set(faceBad.map(x=>x.slide));
-    const chips=[c.score&&c.score.total!=null?`<span class="chip">${Number(c.score.total).toFixed(1)}</span>`:`<span class="chip">Imported</span>`,
+    const chips=[sc.total!=null?`<span class="chip" title="${esc(PARTS.map(([k,l])=>`${l} ${sc[k]}`).join(" · "))}">${Number(sc.total).toFixed(1)}</span>`:`<span class="chip">Imported</span>`,
       `<span class="chip">Folder: <span class="topic" contenteditable="${["uploading","uploaded"].includes(c.status)?"false":"true"}" data-topic="${esc(c.id)}">${esc(c.topic)}</span></span>`,
       accBad?`<span class="chip bad">${accBad} line${accBad>1?"s":""} not as said</span>`:hedge?`<span class="chip warn">${hedge} trimmed hedge${hedge>1?"s":""}</span>`:`<span class="chip ok">Copy matches</span>`,
       faceBad.length?`<span class="chip warn">Slide ${faceBad[0].slide+1}: ${esc(faceBad[0].issue||faceBad[0].label||"face flagged")}</span>`:(ch.faces||[]).length?`<span class="chip ok">Faces calm, eyes open</span>`:""].join("");
-    let acts;
-    if(c.status==="approved")acts=`<span class="status" style="color:var(--sage)">Approved${c.error?` · <span class="err">${esc(c.error)}</span>`:" · uploading next"}</span>${ap?`<button class="btn ghost sm" data-undo="${esc(c.id)}">Undo</button>`:""}${(S.clients[c.client]?.output||{}).when==="manual"&&ap?`<button class="btn sm" data-up="${esc(c.id)}">Upload</button>`:""}`;
-    else if(c.status==="uploading")acts=`<span class="status" style="color:var(--amber)">Uploading</span>`;
-    else if(c.status==="uploaded")acts=`<span class="status" style="color:var(--sage)">Uploaded to ${esc((c.uploaded||{}).path||"Frame.io")}</span>${(c.uploaded||{}).url?`<a class="btn ghost sm" href="${esc(c.uploaded.url)}" target="_blank" rel="noopener">Open</a>`:""}`;
-    else if(c.status==="declined")acts=`<span class="status" style="color:var(--amber)">Declined</span>${ap?`<button class="btn ghost sm" data-undo="${esc(c.id)}">Undo</button>`:""}`;
-    else if(["rendering","framing"].includes(c.status))acts=`<span class="status muted">Re-rendering…</span>`;
-    else if(c.status==="error")acts=`<span class="err">${esc(c.error||"Error")}</span>`;
-    else acts=ap?`<button class="btn ghost sm" data-dec="${esc(c.id)}">Decline</button><button class="btn go sm" data-ap="${esc(c.id)}">Approve</button>`:`<span class="muted small">Waiting for an approver</span>`;
     const d=S.decl[c.id]||{reasons:[]};
-    return `<article class="car${["approved","uploading","uploaded"].includes(c.status)?" ap":c.status==="declined"?" dc":""}${d.open?" dco":""}" data-id="${esc(c.id)}">
-      <div class="ct"><div><p><b>${i+1}. ${esc(c.topic)}</b> <span class="muted small">${esc(c.thread&&c.thread!==c.topic?c.thread:"")}</span></p><div class="row" style="margin-top:6px">${chips}</div></div><div class="acts">${acts}</div></div>
+    return `<article class="car${["approved","uploading","uploaded"].includes(c.status)?" ap":["declined","skipped"].includes(c.status)?" dc":""}${d.open?" dco":""}" data-id="${esc(c.id)}">
+      <div class="ct"><div><p><b>${i+1}. ${esc(c.topic)}</b> <span class="muted small">${esc(c.thread&&c.thread!==c.topic?c.thread:"")}</span></p><div class="row" style="margin-top:6px">${chips}</div></div><div class="acts">${rowActions(c,ap)}</div></div>
       <div class="thumbs${(c.slideCount||5)===6?" n6":""}">${Array.from({length:c.slideCount||c.slides.length},(_,n)=>`<button class="th" data-c="${esc(c.id)}" data-n="${n}">${pv[n]?`<img src="${safeImg(pv[n].img)}" alt="${esc(c.topic)}, slide ${n+1}" loading="lazy">`:""}${flagged.has(n)?`<span class="fl">!</span>`:""}</button>`).join("")}</div>
       <div class="dnote"><span class="small muted">Why? (optional, teaches the ranking)</span>${WHY.map(w=>`<button class="why${d.reasons.includes(w)?" on":""}" data-why="${esc(w)}">${esc(w)}</button>`).join("")}<input class="inp" style="flex:1;min-width:180px" placeholder="Anything else" data-note="${esc(c.id)}" value="${esc(d.note||"")}"><button class="btn go sm" data-decgo="${esc(c.id)}">Decline</button></div>
+      ${S.edit===c.id?editor(c,pv):""}
     </article>`;
-  }).join("")||`<div class="empty">Nothing ready for review in this video yet.</div>`;
+  }).join("")||`<div class="empty">${v.status==="ready"?"No story in this video cleared the bar. Check the list below.":"Carousels appear here as the studio Mac finishes them."}</div>`;
   const a=cs.filter(c=>["approved","uploading","uploaded"].includes(c.status)).length;
   $("#apN").textContent=a?`${a} of ${cs.length} approved`:"";
   $("#apAll").disabled=!cs.some(c=>c.status==="review"&&passing(c));
+  if(S.edit)drawTranscript();
+}
+function editor(c,pv){
+  const sc=c.score||{},locked=["uploading","uploaded"].includes(c.status);
+  const bars=sc.total!=null?`<div class="bars" style="margin:0 0 10px">${PARTS.map(([k,l])=>`<div>${l} ${sc[k]??"–"}<em><i style="width:${(sc[k]||0)*10}%"></i></em></div>`).join("")}</div>`:"";
+  const rows=c.slides.map((s,n)=>`<div class="eslide">${pv[n]?`<img src="${safeImg(pv[n].img)}" alt="Slide ${n+1}">`:`<div class="ph"></div>`}<div>
+    ${["top","bottom"].map(pos=>{const p=s[pos];const sel=S.selLine&&S.selLine.c===c.id&&S.selLine.n===n&&S.selLine.p===pos;
+      const pick=S.pick&&S.pick.c===c.id&&S.pick.n===n&&S.pick.p===pos;
+      return `<div class="epan${sel?" sel":""}"><div><small>Slide ${n+1} ${pos}${p.speaker&&p.speaker!=="main"?` · ${esc(p.speaker)}`:""}</small><span class="ed" contenteditable="${locked?"false":"true"}" data-c="${esc(c.id)}" data-n="${n}" data-p="${pos}">${esc(p.text)}</span>${flagsFor(c,n,pos)}</div>
+      ${p.image||locked?"":`<button class="btn ghost sm" data-face="${n}-${pos}">${pick?"Close faces":"Change face"}</button>`}
+      ${pick?`<div class="fpick">${facePicker(c,p)}</div>`:""}</div>`;}).join("")}</div></div>`).join("");
+  return `<div class="edit"><div>${bars}${c.reason&&sc.total!=null?`<p class="small muted" style="margin:0 0 10px">Grader: ${esc(c.reason)}</p>`:""}${rows}
+    <div class="row" style="margin-top:10px"><button class="btn go sm" data-save="${esc(c.id)}" hidden>Save lines and re-render</button><button class="btn ghost sm" data-skip="${esc(c.id)}">Skip this story</button></div></div>
+    <aside class="etrans"><b>Transcript</b><p class="small" style="color:var(--faint);margin:4px 0 8px">Click a line on the left, select words here, then Use selection.</p><div class="row" style="margin-bottom:8px"><button class="btn sm" id="useSel" disabled>Use selection</button><span class="small muted" id="selHint"></span></div><div id="transBody"></div></aside></div>`;
+}
+function facePicker(c,p){
+  const d=S.faces[S.pick.c+"|"+S.pick.n+"-"+S.pick.p];
+  if(d===undefined)return `<p class="small muted">Loading faces…</p>`;
+  if(!d||!d.cands)return `<p class="small muted">${c.imported?"Imported carousels have no face choices yet. Rescue isn't needed: use Change face after the studio Mac re-renders it.":"No face choices kept for this panel."}</p>`;
+  return `<div class="cands">${d.cands.map((x,i)=>`<button class="cand${x.ok?"":" bad"}${Math.abs(x.t-(p.frame??-99))<0.05?" pin":""}" data-cand="${i}"><img src="${safeImg(x.img)}" alt="${esc(x.label)} at ${x.t}s"><span class="pinb">Pinned</span><span class="lab">${esc(x.label)}</span></button>`).join("")}</div>`;
+}
+async function loadTranscript(v){
+  if(S.transcript.id===v.id)return;
+  S.transcript={id:v.id,segs:null};
+  const n=v.transcriptChunks||0,segs=[];
+  for(let i=0;i<n;i++){const d=await DB.get(`carouselVideos/${v.id}/transcript/${String(i).padStart(3,"0")}`);if(d)segs.push(...d.segments);}
+  if(S.transcript.id!==v.id)return;
+  S.transcript.segs=segs;drawTranscript();
+}
+function drawTranscript(){
+  const box=$("#transBody");if(!box)return;
+  const segs=S.transcript.segs,v=S.videos.find(x=>x.id===S.video);
+  if(segs===null||!v||S.transcript.id!==v.id){box.innerHTML=`<p class="small muted">Loading…</p>`;return;}
+  if(!segs.length){box.innerHTML=`<p class="small muted">${v.imported?"Transcripts of imported videos stay on the Mac that made them.":"No transcript yet."}</p>`;return;}
+  const c=S.carousels.find(x=>x.id===S.edit);const starts=c?c.slides.flatMap(s=>["top","bottom"].map(p=>s[p].start)).filter(x=>x!=null):[];
+  const fmt=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,"0")}`;
+  box.innerHTML=segs.map(g=>`<p class="${starts.some(st=>g.s<=st+0.5&&g.e>=st-0.5)?"hit":""}" data-s="${g.s}" data-e="${g.e}"><time>${fmt(g.s)}</time>${esc(g.t)}</p>`).join("");
+  const first=box.querySelector("p.hit");if(first)first.scrollIntoView({block:"nearest"});
+}
+async function openFaces(cid,key){
+  const k=cid+"|"+key;
+  S.faces[k]=undefined;drawSheet();
+  try{S.faces[k]=await DB.get(`carousels/${cid}/faces/${key}`);}catch(e){S.faces[k]=null;}
+  drawSheet();
+}
+async function saveLines(id){
+  const c=S.carousels.find(x=>x.id===id);const slides=JSON.parse(JSON.stringify(c.slides));const changed=[];
+  $$(`.ed[data-c="${CSS.escape(id)}"]`).forEach(ed=>{const n=+ed.dataset.n,p=ed.dataset.p,t=ed.textContent.replace(/\s+/g," ").trim();
+    const hint=S.timing&&S.timing[`${n}-${p}`];
+    if(t&&t!==slides[n][p].text){slides[n][p].text=t;if(hint&&hint.c===id){slides[n][p].start=hint.s;slides[n][p].end=hint.e;}changed.push(`${n}-${p}`);}});
+  if(!changed.length)return;
+  S.timing={};document.activeElement&&document.activeElement.blur&&document.activeElement.blur();
+  await DB.update("carousels/"+id,{slides,status:"rendering",approved:null,updatedAt:stamp()});
+  await queue({type:"render",carouselId:id,reframe:changed});
 }
 async function approve(c){
   if(!isApprover())return;
@@ -716,25 +650,47 @@ async function approve(c){
   await DB.add("carouselLearning",{client:c.client,carouselId:c.id,decision:"approved",topic:c.topic,hook:plain((c.slides[0]||{}).top?.text),by:USER_EMAIL,at:stamp()});
 }
 $("#sheet").addEventListener("click",async e=>{
+  const ed=e.target.closest(".ed");
+  if(ed){S.selLine={c:ed.dataset.c,n:+ed.dataset.n,p:ed.dataset.p};$$(".epan.sel").forEach(x=>x.classList.remove("sel"));ed.closest(".epan").classList.add("sel");const u=$("#useSel");if(u){u.disabled=!String(window.getSelection()||"").trim();$("#selHint").textContent=`Replacing slide ${S.selLine.n+1} ${S.selLine.p}`;}return;}
   const t=e.target.closest("button");if(!t)return;const D=t.dataset;
-  const c=S.carousels.find(x=>x.id===(D.ap||D.dec||D.decgo||D.undo||D.up||t.closest(".car")?.dataset.id));
+  const card=t.closest(".car");const c=card&&S.carousels.find(x=>x.id===card.dataset.id);
   if(D.ap)await approve(c);
+  else if(D.edit){S.edit=S.edit===c.id?null:c.id;S.pick=null;S.selLine=null;drawSheet();if(S.edit)loadTranscript(S.videos.find(x=>x.id===c.videoId));}
   else if(D.dec){S.decl[c.id]={...(S.decl[c.id]||{reasons:[]}),open:!(S.decl[c.id]||{}).open};drawSheet();}
   else if(D.why){const d=S.decl[c.id];d.reasons.includes(D.why)?d.reasons.splice(d.reasons.indexOf(D.why),1):d.reasons.push(D.why);drawSheet();}
   else if(D.decgo){const d=S.decl[c.id]||{reasons:[]};const note=(t.parentElement.querySelector("[data-note]")||{}).value||"";
     await DB.update("carousels/"+c.id,{status:"declined",decline:{reasons:d.reasons,note,by:USER_EMAIL,at:stamp()},updatedAt:stamp()});
     await DB.add("carouselLearning",{client:c.client,carouselId:c.id,decision:"declined",reasons:d.reasons,note,topic:c.topic,hook:plain((c.slides[0]||{}).top?.text),by:USER_EMAIL,at:stamp()});
-    delete S.decl[c.id];}
-  else if(D.undo){await DB.update("carousels/"+c.id,{status:"review",approved:null,decline:null,updatedAt:stamp()});}
+    delete S.decl[c.id];if(S.edit===c.id)S.edit=null;}
+  else if(D.undo){await DB.update("carousels/"+c.id,{status:c.status==="skipped"?(c.prevStatus||"review"):"review",prevStatus:null,approved:null,decline:null,updatedAt:stamp()});}
+  else if(D.skip){await DB.update("carousels/"+c.id,{status:"skipped",prevStatus:c.status,updatedAt:stamp()});S.edit=null;}
   else if(D.up){await queue({type:"upload",carouselId:c.id});}
+  else if(D.save){await saveLines(D.save);}
+  else if(D.face){const [n,p]=D.face.split("-");if(S.pick&&S.pick.c===c.id&&S.pick.n===+n&&S.pick.p===p){S.pick=null;drawSheet();}else{S.pick={c:c.id,n:+n,p};openFaces(c.id,D.face);}}
+  else if(D.cand!=null){const x=S.faces[S.pick.c+"|"+S.pick.n+"-"+S.pick.p].cands[+D.cand];
+    const slides=JSON.parse(JSON.stringify(c.slides));Object.assign(slides[S.pick.n][S.pick.p],{frame:x.t,box:x.box,person:x.person,angle:x.angle,face_ok:x.ok,face_label:x.label});
+    S.pick=null;await DB.update("carousels/"+c.id,{slides,status:"rendering",approved:null,updatedAt:stamp()});await queue({type:"render",carouselId:c.id,reframe:null});}
+  else if(t.id==="useSel"){useSelection();}
   else if(t.classList.contains("th"))openLb(D.c,+D.n);
 });
-$("#sheet").addEventListener("input",e=>{const n=e.target.closest("[data-note]");if(n){S.decl[n.dataset.note]={...(S.decl[n.dataset.note]||{reasons:[]}),note:n.value};}});
+$("#sheet").addEventListener("input",e=>{
+  const n=e.target.closest("[data-note]");if(n){S.decl[n.dataset.note]={...(S.decl[n.dataset.note]||{reasons:[]}),note:n.value};}
+  const ed=e.target.closest(".ed");if(ed){const sv=ed.closest(".car").querySelector("[data-save]");if(sv)sv.hidden=false;}
+});
 $("#sheet").addEventListener("focusout",async e=>{
   const tp=e.target.closest("[data-topic]");if(!tp)return;const c=S.carousels.find(x=>x.id===tp.dataset.topic);const v=tp.textContent.replace(/\s+/g," ").trim();
   if(v&&v!==c.topic){await DB.update("carousels/"+c.id,{topic:v,status:"rendering",approved:null,updatedAt:stamp()});await queue({type:"render",carouselId:c.id,reframe:null});}
 });
 $("#sheet").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.closest("[data-topic]")){e.preventDefault();e.target.blur();}});
+document.addEventListener("selectionchange",()=>{const u=$("#useSel");if(!u)return;const sel=window.getSelection();const inT=sel&&sel.anchorNode&&(sel.anchorNode.nodeType===1?sel.anchorNode:sel.anchorNode.parentElement).closest("#transBody");u.disabled=!(inT&&String(sel).trim()&&S.selLine);});
+function useSelection(){
+  const sel=window.getSelection();const t=String(sel||"").replace(/\s+/g," ").trim();if(!t||!S.selLine)return;
+  const node=sel.anchorNode;const p=node&&(node.nodeType===1?node:node.parentElement).closest("p[data-s]");
+  const ed=$(`.ed[data-c="${CSS.escape(S.selLine.c)}"][data-n="${S.selLine.n}"][data-p="${S.selLine.p}"]`);if(!ed)return;
+  ed.textContent=t;ed.closest(".car").querySelector("[data-save]").hidden=false;
+  if(p){S.timing=S.timing||{};S.timing[`${S.selLine.n}-${S.selLine.p}`]={c:S.selLine.c,s:+p.dataset.s,e:+p.dataset.e};}
+}
+$("#miss").addEventListener("click",async e=>{const b=e.target.closest("[data-rescue]");if(!b)return;await DB.update("carousels/"+b.dataset.rescue,{status:"kept",updatedAt:stamp()});await queue({type:"rescue",carouselId:b.dataset.rescue});b.textContent="Queued";b.disabled=true;});
 $("#apAll").onclick=async()=>{const v=S.videos.find(x=>x.id===S.video);for(const c of carsOf(v.id).filter(c=>c.status==="review"&&passing(c)))await approve(c);};
 let lb={c:null,n:0};
 function openLb(cid,n){lb={c:cid,n};const pv=rvPrev[cid]||[];const c=S.carousels.find(x=>x.id===cid);if(!pv[n])return;$("#lbI").src=safeImg(pv[n].img);$("#lbC").textContent=`${c.topic} · slide ${n+1} of ${pv.length}`;$("#lb").classList.add("on");$("#lbX").focus();}

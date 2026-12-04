@@ -778,9 +778,12 @@ class Runner:
                 self.delete_source(vid, v, "all its carousels finished %d days ago" % self.c["keep_days"])
         for p in glob.glob(os.path.join(self.c["workdir"], "*", "source", "*.part")):
             os.remove(p)
-        # face sheets leave the hub once a carousel is approved; full-size slides 90 days after
-        for status in ("approved", "uploaded", "declined"):
+        # face choices leave the hub once a carousel is uploaded (or declined for 30 days);
+        # full-size slides 90 days after upload
+        for status in ("uploaded", "declined"):
             for cid, c in self.db.query("carousels", "status", status):
+                if status == "declined" and stamp() - (c.get("updatedAt") or 0) < 30 * 86400 * 1000:
+                    continue
                 if not c.get("facesCleared"):
                     for fid, _ in self.db.list("carousels/%s/faces" % cid):
                         self.db.delete("carousels/%s/faces/%s" % (cid, fid))
