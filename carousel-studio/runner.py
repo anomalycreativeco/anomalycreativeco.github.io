@@ -994,8 +994,9 @@ def make_handler(runner):
                 if len(parts) % 2:
                     return self._send(200, {"docs": [{"id": i, "data": d} for i, d in runner.db.list(path)]})
                 return self._send(200, {"doc": runner.db.get(path)})
-            if runner.local and runner.mode == "local":
-                # test mode: serve the hub page and its assets from the repo
+            if True:
+                # the hub page and its assets, so the studio Mac can try the page before it's on the hub
+                # (Firestore mode still needs Google sign-in; test mode uses the local database)
                 rel = os.path.normpath(urllib.parse.unquote(u.path)).lstrip("/")
                 f = os.path.join(REPO, rel)
                 if rel and not rel.startswith("..") and os.path.isfile(f) and os.path.realpath(f).startswith(os.path.realpath(REPO)):

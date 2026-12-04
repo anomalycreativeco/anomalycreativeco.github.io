@@ -794,8 +794,8 @@ if(LOCAL){
   $("#gate").hidden=true;$("#app").hidden=false;start();
 }else{
   if(["localhost","127.0.0.1"].includes(location.hostname)){
-    // served by the runner on this Mac: the test version needs no Google sign-in
-    $("#gateMsg").innerHTML='This is the studio Mac\'s test server. <a href="?local=1">Open the test version</a> (no sign-in), or use Carousel Studio in the Studio Hub.';
+    // served by a runner in test mode: point at the no-sign-in test version
+    fetch("/api/status",{headers:{"X-Carousel-Runner":"1"}}).then(r=>r.json()).then(st=>{if(st.mode==="local")$("#gateMsg").innerHTML='This runner is in test mode. <a href="?local=1">Open the test version</a> (no sign-in).';}).catch(()=>{});
   }
   DB=await fireDB();
 }

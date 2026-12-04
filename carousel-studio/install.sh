@@ -12,6 +12,9 @@ DATA="$HOME/Library/Application Support/Anomaly Studio Hub/carousel-studio"
 MODELS="$DATA/models"
 mkdir -p "$MODELS" "$HOME/Library/LaunchAgents" "$DATA/logs"
 
+if ! $PY -c "import sys" 2>/dev/null; then
+  echo "This Mac's Python isn't installed yet. Run: xcode-select --install   then run this script again."; exit 1
+fi
 echo "1/4 Python packages (your user only)"
 $PY -m pip install --user -q --upgrade faster-whisper opencv-python-headless pillow numpy "mediapipe==1.3.0" anthropic
 
@@ -35,6 +38,7 @@ APP="$HOME/Applications/Carousel Studio"
 mkdir -p "$APP"
 rsync -a --delete --exclude "__pycache__" "$HERE/" "$APP/carousel-studio/"
 rsync -a --delete --exclude "__pycache__" "${HERE:h}/mls-studio/" "$APP/mls-studio/"
+cp "${HERE:h}/carousels.html" "${HERE:h}/logomark.png" "${HERE:h}/logomark-white.png" "$APP/"   # page to try before it's live
 PLIST="$HOME/Library/LaunchAgents/com.anomaly.carousel-studio.plist"
 sed -e "s#__PY__#$PY#g" -e "s#__RUNNER__#$APP/carousel-studio/runner.py#g" -e "s#__LOGS__#$DATA/logs#g" \
   "$HERE/com.anomaly.carousel-studio.plist" > "$PLIST"

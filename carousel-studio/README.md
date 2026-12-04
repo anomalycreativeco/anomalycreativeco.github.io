@@ -60,6 +60,39 @@ while one is in progress; half-finished downloads straight away. Folder cap 150 
 free; the oldest idle video goes first. Face choices leave Firestore once a carousel is uploaded (or declined for 30 days);
 full-size slides 90 days after upload. The runner only deletes inside its own work folder.
 
+## Go-live checklist
+
+**In a browser (any Mac)**
+1. **Firestore service account key.** Firebase console (the account with access to
+   anomaly-post-pipeline) → Project settings → Service accounts → Generate new private key.
+   A JSON file downloads. Keep it until step 8, then delete it.
+2. **Firestore rules.** Firestore Database → Rules. Paste the block from
+   `scripts/firestore-carousels.rules` inside `match /databases/{database}/documents { ... }`,
+   keep everything already there, Publish.
+3. **Anthropic API key.** console.anthropic.com → API keys → Create key. Copy it.
+4. **Slack bot token.** api.slack.com/apps → Create New App → From scratch, "Carousel Studio",
+   the Anomaly workspace → OAuth & Permissions → Bot Token Scopes: `chat:write` and
+   `chat:write.public` (posts in public client channels without an invite) → Install to
+   Workspace → copy the Bot User OAuth Token (`xoxb-…`).
+
+**On the M3**
+5. Get the code: in Terminal,
+   `cd ~/Desktop/Anomaly-Studio-Hub && git fetch origin claude/split-carousels-34f8c4 && git worktree add ~/carousel-studio-src origin/claude/split-carousels-34f8c4`
+   (a separate folder, so the M3's own hub checkout is untouched).
+6. `zsh ~/carousel-studio-src/carousel-studio/install.sh` (a few minutes: Python packages, face
+   models, starts the runner at login, opens its settings page).
+7. MLS Studio must be signed in to Frame.io on the M3 (MLS Studio → Settings → Connect Frame.io);
+   Carousel Studio uses that sign-in.
+8. At http://localhost:8767 paste the Anthropic key, the whole service-account JSON and the Slack
+   token, Save, then restart: `launchctl kickstart -k gui/$(id -u)/com.anomaly.carousel-studio`.
+   The page should say "connected to the hub · Claude ready · Slack ready". Delete the JSON file.
+9. Keep the M3 plugged in. The runner keeps it awake while it's running.
+
+**Try it, then go live**
+10. On the M3 open http://localhost:8767/carousels.html, sign in with Google, Start → a Josh or
+    Stephen video → Make carousels. Approve one and check its Frame.io folder and Slack message.
+11. Push to `main` so Carousel Studio appears in the Studio Hub dock.
+
 ## Install on the M3
 
 ```bash
