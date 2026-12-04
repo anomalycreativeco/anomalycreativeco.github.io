@@ -3,8 +3,9 @@
 // `match /databases/{database}/documents { ... }`. Requires rules_version = '2'.
 // Keep every existing rule. A broad existing rule can widen these, because rules are OR'ed.
 //
-// The studio Mac (carousel-studio/runner.py) signs in with a service account, which bypasses
-// these rules. Everything below is what people in the hub page may do.
+// The studio Mac (carousel-studio/runner.py) signs in once with Google as an owner account
+// (info@ or daniel@), so the parts only the runner writes are open to owners here. (A service
+// account key would bypass these rules, but the organization doesn't allow keys.)
 
 function isStudio() {
   return request.auth != null && request.auth.token.email_verified == true
@@ -24,7 +25,7 @@ match /carouselClients/{client} {
   allow write: if isCarouselOwner();
   match /meta/{doc} {
     allow read: if isStudio();
-    allow write: if false;            // written by the studio Mac
+    allow write: if isCarouselOwner();   // the studio Mac
   }
 }
 
@@ -40,18 +41,18 @@ match /carouselVideos/{video} {
   allow update: if isStudio()
     && request.resource.data.diff(resource.data).affectedKeys()
          .hasOnly(['cast', 'status', 'step', 'error', 'pct', 'updatedAt', 'title', 'source', 'client', 'createdBy', 'createdAt']);
-  allow delete: if isCarouselOwner();
+  allow update, delete: if isCarouselOwner();   // the studio Mac reports progress
   match /transcript/{chunk} {
     allow read: if isStudio();
-    allow write: if false;
+    allow write: if isCarouselOwner();
   }
 }
 
 // Carousels: anyone edits copy, frames and topic; only approvers approve, decline or undo those.
 match /carousels/{car} {
   allow read: if isStudio();
-  allow create: if false;             // made by the studio Mac
-  allow delete: if isCarouselOwner();
+  allow create, delete: if isCarouselOwner();   // made by the studio Mac
+  allow update: if isCarouselOwner();           // the studio Mac renders, uploads, records results
   allow update: if isStudio()
     && !(request.resource.data.status in ['uploading', 'uploaded'])
     && !(resource.data.status in ['uploading', 'uploaded'])
@@ -69,11 +70,11 @@ match /carousels/{car} {
     );
   match /previews/{n} {
     allow read: if isStudio();
-    allow write: if false;
+    allow write: if isCarouselOwner();
   }
   match /faces/{panel} {
     allow read: if isStudio();
-    allow write: if false;
+    allow write: if isCarouselOwner();
   }
 }
 
@@ -95,15 +96,15 @@ match /carouselJobs/{job} {
     && request.resource.data.type in ['process', 'resume', 'render', 'rescue', 'grade', 'upload', 'list_source', 'resolve_folder', 'delete']
     && (request.resource.data.type != 'delete' || isCarouselOwner())
     && (request.resource.data.type != 'upload' || isApprover());
-  allow update, delete: if false;
+  allow update, delete: if isCarouselOwner();   // the studio Mac marks jobs running / done
 }
 
-// Studio Mac status, storage report and the Slack batch: written by the Mac only.
+// Studio Mac status, storage report and the Slack batch: written by the Mac.
 match /carouselRunner/{doc} {
   allow read: if isStudio();
-  allow write: if false;
+  allow write: if isCarouselOwner();
 }
 match /carouselSlackQueue/{client} {
   allow read: if isStudio();
-  allow write: if false;
+  allow write: if isCarouselOwner();
 }

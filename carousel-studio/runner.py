@@ -104,8 +104,12 @@ class Runner:
         self.local = local
         self.c = cfg()
         os.environ["CAROUSEL_CACHE"] = os.path.join(self.c["workdir"], ".cache")
+        refresh = "" if local else kc_get("firebase_refresh")
         sa = "" if local else kc_get("firestore_sa")
-        if sa:
+        if refresh:
+            self.db = ST.FirestoreUserStore(refresh, lambda t: kc_set("firebase_refresh", t))
+            self.mode = "firestore"
+        elif sa:
             self.db = ST.FirestoreStore(sa)
             self.mode = "firestore"
         else:
@@ -923,8 +927,10 @@ button{background:#F7C531;color:#111;border:0;border-radius:999px;padding:10px 1
 </style></head><body><main><h1>Carousel Studio runner</h1><p class="m" id="st">Loading...</p>
 <div class="c"><b>Keys</b><p class="m">Saved in this Mac's Keychain. Leave a box empty to keep what's there.</p>
 <label for="ak">Anthropic API key (drafting and the face check)</label><input id="ak" type="password" autocomplete="off">
-<label for="sa">Firestore service account key (paste the whole JSON)</label><textarea id="sa" rows="3"></textarea>
-<label for="sk">Slack bot token (xoxb-..., needs chat:write, invited to the client channels)</label><input id="sk" type="password" autocomplete="off">
+<label>Studio Hub account this Mac works as</label><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button id="gsign" type="button" style="margin-top:0">Sign in with Google</button><span class="m" id="acct"></span></div>
+<p class="m" style="font-size:13px;margin:6px 0 0">Use an owner account (info@ or daniel@). The runner reads and writes Carousel Studio's data as that account; the hub's rules still apply. No key file needed.</p>
+<details style="margin-top:8px"><summary class="m">Or a Firestore service account key (only if your organization allows keys)</summary><textarea id="sa" rows="3"></textarea></details>
+<label for="sk">Slack bot token (xoxb-..., scopes chat:write and chat:write.public)</label><input id="sk" type="password" autocomplete="off">
 <label for="wd">Work folder for videos and slides</label><input id="wd">
 <button id="save">Save</button> <span id="msg" class="m"></span></div>
 <div class="c"><b>Frame.io</b><p class="m">Uses MLS Studio's Frame.io sign-in on this Mac. If Frame.io isn't connected, open MLS Studio, Settings, Connect Frame.io.</p></div>
@@ -933,11 +939,26 @@ button{background:#F7C531;color:#111;border:0;border-radius:999px;padding:10px 1
 const $=s=>document.querySelector(s);
 async function load(){const r=await fetch('/api/status',{headers:{'X-Carousel-Runner':'1'}});const s=await r.json();
 $('#st').innerHTML='';const t=document.createElement('span');t.textContent=`Version ${s.version} on ${s.mac} · ${s.mode==='firestore'?'connected to the hub':'local test database'} · Claude ${s.claude?'ready':'not set'} · Slack ${s.slack?'ready':'not set'}`;$('#st').append(t);
+$('#acct').textContent=s.account?('Signed in as '+s.account):'Not signed in';
 if(!$('#wd').value)$('#wd').value=s.workdir;$('#log').textContent=(s.log||[]).join('\\n');}
 $('#save').onclick=async()=>{const body={anthropic_key:$('#ak').value.trim(),firestore_sa:$('#sa').value.trim(),slack_token:$('#sk').value.trim(),workdir:$('#wd').value.trim()};
 const r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json','X-Carousel-Runner':'1'},body:JSON.stringify(body)});
 $('#msg').textContent=r.ok?'Saved. Restart the runner to switch databases.':'Could not save';$('#ak').value=$('#sa').value=$('#sk').value='';load();};
 load();setInterval(load,5000);
+</script>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,signInWithPopup,GoogleAuthProvider} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+const app=initializeApp({apiKey:"AIzaSyDqSNiF9EP_rV2rDRo1lf7IFqrKVPQ6tgw",authDomain:"anomaly-post-pipeline.firebaseapp.com",projectId:"anomaly-post-pipeline",appId:"1:657647176747:web:cee710794e2b04a3572e6e"});
+const auth=getAuth(app);
+document.querySelector('#gsign').onclick=async()=>{
+  const m=document.querySelector('#msg');
+  try{const r=await signInWithPopup(auth,new GoogleAuthProvider());const u=r.user;
+    if(!/@anomalycreativestudio[.]com$/i.test(u.email||'')){m.textContent='Use a studio account (@anomalycreativestudio.com).';return;}
+    const res=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json','X-Carousel-Runner':'1'},body:JSON.stringify({firebase_refresh:u.refreshToken,firebase_email:u.email})});
+    m.textContent=res.ok?('Signed in as '+u.email+'. Restart the runner to connect.'):'Could not save the sign-in';
+  }catch(e){m.textContent='Sign-in failed: '+(e.code||e.message);}
+};
 </script></body></html>"""
 
 
@@ -985,6 +1006,7 @@ def make_handler(runner):
                 if not self._guard():
                     return
                 return self._send(200, {"version": VERSION, "mac": runner.c["mac"], "mode": runner.mode, "workdir": runner.c["workdir"],
+                                        "account": getattr(runner.db, "email", None) or kc_get("firebase_email") or None,
                                         "claude": bool(runner.api_key), "slack": bool(runner.slack_token), "job": STATE["job"], "log": LOG[-80:]})
             if u.path.startswith("/db/") and runner.mode == "local":
                 if not self._guard():
@@ -1012,7 +1034,7 @@ def make_handler(runner):
             n = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(n) or b"{}")
             if u.path == "/api/settings":
-                for k in ("anthropic_key", "firestore_sa", "slack_token"):
+                for k in ("anthropic_key", "firestore_sa", "slack_token", "firebase_refresh", "firebase_email"):
                     if body.get(k):
                         if k == "firestore_sa":
                             json.loads(body[k])

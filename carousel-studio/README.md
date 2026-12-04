@@ -63,9 +63,8 @@ full-size slides 90 days after upload. The runner only deletes inside its own wo
 ## Go-live checklist
 
 **In a browser (any Mac)**
-1. **Firestore service account key.** Firebase console (the account with access to
-   anomaly-post-pipeline) → Project settings → Service accounts → Generate new private key.
-   A JSON file downloads. Keep it until step 8, then delete it.
+1. (No key file: your organization blocks service-account keys, so the M3 signs in with Google
+   in step 8 instead.)
 2. **Firestore rules.** Firestore Database → Rules. Paste the block from
    `scripts/firestore-carousels.rules` inside `match /databases/{database}/documents { ... }`,
    keep everything already there, Publish.
@@ -83,9 +82,10 @@ full-size slides 90 days after upload. The runner only deletes inside its own wo
    models, starts the runner at login, opens its settings page).
 7. MLS Studio must be signed in to Frame.io on the M3 (MLS Studio → Settings → Connect Frame.io);
    Carousel Studio uses that sign-in.
-8. At http://localhost:8767 paste the Anthropic key, the whole service-account JSON and the Slack
-   token, Save, then restart: `launchctl kickstart -k gui/$(id -u)/com.anomaly.carousel-studio`.
-   The page should say "connected to the hub · Claude ready · Slack ready". Delete the JSON file.
+8. At http://localhost:8767: press **Sign in with Google** and pick an owner account (info@ or
+   daniel@), paste the Anthropic key and the Slack token, Save, then restart:
+   `launchctl kickstart -k gui/$(id -u)/com.anomaly.carousel-studio`.
+   The page should say "connected to the hub · Claude ready · Slack ready" and show the account.
 9. Keep the M3 plugged in. The runner keeps it awake while it's running.
 
 **Try it, then go live**
@@ -99,9 +99,9 @@ full-size slides 90 days after upload. The runner only deletes inside its own wo
 zsh carousel-studio/install.sh
 ```
 
-Then at http://localhost:8767 paste: the Anthropic API key, the Firestore service account key
-(Firebase console → Project settings → Service accounts → Generate new private key), and the
-Slack bot token (`chat:write`, invited to the client channels). Keys go to the Keychain. Frame.io
+Then at http://localhost:8767: Sign in with Google as an owner account, and paste the Anthropic
+API key and the Slack bot token (`chat:write`, `chat:write.public`). Everything goes to the
+Keychain. Frame.io
 uses MLS Studio's sign-in on the same Mac. Before go-live, merge `scripts/firestore-carousels.rules`
 into the live rules by hand.
 

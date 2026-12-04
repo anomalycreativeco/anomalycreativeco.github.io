@@ -48,5 +48,5 @@ launchctl load "$PLIST"
 echo "4/4 Settings"
 sleep 3
 open http://localhost:8767
-echo "Done. Paste the Anthropic key, the Firestore service account key and the Slack bot token, then restart:"
+echo "Done. On that page: Sign in with Google (info@ or daniel@), paste the Anthropic key and the Slack bot token, then restart:"
 echo "  launchctl kickstart -k gui/$(id -u)/com.anomaly.carousel-studio"

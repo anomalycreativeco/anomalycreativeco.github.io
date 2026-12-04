@@ -206,6 +206,9 @@ class FirestoreStore:
             return self._tok
 
     def _req(self, method, url, body=None):
+        return self._req_with(method, url, body)
+
+    def _req_with(self, method, url, body=None):
         data = json.dumps(body).encode() if body is not None else None
         for attempt in range(5):
             req = urllib.request.Request(url, data=data, method=method,
@@ -265,3 +268,43 @@ class FirestoreStore:
         doc_id = base64.b32encode(os.urandom(10)).decode().lower().rstrip("=")
         self.set(col.rstrip("/") + "/" + doc_id, data)
         return doc_id
+
+
+FIREBASE_WEB_KEY = "AIzaSyDqSNiF9EP_rV2rDRo1lf7IFqrKVPQ6tgw"   # the hub's public web key (already in every hub page)
+
+
+class FirestoreUserStore(FirestoreStore):
+    """Firestore as a signed-in studio account (Google sign-in on the runner's settings page).
+    No service-account key: the hub's rules apply, exactly as for that person in the hub.
+    The refresh token lives in the Keychain; Google may hand back a new one, which is saved."""
+
+    def __init__(self, refresh_token, save_refresh=None, project=PROJECT):
+        self.refresh = refresh_token
+        self.save_refresh = save_refresh
+        self.base = "https://firestore.googleapis.com/v1/projects/%s/databases/(default)/documents" % project
+        self._tok, self._exp = None, 0
+        self.email = None
+        self.lock = threading.Lock()
+
+    def token(self):
+        with self.lock:
+            if self._tok and time.time() < self._exp - 120:
+                return self._tok
+            body = urllib.parse.urlencode({"grant_type": "refresh_token", "refresh_token": self.refresh}).encode()
+            req = urllib.request.Request("https://securetoken.googleapis.com/v1/token?key=" + FIREBASE_WEB_KEY, data=body)
+            try:
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    res = json.load(r)
+            except urllib.error.HTTPError as e:
+                raise StoreError("Google sign-in on this Mac has expired (%d). Sign in again on the runner's settings page." % e.code)
+            self._tok, self._exp = res["id_token"], time.time() + int(res.get("expires_in", 3600))
+            if res.get("refresh_token") and res["refresh_token"] != self.refresh:
+                self.refresh = res["refresh_token"]
+                if self.save_refresh:
+                    self.save_refresh(self.refresh)
+            try:
+                claims = json.loads(base64.urlsafe_b64decode(self._tok.split(".")[1] + "=="))
+                self.email = claims.get("email")
+            except Exception:  # noqa
+                pass
+            return self._tok
