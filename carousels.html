@@ -383,7 +383,18 @@ async function fireDB(){
     watchDoc:(p,cb)=>F.onSnapshot(ref(p),d=>cb(d.exists()?d.data():null),loadFail),
     watchCol:(c,cb,f)=>F.onSnapshot(f?F.query(col(c),F.where(f[0],"==",f[1])):col(c),s=>cb(s.docs.map(d=>({id:d.id,...d.data()}))),loadFail),
   };
-  $("#gGoogle").onclick=async()=>{try{await U.signInWithPopup(auth,new U.GoogleAuthProvider());}catch(e){$("#gateMsg").textContent="Sign-in failed: "+(e.code||e.message);}};
+  // popups are blocked in some embedded browsers: fall back to a full-page Google sign-in
+  U.getRedirectResult(auth).catch(e=>{$("#gateMsg").textContent="Sign-in failed: "+(e.code||e.message);});
+  $("#gGoogle").onclick=async()=>{
+    $("#gateMsg").textContent="Opening Google…";
+    try{await U.signInWithPopup(auth,new U.GoogleAuthProvider());}
+    catch(e){
+      if(["auth/popup-blocked","auth/popup-closed-by-user","auth/cancelled-popup-request","auth/operation-not-supported-in-this-environment","auth/internal-error"].includes(e.code)){
+        try{await U.signInWithRedirect(auth,new U.GoogleAuthProvider());return;}catch(e2){e=e2;}
+      }
+      $("#gateMsg").textContent="Sign-in failed: "+(e.code||e.message);
+    }
+  };
   $("#gOut").onclick=()=>U.signOut(auth);
   U.onAuthStateChanged(auth,async u=>{
     if(!u){$("#gate").hidden=false;$("#app").hidden=true;$("#gGoogle").hidden=false;$("#gOut").hidden=true;return;}
@@ -807,6 +818,10 @@ if(LOCAL){
   DB=localDB();USER_EMAIL=(new URLSearchParams(location.search).get("as")||"daniel@anomalycreativestudio.com").toLowerCase();
   $("#gate").hidden=true;$("#app").hidden=false;start();
 }else{
+  if(["localhost","127.0.0.1"].includes(location.hostname)){
+    // served by the runner on this Mac: the test version needs no Google sign-in
+    $("#gateMsg").innerHTML='This is the studio Mac\'s test server. <a href="?local=1">Open the test version</a> (no sign-in), or use Carousel Studio in the Studio Hub.';
+  }
   DB=await fireDB();
 }
 </script>
