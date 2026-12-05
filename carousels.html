@@ -70,6 +70,19 @@ h2{font-size:19px;margin:0 0 10px;letter-spacing:-.01em}
 .job:first-child{border-top:0;padding-top:4px}
 .prog{height:8px;border-radius:99px;background:var(--card2);overflow:hidden;margin:8px 0 4px}
 .prog i{display:block;height:100%;background:var(--yel);border-radius:99px}
+.upn{margin:0 0 6px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.upn h3{font-size:14px;margin:0 0 2px}
+.qlist{display:grid;gap:6px;margin-top:8px}
+.qrow{display:grid;grid-template-columns:34px 22px minmax(0,1fr) auto;gap:8px;align-items:center;background:var(--card2);border-radius:12px;padding:6px 8px;border:1px solid transparent}
+.qrow.drag{border-color:var(--yel);box-shadow:0 6px 18px rgba(0,0,0,.35);opacity:.95}
+.qrow b{font-weight:600;font-size:14px;overflow-wrap:anywhere}
+.qrow small{display:block;color:var(--mid);font-size:12px}
+.qn{color:var(--faint);font-weight:700;font-size:13px;text-align:center}
+.grip{width:34px;height:34px;border:0;background:none;color:var(--mid);cursor:grab;touch-action:none;border-radius:8px;font-size:16px;letter-spacing:-2px}
+.grip:hover{background:var(--card)}.qrow.drag .grip{cursor:grabbing}
+.qmv{display:flex;gap:2px}
+.qmv button{width:34px;height:34px;border:0;border-radius:8px;background:none;color:var(--mid);cursor:pointer;font-size:15px}
+.qmv button:hover:not(:disabled){background:var(--card)}.qmv button:disabled{opacity:.25;cursor:default}
 .faces{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap}
 .face{width:122px;border-radius:14px;overflow:hidden;background:var(--card2);border:2px solid transparent;cursor:pointer;padding:0;text-align:left}
 .face.on{border-color:var(--yel)}
@@ -242,6 +255,7 @@ pre.log{white-space:pre-wrap;font-size:12px;color:var(--mid);max-height:260px;ov
     </div>
     <div class="card">
       <h2>In progress</h2>
+      <div id="upnext"></div>
       <div id="jobs"></div>
     </div>
   </div>
@@ -406,6 +420,7 @@ const S={clients:{},videos:[],carousels:[],runner:null,storage:null,jobs:[],acce
   client:null,video:null,edit:null,pick:null,selLine:null,decl:{},faces:{},transcript:{},timing:{}};
 const isOwner=()=>OWNERS.includes(USER_EMAIL);
 const isApprover=()=>isOwner()||(S.access.approvers||[]).map(x=>x.toLowerCase()).includes(USER_EMAIL);
+const isManager=()=>isOwner()||["manager","admin"].includes(S.role);   // the hub's roles/{email}: reorders the line
 const stamp=()=>Date.now();
 const clientName=k=>(S.clients[k]||{}).name||k;
 const videoTitle=v=>v?(v.title||(v.source||{}).name||v.id):"";
@@ -415,6 +430,7 @@ function toast(msg){const l=$("#loadErr");l.textContent=msg;l.hidden=false;setTi
 
 function start(){
   DB.watchDoc("carouselSettings/access",a=>{S.access=a||{approvers:[]};render();});
+  if(!LOCAL)DB.watchDoc("roles/"+USER_EMAIL,r=>{S.role=(r||{}).role||null;renderStart();});
   DB.watchCol("carouselClients",cs=>{S.clients={};cs.forEach(c=>S.clients[c.id]=c);if(S.wantClient&&S.clients[S.wantClient]){S.client=S.wantClient;S.wantClient=null;}if(!S.client||!S.clients[S.client])S.client=Object.keys(S.clients).sort()[0]||null;watchSource();render();});
   DB.watchCol("carouselVideos",vs=>{S.videos=vs.sort((a,b)=>ms(b.updatedAt)-ms(a.updatedAt));render();});
   DB.watchCol("carousels",cs=>{S.carousels=cs;render();});
@@ -491,8 +507,13 @@ function renderStart(){
     :!pickedFile&&lk&&lk.kind==="fio_folder"?"A folder link: the studio Mac lists its videos above, then pick one."
     :!pickedFile&&lk&&lk.kind==="fio_file"?"A Frame.io video. Runs on the studio Mac; you can close this page."
     :ready?"Runs on the studio Mac. You can close this page.":"Choose a video above, or paste a link.";
+  const ahead=lineUp().length+(runningVideo()?1:0);
+  if(ready&&ahead&&!(lk&&lk.kind==="fio_folder"&&!pickedFile))$("#makeHint").textContent=`Joins the line on the studio Mac: ${ahead} ${ahead===1?"video":"videos"} ahead. You can close this page.`;
+  // up next: whole videos run one at a time, in this order
+  if(!qDrag)renderUpNext();
+  const waiting=new Set(lineUp().map(j=>j.videoId));
   // in progress
-  const live=S.videos.filter(v=>v.status!=="ready"||Date.now()-ms(v.updatedAt)<3*864e5).slice(0,12);
+  const live=S.videos.filter(v=>!waiting.has(v.id)&&(v.status!=="ready"||Date.now()-ms(v.updatedAt)<3*864e5)).slice(0,12);
   $("#jobs").innerHTML=live.length?live.map(v=>{
     const cs=carsOf(v.id),rev=cs.filter(c=>c.status==="review").length;
     let body="";
@@ -509,6 +530,56 @@ function renderStart(){
     return `<div class="job"><div class="row" style="justify-content:space-between"><b>${esc(clientName(v.client))} · ${esc(videoTitle(v))}</b><span class="chip${v.status==="ready"?" ok":v.status==="error"?" bad":v.status==="needs_client"?" warn":""}">${esc(v.status==="ready"?(rev?rev+" ready for review":"Done"):STATUS_TXT[v.status]||v.status)}</span></div>${cast?`<p class="small muted" style="margin:4px 0 0">${esc(cast)}</p>`:""}${body}</div>`;
   }).join(""):`<p class="muted small">Nothing running.</p>`;
 }
+/* The line: the studio Mac runs one whole video at a time. Same order as the runner's job_sort_key:
+   a dragged `order` first, otherwise oldest first. Quick jobs (re-renders, uploads) slip in between videos. */
+const HEAVY=["process","resume"];
+const qKey=j=>typeof j.order==="number"?j.order:ms(j.createdAt);
+function lineUp(){return S.jobs.filter(j=>j.status==="queued"&&HEAVY.includes(j.type)).sort((a,b)=>qKey(a)-qKey(b)||ms(a.createdAt)-ms(b.createdAt));}
+function runningVideo(){const r=S.runner||{};return r.job&&HEAVY.includes(r.job.type)&&Date.now()-ms(r.at)<90000?r.job:null;}
+let qDrag=null;
+function renderUpNext(){
+  const q=lineUp(),run=runningVideo();
+  if(!q.length){$("#upnext").innerHTML="";return;}
+  const name=j=>{const v=S.videos.find(x=>x.id===j.videoId);return v?`${clientName(v.client)} · ${videoTitle(v)}`:j.videoId;};
+  const rv=run&&S.videos.find(x=>x.id===run.videoId),m=isManager();
+  $("#upnext").innerHTML=`<div class="upn"><h3>Up next · ${q.length} waiting</h3><p class="small muted" style="margin:0">The studio Mac works on one video at a time${rv?`; now: ${esc(clientName(rv.client))} · ${esc(videoTitle(rv))}`:""}. ${m?"Drag to change the order.":"Managers can change the order."}</p>
+    <div class="qlist" id="qlist">${q.map((j,i)=>`<div class="qrow" data-j="${esc(j.id)}">${m?`<button class="grip" type="button" aria-label="Drag to reorder" title="Drag to reorder">⋮⋮</button>`:"<span></span>"}<span class="qn">${i+1}</span><span><b>${esc(name(j))}</b><small>${j.type==="resume"?"Continues after the client tag · ":""}added by ${esc((j.by||"").split("@")[0])} ${esc(ago(j.createdAt))}</small></span>${m?`<span class="qmv"><button type="button" data-mv="-1" aria-label="Move up"${i===0?" disabled":""}>↑</button><button type="button" data-mv="1" aria-label="Move down"${i===q.length-1?" disabled":""}>↓</button></span>`:"<span></span>"}</div>`).join("")}</div></div>`;
+}
+async function saveLine(ids){
+  const q=lineUp(),byId=Object.fromEntries(q.map(j=>[j.id,j]));
+  const changed=ids.map((id,i)=>[id,i+1]).filter(([id,n])=>byId[id]&&byId[id].order!==n);
+  const before=changed.map(([id])=>[id,byId[id].order]);
+  changed.forEach(([id,n])=>{byId[id].order=n;});          // show the new order right away
+  renderStart();
+  try{for(const [id,n] of changed)await DB.update("carouselJobs/"+id,{order:n});}
+  catch(e){
+    before.forEach(([id,o])=>{byId[id].order=o;});renderStart();
+    toast("Couldn't change the order ("+(e.code||e.message)+"). Only managers can, and only once the updated rules are published.");
+  }
+}
+$("#upnext").addEventListener("click",e=>{
+  const b=e.target.closest("[data-mv]");if(!b)return;
+  const ids=lineUp().map(j=>j.id),id=b.closest(".qrow").dataset.j,i=ids.indexOf(id),k=i+Number(b.dataset.mv);
+  if(i<0||k<0||k>=ids.length)return;
+  ids.splice(i,1);ids.splice(k,0,id);saveLine(ids);
+});
+$("#upnext").addEventListener("pointerdown",e=>{
+  const g=e.target.closest(".grip");if(!g)return;
+  e.preventDefault();g.setPointerCapture(e.pointerId);
+  qDrag={row:g.closest(".qrow"),list:$("#qlist")};qDrag.row.classList.add("drag");
+});
+$("#upnext").addEventListener("pointermove",e=>{
+  if(!qDrag)return;
+  const rows=[...qDrag.list.querySelectorAll(".qrow:not(.drag)")];
+  const after=rows.find(r=>{const b=r.getBoundingClientRect();return e.clientY<b.top+b.height/2;});
+  qDrag.list.insertBefore(qDrag.row,after||null);
+});
+function endDrag(){
+  if(!qDrag)return;
+  const ids=[...qDrag.list.querySelectorAll(".qrow")].map(r=>r.dataset.j);
+  qDrag.row.classList.remove("drag");qDrag=null;saveLine(ids);
+}
+$("#upnext").addEventListener("pointerup",endDrag);$("#upnext").addEventListener("pointercancel",endDrag);
 function castLine(cast){const p=cast.people||[];if(!p.length)return "";const ang=p.map(x=>(x.angles||[]).length);
   return `${p.length} ${p.length===1?"person":"people"}, ${p.length===1?`${ang[0]} camera angle${ang[0]===1?"":"s"}`:cast.layout==="split"?"side by side":"one at a time"}`;}
 $("#clientChips").onclick=e=>{const b=e.target.closest(".cl");if(!b)return;S.client=b.dataset.k;pickedFile=null;watchSource();renderStart();};

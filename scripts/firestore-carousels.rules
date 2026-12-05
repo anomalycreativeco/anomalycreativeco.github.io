@@ -97,6 +97,13 @@ match /carouselJobs/{job} {
     && (request.resource.data.type != 'delete' || isCarouselOwner())
     && (request.resource.data.type != 'upload' || isApprover());
   allow update, delete: if isCarouselOwner();   // the studio Mac marks jobs running / done
+  // the Start screen's "Up next" list: hub managers and admins reorder videos still waiting in line
+  // (canEdit() is the hub's existing helper: roles/{email}.role is manager or admin; owners are admins)
+  allow update: if isStudio() && canEdit()
+    && resource.data.status == 'queued'
+    && resource.data.type in ['process', 'resume']
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['order'])
+    && request.resource.data.order is number;
 }
 
 // Studio Mac status, storage report and the Slack batch: written by the Mac.

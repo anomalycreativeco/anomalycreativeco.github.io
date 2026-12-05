@@ -198,12 +198,13 @@ class Runner:
         while not self.stop:
             try:
                 self.heartbeat()
+                # uploads are light: approved carousels go out between videos, not after the whole line
+                self.sweep_approved()
+                self.flush_slack()
                 job = self.next_job()
                 if job:
                     self.run_job(*job)
                     continue
-                self.sweep_approved()
-                self.flush_slack()
                 self.periodic("cleanup", 3600, self.cleanup)
             except Exception as e:  # noqa
                 log("loop error: %s" % e)
@@ -216,10 +217,12 @@ class Runner:
             fn()
 
     def next_job(self):
+        """One job at a time, never two. Quick jobs (re-renders, folder lists, uploads) go first; whole videos
+        wait in line in the order the hub's Start screen shows (drag to reorder sets `order`; otherwise oldest first)."""
         q = self.db.query("carouselJobs", "status", "queued")
         if not q:
             return None
-        q.sort(key=lambda x: x[1].get("createdAt") or 0)
+        q.sort(key=job_sort_key)
         jid, job = q[0]
         self.db.update("carouselJobs/" + jid, {"status": "running", "startedAt": stamp(), "mac": self.c["mac"]})
         return jid, job
@@ -729,10 +732,17 @@ class Runner:
         return f
 
     def sweep_approved(self):
+        """Approved carousels upload one at a time. A failed upload keeps its error and waits for
+        someone to press Retry upload (a queued 'upload' job), so it can't hold up the line."""
         for cid, c in self.db.query("carousels", "status", "approved"):
+            if c.get("error"):
+                continue
             ccfg = self.client(c["client"])
             if (ccfg.get("output") or {}).get("when", "approve") == "approve":
-                self.upload(cid, c, ccfg)
+                try:
+                    self.upload(cid, c, ccfg)
+                except Exception as e:  # noqa: upload() already recorded the error on the carousel
+                    log("upload failed for %s: %s" % (cid, e))
 
     def job_upload(self, job):
         c = self.db.get("carousels/" + job["carouselId"])
@@ -967,6 +977,16 @@ class Runner:
             n += 1
             log("imported %s" % cid)
         return n
+
+
+HEAVY_JOBS = ("process", "resume")      # a whole video: download, transcribe, scan, draft, render
+
+
+def job_sort_key(item):
+    job = item[1]
+    heavy = job.get("type") in HEAVY_JOBS
+    order = job.get("order") if heavy else None
+    return (1 if heavy else 0, order if isinstance(order, (int, float)) else (job.get("createdAt") or 0), job.get("createdAt") or 0)
 
 
 def folder_size(path):
