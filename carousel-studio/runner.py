@@ -224,12 +224,41 @@ class Runner:
             self.cset(cid, status="approved", error="The upload was interrupted when the studio Mac restarted. "
                                                     "Check the Frame.io folder, then press Retry upload.")
 
+    def name_pending(self):
+        """Pasted links arrive as 'Frame.io video' / 'YouTube <id>'. Look up the real name right away (not
+        when the video's turn comes), so the line on the Start screen is easy to read and sort."""
+        for vid, v in self.db.list("carouselVideos"):
+            if v.get("named") or v.get("status") in ("ready", "error"):
+                continue
+            src = v.get("source") or {}
+            title = None
+            try:
+                if src.get("kind") == "youtube":
+                    title = youtube_title(src["url"])
+                elif src.get("kind") == "frameio":
+                    title = src.get("name") or self.fio_file(frameio(), src["fileId"])[1].get("name")
+            except Exception as e:  # noqa: a bad link fails properly when the video's turn comes
+                log("couldn't look up the name of %s: %s" % (vid, e))
+            f = {"named": True}
+            if title:
+                f["title"] = title
+            self.db.update("carouselVideos/" + vid, f)
+
+    def namer(self):
+        while not self.stop:
+            try:
+                self.name_pending()
+            except Exception as e:  # noqa
+                log("name lookup: %s" % e)
+            time.sleep(6)
+
     def loop(self):
         self.seed()
         try:
             self.recover()
         except Exception as e:  # noqa
             log("couldn't check for interrupted jobs: %s" % e)
+        threading.Thread(target=self.namer, daemon=True).start()
         self.heartbeat(True)
         log("runner %s on %s, %s store, workdir %s" % (VERSION, self.c["mac"], self.mode, self.c["workdir"]))
         while not self.stop:
@@ -1018,7 +1047,15 @@ class Runner:
         return n
 
 
-HEAVY_JOBS = ("process", "resume")      # a whole video: download, transcribe, scan, draft, render
+def youtube_title(url):
+    """A YouTube video's title from YouTube's public oEmbed endpoint (no key, no download)."""
+    q = "https://www.youtube.com/oembed?format=json&url=" + urllib.parse.quote(url, safe="")
+    req = urllib.request.Request(q, headers={"User-Agent": "Mozilla/5.0 (Macintosh) CarouselStudio/" + VERSION})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        return (json.load(r).get("title") or "").strip() or None
+
+
+HEAVY_JOBS = ("process", "resume")     # a whole video: download, transcribe, scan, draft, render
 
 
 def job_sort_key(item):

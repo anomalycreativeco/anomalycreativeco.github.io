@@ -607,6 +607,8 @@ $("#make").onclick=async()=>{
   else if(LOCAL&&lp){id="loc-"+Array.from(lp).reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,7).toString(36);source={kind:"local",path:lp};title=lp.split("/").pop();}
   else return;
   $("#make").disabled=true;
+  const had=S.videos.find(x=>x.id===id);       // the same video again: keep the real name the studio Mac found
+  if(had&&had.title&&!/^(Frame\.io video|YouTube \S+)$/.test(had.title))title=had.title;
   await DB.set("carouselVideos/"+id,{client:k,title,source,status:"queued",step:"Waiting for the studio Mac",pct:0,createdBy:USER_EMAIL,createdAt:stamp(),updatedAt:stamp()},true);
   await queue({type:"process",videoId:id});
   pickedFile=null;$("#yt").value="";$("#localPath").value="";renderStart();
