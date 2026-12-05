@@ -304,8 +304,8 @@ class Runner:
             res = fn(job) or {}
             self.db.update("carouselJobs/" + jid, {"status": "done", "finishedAt": stamp(), "result": res})
         except Exception as e:  # noqa
-            msg = str(e) or e.__class__.__name__
-            log("job failed: " + msg)
+            log("job failed: " + (str(e) or e.__class__.__name__))
+            msg = plain_error(e)
             traceback.print_exc()
             self.db.update("carouselJobs/" + jid, {"status": "error", "finishedAt": stamp(), "error": msg[:500]})
             if job.get("videoId") and job.get("type") in ("process", "resume"):
@@ -1053,6 +1053,25 @@ def youtube_title(url):
     req = urllib.request.Request(q, headers={"User-Agent": "Mozilla/5.0 (Macintosh) CarouselStudio/" + VERSION})
     with urllib.request.urlopen(req, timeout=15) as r:
         return (json.load(r).get("title") or "").strip() or None
+
+
+KEPT = " The download, transcript and scan are kept, so Try again picks up where it stopped."
+
+
+def plain_error(e):
+    """What the hub shows when a job fails: Claude's API errors in plain words, anything else as it came."""
+    raw = str(e) or e.__class__.__name__
+    kind, low = e.__class__.__name__, raw.lower()
+    if "credit balance is too low" in low:
+        return "The studio Mac's Claude account is out of credits. Add credits in the Claude Console under Billing, then press Try again." + KEPT
+    if kind == "AuthenticationError" or "invalid x-api-key" in low:
+        return "Claude refused the studio Mac's key. Put a working key on the studio Mac's settings page (localhost:8767), then press Try again." + KEPT
+    if kind == "PermissionDeniedError":
+        return "Claude's key on the studio Mac isn't allowed to do this. Check the key's workspace in the Claude Console, then press Try again." + KEPT
+    if kind in ("RateLimitError", "OverloadedError", "InternalServerError", "APIConnectionError", "APITimeoutError") \
+            or "overloaded" in low:
+        return "Claude was busy or couldn't be reached. Press Try again in a few minutes." + KEPT
+    return raw
 
 
 HEAVY_JOBS = ("process", "resume")     # a whole video: download, transcribe, scan, draft, render
