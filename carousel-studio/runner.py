@@ -191,8 +191,45 @@ class Runner:
             "job": STATE["job"], "queued": queued, "freeGb": free, "usedGb": round(folder_size(wd) / 1e9, 1),
             "claude": bool(self.api_key), "slack": bool(self.slack_token), "log": LOG[-40:]}, merge=False)
 
+    def recover(self):
+        """Jobs this Mac was in the middle of when it stopped (restart, update, crash): put them back at
+        the front of the line once or twice; after that, mark them failed so a crash can't repeat forever."""
+        waiting = {j.get("videoId") for _, j in self.db.query("carouselJobs", "status", "queued") if j.get("type") in HEAVY_JOBS}
+        for jid, job in self.db.query("carouselJobs", "status", "running"):
+            if job.get("mac") not in (None, self.c["mac"]):
+                continue
+            tries = int(job.get("restarts") or 0) + 1
+            vid, cid = job.get("videoId"), job.get("carouselId")
+            if vid and job.get("type") in HEAVY_JOBS and vid in waiting:
+                # someone already started this video again from the hub
+                self.db.update("carouselJobs/" + jid, {"status": "done", "finishedAt": stamp(), "result": {"replaced": True}})
+                continue
+            if job.get("type") == "upload":     # handled with the 'uploading' carousels below
+                self.db.update("carouselJobs/" + jid, {"status": "error", "finishedAt": stamp(), "error": "Interrupted by a restart"})
+                continue
+            if tries <= 2:
+                self.db.update("carouselJobs/" + jid, {"status": "queued", "restarts": tries, "order": 0})
+                log("picking up %s %s again after a restart" % (job.get("type"), vid or cid or ""))
+                if vid and job.get("type") in HEAVY_JOBS:
+                    self.vset(vid, status="queued", step="Starting again: the studio Mac restarted", pct=0, error=None)
+            else:
+                msg = "Stopped twice when the studio Mac restarted. Press Try again."
+                self.db.update("carouselJobs/" + jid, {"status": "error", "finishedAt": stamp(), "error": msg})
+                if vid and job.get("type") in HEAVY_JOBS:
+                    self.vset(vid, status="error", error=msg, step="")
+                if cid and job.get("type") in ("render", "rescue", "upload"):
+                    self.cset(cid, status="error", error=msg)
+        # an upload cut off halfway may have left some slides in Frame.io: never redo it on its own
+        for cid, c in self.db.query("carousels", "status", "uploading"):
+            self.cset(cid, status="approved", error="The upload was interrupted when the studio Mac restarted. "
+                                                    "Check the Frame.io folder, then press Retry upload.")
+
     def loop(self):
         self.seed()
+        try:
+            self.recover()
+        except Exception as e:  # noqa
+            log("couldn't check for interrupted jobs: %s" % e)
         self.heartbeat(True)
         log("runner %s on %s, %s store, workdir %s" % (VERSION, self.c["mac"], self.mode, self.c["workdir"]))
         while not self.stop:
@@ -746,6 +783,8 @@ class Runner:
 
     def job_upload(self, job):
         c = self.db.get("carousels/" + job["carouselId"])
+        if c.get("status") != "approved":       # already uploaded (a second press of Retry upload), or un-approved
+            return {"skipped": c.get("status")}
         self.upload(job["carouselId"], c, self.client(c["client"]))
 
     def upload(self, cid, c, ccfg):
@@ -786,7 +825,7 @@ class Runner:
             for p in files:
                 fio.upload_file(target["account_id"], target["folder_id"], p, existing_names=None)
             url = "https://next.frame.io/project/%s/%s" % (target["project_id"], target["folder_id"])
-            self.cset(cid, status="uploaded", uploaded={"at": stamp(), "path": target["path"], "url": url, "folder": name})
+            self.cset(cid, status="uploaded", error=None, uploaded={"at": stamp(), "path": target["path"], "url": url, "folder": name})
             log("uploaded %s to %s" % (c["topic"], target["path"]))
             q = self.db.get("carouselSlackQueue/" + c["client"]) or {"items": []}
             q["items"].append({"topic": name or c["topic"], "at": stamp()})
