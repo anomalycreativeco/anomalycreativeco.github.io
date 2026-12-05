@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Connecting Frame.io · Studio Hub</title>
+<link rel="icon" href="logomark-white.png">
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0c0c;color:#eef1f1;font:16px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif}
+main{max-width:440px;padding:32px;text-align:center}
+img{width:40px;height:40px;opacity:.9}
+h1{font-size:24px;font-weight:500;margin:16px 0 8px}
+p{color:#9aa3a3;margin:0 0 18px}
+p.err{color:#e7735b}
+a{color:#eef1f1;border:1px solid #333;border-radius:999px;padding:9px 18px;text-decoration:none;display:inline-block}
+</style>
+</head>
+<body>
+<main>
+  <img src="logomark-white.png" alt="">
+  <h1 id="t">Connecting Frame.io…</h1>
+  <p id="m">One moment.</p>
+  <a href="index.html#connections">Back to Connections</a>
+</main>
+<script type="module">
+/* Adobe sends the browser here after Connect Frame.io (Studio Hub → gear → Connections).
+   The sign-in code is sealed to the studio Mac it's for and left in that Mac's inbox; the Mac
+   finishes the sign-in itself and keeps the Frame.io session in its Keychain. */
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,getDoc,setDoc,collection,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {seal} from "./connections-seal.js";
+const app=initializeApp({apiKey:"AIzaSyDqSNiF9EP_rV2rDRo1lf7IFqrKVPQ6tgw",authDomain:"anomaly-post-pipeline.firebaseapp.com",projectId:"anomaly-post-pipeline",appId:"1:657647176747:web:cee710794e2b04a3572e6e"});
+const auth=getAuth(app), db=getFirestore(app);
+const $=id=>document.getElementById(id);
+const fail=(msg)=>{$("t").textContent="Frame.io isn't connected";$("m").className="err";$("m").textContent=msg;};
+
+const q=new URLSearchParams(location.search);
+const code=q.get("code"), state=q.get("state"), err=q.get("error");
+history.replaceState(null,"",location.pathname);            // the code doesn't stay in the address bar or history
+let pending=null;
+try{pending=JSON.parse(sessionStorage.getItem("sc_connect")||"null");}catch(e){}
+sessionStorage.removeItem("sc_connect");
+
+if(err) fail("Adobe said: "+(q.get("error_description")||err));
+else if(!code||!pending||pending.n!==state||Date.now()-pending.at>15*60e3) fail("This sign-in didn't start from the Studio Hub, or took too long. Press Connect again in Connections.");
+else onAuthStateChanged(auth,async u=>{
+  if(!u){fail("Sign in to the Studio Hub first, then press Connect again.");return;}
+  try{
+    const snap=await getDoc(doc(db,"studioMacs",pending.mac));
+    if(!snap.exists()||!snap.data().publicKey) throw new Error(pending.name+" hasn't reported to the hub.");
+    const sent=Date.now();
+    await setDoc(doc(collection(db,"studioMacs",pending.mac,"inbox")),{kind:"sealed",label:"frameio_code",
+      box:await seal(snap.data().publicKey,pending.mac,"frameio_code",code),by:(u.email||"").toLowerCase(),at:sent});
+    $("m").textContent="Sent to "+pending.name+". It finishes the sign-in itself, usually within a few seconds.";
+    const stop=onSnapshot(doc(db,"studioMacs",pending.mac),d=>{
+      const L=(d.data()||{}).last;
+      if(!L||L.name!=="frameio_code"||L.at<sent) return;
+      stop();
+      if(L.ok){$("t").textContent="Frame.io is connected";$("m").textContent=pending.name+" is signed in to Frame.io. Every hub app on that Mac uses this sign-in.";}
+      else fail(pending.name+": "+(L.error||"the sign-in didn't finish."));
+    });
+    setTimeout(()=>{if($("t").textContent.startsWith("Connecting"))$("m").textContent=pending.name+" hasn't picked it up yet. Is it on and online? It will finish when it is (the code works for a few minutes).";},45000);
+  }catch(e){fail(e.code==="permission-denied"?"Only owners can connect Frame.io.":(e.message||String(e)));}
+});
+</script>
+</body>
+</html>

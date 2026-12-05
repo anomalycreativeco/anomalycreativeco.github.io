@@ -119,6 +119,21 @@ def natural_key(name):
     return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", name)]
 
 
+def studio_connections():
+    """The shared Studio Connections module on this Mac (Studio Hub → gear → Connections), or None.
+    When it has Frame.io set up, MLS Studio uses that sign-in instead of its own."""
+    d = os.environ.get("STUDIO_CONNECTIONS_DIR") or os.path.expanduser("~/Applications/Studio Connections")
+    if not os.path.exists(os.path.join(d, "connections.py")):
+        return None
+    if d not in sys.path:
+        sys.path.insert(0, d)
+    try:
+        import connections
+        return connections if connections.installed() else None
+    except Exception:  # noqa
+        return None
+
+
 def kc_get(key):
     r = subprocess.run(["security", "find-generic-password", "-s", KEYCHAIN_SERVICE, "-a", key, "-w"],
                        capture_output=True, text=True)
@@ -429,6 +444,12 @@ class FrameIO:
     def __init__(self, cfg):
         self.cfg = cfg
         self.mode = cfg.get("frameio_mode", "user")
+        self.sc = studio_connections() if self.mode == "user" else None
+        if self.sc and self.sc.frameio_ready():      # the shared sign-in (Studio Connections)
+            self.client_id, self.client_secret = self.sc.frameio_client_id(), "shared"
+            self._token, self._exp = None, 0
+            return
+        self.sc = None
         self.client_id = cfg.get("frameio_client_id", "")
         self.client_secret = kc_get("frameio_client_secret")
         if not self.client_id or not self.client_secret:
@@ -436,6 +457,11 @@ class FrameIO:
         self._token, self._exp = None, 0
 
     def token(self):
+        if self.sc:
+            try:
+                return self.sc.frameio_token()
+            except self.sc.ConnectionError_ as e:
+                raise ApiError(str(e))
         if self.mode == "s2s":
             if self._token and time.time() < self._exp - 60:
                 return self._token
@@ -824,6 +850,11 @@ def public_config():
         "slack_bot_token": bool(kc_get("slack_bot_token")),
         "hub_sync_key": bool(kc_get("hub_sync_key")),
     }
+    sc = studio_connections()
+    if sc and sc.frameio_ready():                    # Frame.io comes from Studio Connections
+        cfg["frameio_shared"] = True
+        cfg["frameio_client_id"] = cfg.get("frameio_client_id") or sc.frameio_client_id()
+        cfg["secrets"]["frameio_client_secret"] = cfg["secrets"]["frameio_connected"] = True
     cfg["dry_run"] = DRY_RUN
     cfg["version"] = APP_VERSION
     cfg["update"] = update_status()

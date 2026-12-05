@@ -179,6 +179,21 @@ h1 .serif{color:var(--sage);font-size:1.04em}
 .anote{font-size:12px;color:var(--faint);margin-top:11px;line-height:1.5}
 .anote.err{color:var(--red)}
 .anote a{color:var(--sage)}
+/* connections (gear → Connections) */
+.cmac{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+.cmac .ctop{display:flex;align-items:baseline;gap:8px;justify-content:space-between}
+.cmac .ctop b{font-size:14px;font-weight:500}
+.crow{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:12.5px}
+.crow:first-of-type{border-top:0}
+.crow .cn{width:76px;flex:none;color:var(--ink)}
+.crow .cd{color:var(--muted);flex:1;min-width:0;overflow-wrap:anywhere}
+.cdot{width:8px;height:8px;border-radius:50%;background:var(--line-2);flex:none}
+.cdot.ok{background:#5bd08a}.cdot.bad{background:var(--red)}
+.cbtn{border:1px solid var(--line-2);background:var(--card-2);color:var(--ink);border-radius:999px;padding:5px 11px;font-size:11.5px;cursor:pointer;flex:none}
+.cbtn:hover{border-color:var(--sage)}
+.cform label{display:block;font-size:12px;color:var(--muted);margin:12px 0 5px}
+.cform input[type=password],.cform input[type=text]{width:100%;border:1px solid var(--line-2);background:var(--card-2);border-radius:9px;padding:8px 10px;font-size:12.5px;color:var(--ink);outline:none;font-family:var(--mono)}
+.cform .cmacs{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px;font-size:12.5px;color:var(--ink)}
 .remtab{display:inline-flex;gap:2px;border:1px solid var(--line);border-radius:999px;padding:3px;margin:18px 0 14px}
 .remtab button{border:0;background:none;color:var(--muted);font-size:12px;padding:6px 14px;border-radius:999px;cursor:pointer}
 .remtab button.on{background:rgba(255,255,255,.1);color:var(--ink)}
@@ -247,7 +262,7 @@ h1 .serif{color:var(--sage);font-size:1.04em}
       <span id="hubClock">—</span>
       <span class="sep">/</span>
       <button class="kbtn" id="kOpen" title="Jump anywhere (⌘K)"><kbd>⌘K</kbd><span>jump anywhere</span></button>
-      <button class="ibtn" id="gearBtn" title="Access control" aria-label="Access control" style="display:none">⚙</button>
+      <button class="ibtn" id="gearBtn" title="Access and connections" aria-label="Access and connections" style="display:none">⚙</button>
       <div class="uwrap">
         <button class="avatar" id="userChip" title="Account" aria-label="Account"><span id="uAvatar">·</span></button>
         <div class="umenu" id="uMenu"></div>
@@ -322,13 +337,29 @@ h1 .serif{color:var(--sage);font-size:1.04em}
   <div class="back" data-aclose></div>
   <div class="panel">
     <div class="phead">
-      <div><div class="pkick">Founder · Access Control</div><h2>Who sees what</h2>
-        <div class="pdesc">Per platform: everyone on the team, managers &amp; admins, only you, or specific emails. Contractors you send direct links to are unaffected.</div></div>
+      <div><div class="pkick" id="admKick">Founder · Access Control</div><h2 id="admTitle">Who sees what</h2>
+        <div class="pdesc" id="admDesc">Per platform: everyone on the team, managers &amp; admins, only you, or specific emails. Contractors you send direct links to are unaffected.</div></div>
       <button class="pclose" data-aclose>✕</button>
     </div>
-    <div id="adminList" style="margin-top:18px"></div>
+    <div class="remtab" id="admTabs"><button data-t="access" class="on">Access</button><button data-t="conn">Connections</button></div>
+    <div id="admAccess">
+    <div id="adminList"></div>
     <button class="asave" id="adminSave">Save access</button>
     <div class="anote" id="adminNote"></div>
+    </div>
+    <div id="admConn" hidden>
+      <div class="pdesc" style="margin:0 0 14px">Keys and sign-ins every hub app uses (Claude, Frame.io, Slack), per studio Mac. Keys you send are sealed in this browser so only that Mac can open them; the hub only ever sees whether each one works.</div>
+      <div id="connMacs"><div class="anote">Loading…</div></div>
+      <div class="cform" style="border-top:1px solid var(--line);margin-top:16px;padding-top:6px">
+        <label for="cAnthropic">Claude API key</label><input type="password" id="cAnthropic" autocomplete="off" placeholder="sk-ant-…">
+        <label for="cSlack">Slack bot token</label><input type="password" id="cSlack" autocomplete="off" placeholder="xoxb-…">
+        <label for="cFioId">Frame.io client ID</label><input type="text" id="cFioId" autocomplete="off" spellcheck="false">
+        <label for="cFioSecret">Frame.io client secret</label><input type="password" id="cFioSecret" autocomplete="off">
+        <label>Send to</label><div class="cmacs" id="cTargets"></div>
+        <button class="asave" id="connSend">Send to selected Macs</button>
+        <div class="anote" id="connNote">Leave a box empty to keep what each Mac has.</div>
+      </div>
+    </div>
     <div class="anote" style="border-top:1px solid var(--line);margin-top:16px;padding-top:14px">
       Source ·
       <a href="https://github.com/anomalycreativeco" target="_blank" rel="noopener">GitHub org</a> ·
@@ -559,6 +590,7 @@ function renderUser(){
   else if(USER.photoURL){ av.innerHTML=`<img src="${esc(USER.photoURL)}" alt="" referrerpolicy="no-referrer">`; }
   else{ av.innerHTML=""; av.textContent=(USER.displayName||MYEMAIL||"?").trim().split(/\s+/).map(w=>w[0]).slice(0,2).join("").toUpperCase(); }
   document.getElementById("gearBtn").style.display=effOwner()?"grid":"none";
+  if(effOwner()&&location.hash==="#connections"){ history.replaceState(null,"",location.pathname+location.search); buildAdmin(); adminOvl.classList.add("open"); admTab("conn"); }
   setGreeting();
 }
 /* Everything the page shows depends on who is looking: rebuild it. Data is
@@ -1025,7 +1057,7 @@ function renderReminders(){
 
 /* ───────── access control (founder) ───────── */
 const adminOvl=document.getElementById("adminOvl");
-document.getElementById("gearBtn").onclick=()=>{ buildAdmin(); adminOvl.classList.add("open"); };
+document.getElementById("gearBtn").onclick=()=>{ buildAdmin(); adminOvl.classList.add("open"); admTab("access"); };
 document.querySelectorAll("[data-aclose]").forEach(el=>el.addEventListener("click",()=>adminOvl.classList.remove("open")));
 function buildAdmin(){
   document.getElementById("adminList").innerHTML=Object.entries(PLATFORMS).map(([k,p])=>{
@@ -1058,6 +1090,68 @@ document.getElementById("adminSave").onclick=async()=>{
     ACCESS=platforms; applyAccess();
     note.className="anote"; note.textContent="Saved. Changes apply the next time each person loads the hub.";
   }catch(e){ note.className="anote err"; note.textContent="Couldn't save ("+(e.code||e.message)+")."; }
+};
+
+/* ───────── connections (gear → Connections): keys and sign-ins per studio Mac ───────── */
+let CONN_MACS=[], connUnsub=null, connTimer=null;
+const CONN_ROWS=[["hub","Studio Hub"],["claude","Claude"],["frameio","Frame.io"],["slack","Slack"]];
+const CONN_NAMES={anthropic_api_key:"Claude API key",slack_bot_token:"Slack bot token",frameio_client_id:"Frame.io client ID",frameio_client_secret:"Frame.io client secret",frameio_code:"Frame.io sign-in",check:"check"};
+const ADM_HEAD={access:["Founder · Access Control","Who sees what","Per platform: everyone on the team, managers &amp; admins, only you, or specific emails. Contractors you send direct links to are unaffected."],
+  conn:["Founder · Connections","Studio Macs","Claude, Frame.io and Slack for every hub app, set once per Mac from here."]};
+function admTab(t){
+  document.querySelectorAll("#admTabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));
+  document.getElementById("admAccess").hidden=t!=="access"; document.getElementById("admConn").hidden=t!=="conn";
+  const h=ADM_HEAD[t]; document.getElementById("admKick").textContent=h[0]; document.getElementById("admTitle").textContent=h[1]; document.getElementById("admDesc").innerHTML=h[2];
+  if(t==="conn") watchConn();
+}
+document.getElementById("admTabs").onclick=e=>{const b=e.target.closest("button[data-t]");if(b) admTab(b.dataset.t);};
+function connAgo(ms){const m=Math.round((Date.now()-(ms||0))/60000);return !ms?"never":m<1?"just now":m<60?m+" min ago":m<1440?Math.round(m/60)+" h ago":Math.round(m/1440)+" d ago";}
+function watchConn(){
+  if(connUnsub) return;
+  connUnsub=onSnapshot(collection(db,"studioMacs"),snap=>{
+    CONN_MACS=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.name||"").localeCompare(String(b.name||"")));renderConn();
+  },e=>{document.getElementById("connMacs").innerHTML=`<div class="anote err">Couldn't read the studio Macs (${esc(e.code||e.message)}). Are the Studio Connections rules published?</div>`;});
+  connTimer=setInterval(()=>{if(!document.getElementById("admConn").hidden) renderConn();},30000);
+}
+function renderConn(){
+  const box=document.getElementById("connMacs");
+  box.innerHTML=!CONN_MACS.length?`<div class="anote">No studio Mac has reported yet. On each Mac that runs hub apps, run <code>zsh studio-connections/install.sh</code> from the hub repo, then sign it in on its page (localhost:8760).</div>`
+  :CONN_MACS.map(m=>{
+    const online=Date.now()-(m.at||0)<3*60e3, c=m.connections||{};
+    const rows=CONN_ROWS.map(([k,n])=>{const x=c[k]||{};
+      const btn=k==="frameio"&&m.frameioClientId&&x.needs!=="app"?`<button class="cbtn" data-fio="${esc(m.id)}">${x.ready?"Reconnect":"Connect"}</button>`:"";
+      return `<div class="crow"><span class="cdot ${x.ready?"ok":x.detail?"bad":""}"></span><span class="cn">${n}</span><span class="cd">${esc(x.detail||"Not checked yet")}</span>${btn}</div>`;}).join("");
+    const apps=[m.apps&&m.apps.mls?"MLS Studio":"",m.apps&&m.apps.carousels?"Carousel Studio":""].filter(Boolean).join(" · ");
+    const L=m.last, last=L?`<div class="anote ${L.ok?"":"err"}" style="margin-top:6px">${L.ok?(L.name==="check"?"Checked":"Updated "+esc(CONN_NAMES[L.name]||L.name)):"Couldn't apply "+esc(CONN_NAMES[L.name]||L.name||"")+": "+esc(L.error||"")} · ${connAgo(L.at)}</div>`:"";
+    return `<div class="cmac"><div class="ctop"><b>${esc(m.name||"Studio Mac")}</b><span class="anote" style="margin:0">${online?"Online":"Offline · last seen "+connAgo(m.at)}</span></div>
+      <div class="anote" style="margin:2px 0 8px">${esc(apps||"No hub apps installed")}${m.signedInAs?" · works as "+esc(m.signedInAs):""}</div>${rows}
+      <div style="margin-top:8px"><button class="cbtn" data-check="${esc(m.id)}">Check now</button></div>${last}</div>`;}).join("");
+  const t=document.getElementById("cTargets"), first=!t.dataset.init, prev=new Set([...t.querySelectorAll("input:checked")].map(i=>i.value));
+  t.innerHTML=CONN_MACS.map(m=>`<label style="margin:0;color:var(--ink);font-size:12.5px"><input type="checkbox" value="${esc(m.id)}" ${(first?Date.now()-(m.at||0)<864e5:prev.has(m.id))?"checked":""}> ${esc(m.name||m.id)}</label>`).join("")||`<span class="anote" style="margin:0">No Macs yet</span>`;
+  if(CONN_MACS.length) t.dataset.init="1";
+}
+const connInbox=id=>doc(collection(db,"studioMacs",id,"inbox"));
+document.getElementById("connMacs").onclick=async e=>{
+  const f=e.target.closest("[data-fio]"), ck=e.target.closest("[data-check]");
+  if(f){const m=CONN_MACS.find(x=>x.id===f.dataset.fio);if(!m) return;(await import("./connections-seal.js")).connectFrameio(m);}
+  if(ck){ck.disabled=true;ck.textContent="Asked";try{await setDoc(connInbox(ck.dataset.check),{kind:"check",by:MYEMAIL,at:Date.now()});}catch(err){ck.textContent="Couldn't ask ("+(err.code||err.message)+")";}}
+};
+document.getElementById("connSend").onclick=async()=>{
+  const note=document.getElementById("connNote");
+  const fields=[["anthropic_api_key","cAnthropic"],["slack_bot_token","cSlack"],["frameio_client_id","cFioId"],["frameio_client_secret","cFioSecret"]]
+    .map(([n,i])=>[n,document.getElementById(i).value.trim()]).filter(([,v])=>v);
+  const targets=[...document.querySelectorAll("#cTargets input:checked")].map(i=>CONN_MACS.find(m=>m.id===i.value)).filter(Boolean);
+  if(!fields.length){note.className="anote err";note.textContent="Type at least one key.";return;}
+  if(!targets.length){note.className="anote err";note.textContent="Pick at least one Mac.";return;}
+  try{
+    const {seal}=await import("./connections-seal.js");
+    for(const m of targets){
+      if(!m.publicKey) throw new Error(m.name+" hasn't published its key yet");
+      for(const [name,value] of fields) await setDoc(connInbox(m.id),{kind:"sealed",label:name,box:await seal(m.publicKey,m.id,name,value),by:MYEMAIL,at:Date.now()});
+    }
+    ["cAnthropic","cSlack","cFioId","cFioSecret"].forEach(i=>document.getElementById(i).value="");
+    note.className="anote";note.textContent=`Sent to ${targets.map(m=>m.name).join(", ")}. Each Mac picks it up within a few seconds (an offline Mac within a day of coming back), then re-checks.`;
+  }catch(e){note.className="anote err";note.textContent="Couldn't send ("+(e.code||e.message)+").";}
 };
 
 /* ───────── keys ───────── */

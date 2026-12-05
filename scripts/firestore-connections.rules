@@ -1,0 +1,24 @@
+// Studio Connections rules. NOT deployed by this file: merge this block by hand into the
+// project's live rules (Firebase console, project anomaly-post-pipeline), inside
+// `match /databases/{database}/documents { ... }`. Keep every existing rule.
+//
+// studioMacs/<mac>: each studio Mac reports which connections are ready and publishes its public
+// key (never a key or token). studioMacs/<mac>/inbox: owners leave sealed messages there (keys and
+// Frame.io sign-in codes encrypted to that Mac); the Mac opens them and deletes them.
+// The Macs sign in with Google as an owner account, so everything here is owners only.
+
+function isConnectionsOwner() {
+  return request.auth != null && request.auth.token.email_verified == true
+    && request.auth.token.email in ['daniel@anomalycreativestudio.com', 'info@anomalycreativestudio.com'];
+}
+
+match /studioMacs/{mac} {
+  allow read, write: if isConnectionsOwner();
+  match /inbox/{msg} {
+    allow read, delete: if isConnectionsOwner();
+    allow create: if isConnectionsOwner()
+      && request.resource.data.by == request.auth.token.email
+      && request.resource.data.kind in ['sealed', 'check'];
+    allow update: if false;
+  }
+}

@@ -76,6 +76,26 @@ def save_cfg(c):
     json.dump(c, open(os.path.join(DATA, "config.json"), "w"), indent=1)
 
 
+def studio_connections():
+    """Studio Connections (Studio Hub → gear → Connections) on this Mac, or None. Its keys win over the
+    ones on this runner's settings page, which stay as a fallback."""
+    d = os.environ.get("STUDIO_CONNECTIONS_DIR") or os.path.expanduser("~/Applications/Studio Connections")
+    if not os.path.exists(os.path.join(d, "connections.py")):
+        return None
+    if d not in sys.path:
+        sys.path.insert(0, d)
+    try:
+        import connections
+        return connections if connections.installed() else None
+    except Exception:  # noqa
+        return None
+
+
+def secret(shared_name, local_name):
+    sc = studio_connections()
+    return (sc and sc.secret(shared_name)) or kc_get(local_name)
+
+
 def frameio():
     sys.path.insert(0, os.path.join(REPO, "mls-studio"))
     import server as mls  # reuses MLS Studio's Frame.io sign-in on this Mac
@@ -104,10 +124,14 @@ class Runner:
         self.local = local
         self.c = cfg()
         os.environ["CAROUSEL_CACHE"] = os.path.join(self.c["workdir"], ".cache")
-        refresh = "" if local else kc_get("firebase_refresh")
+        self.stub = stub
+        sc = None if local else studio_connections()
+        shared_refresh = sc.secret("firebase_refresh") if sc else None
+        refresh = "" if local else (shared_refresh or kc_get("firebase_refresh"))
         sa = "" if local else kc_get("firestore_sa")
         if refresh:
-            self.db = ST.FirestoreUserStore(refresh, lambda t: kc_set("firebase_refresh", t))
+            save = (lambda t: sc.kc_set("firebase_refresh", t)) if shared_refresh else (lambda t: kc_set("firebase_refresh", t))
+            self.db = ST.FirestoreUserStore(refresh, save)
             self.mode = "firestore"
         elif sa:
             self.db = ST.FirestoreStore(sa)
@@ -115,10 +139,14 @@ class Runner:
         else:
             self.db = ST.LocalStore(os.path.join(DATA, "localdb"))
             self.mode = "local"
-        self.api_key = "" if stub else kc_get("anthropic_key")
-        self.slack_token = kc_get("slack_token")
+        self.refresh_keys()
         self.stop = False
         self._last = {}
+
+    def refresh_keys(self):
+        """Keys can change from the hub (Connections) while the runner is running."""
+        self.api_key = "" if self.stub else secret("anthropic_api_key", "anthropic_key")
+        self.slack_token = secret("slack_bot_token", "slack_token")
 
     # ---------------------------------------------------------- store shortcuts
     def vset(self, vid, **f):
@@ -150,6 +178,7 @@ class Runner:
         if not force and time.time() - STATE["last_beat"] < 20:
             return
         STATE["last_beat"] = time.time()
+        self.refresh_keys()
         wd = self.c["workdir"]
         try:
             du = shutil.disk_usage(wd if os.path.exists(wd) else os.path.expanduser("~"))
@@ -961,7 +990,7 @@ input,textarea{width:100%;box-sizing:border-box;background:#1E2123;border:1px so
 button{background:#F7C531;color:#111;border:0;border-radius:999px;padding:10px 18px;font-weight:700;margin-top:12px;cursor:pointer}
 .ok{color:#8FB3AC}.no{color:#E0785C}pre{white-space:pre-wrap;font-size:12px;color:#9BA1A5;max-height:300px;overflow:auto}
 </style></head><body><main><h1>Carousel Studio runner</h1><p class="m" id="st">Loading...</p>
-<div class="c"><b>Keys</b><p class="m">Saved in this Mac's Keychain. Leave a box empty to keep what's there.</p>
+<div class="c"><b>Keys</b><p class="m">Claude, Slack and Frame.io are managed for every hub app in the Studio Hub (gear → Connections) when Studio Connections is installed on this Mac; those win. The boxes here are a fallback, saved in this Mac's Keychain. Leave a box empty to keep what's there.</p>
 <label for="ak">Anthropic API key (drafting and the face check)</label><input id="ak" type="password" autocomplete="off">
 <label>Studio Hub account this Mac works as</label><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button id="gsign" type="button" style="margin-top:0">Sign in with Google</button><span class="m" id="acct"></span></div>
 <p class="m" style="font-size:13px;margin:6px 0 0">Use an owner account (info@ or daniel@). The runner reads and writes Carousel Studio's data as that account; the hub's rules still apply. No key file needed.</p>
@@ -969,7 +998,7 @@ button{background:#F7C531;color:#111;border:0;border-radius:999px;padding:10px 1
 <label for="sk">Slack bot token (xoxb-..., scopes chat:write and chat:write.public)</label><input id="sk" type="password" autocomplete="off">
 <label for="wd">Work folder for videos and slides</label><input id="wd">
 <button id="save">Save</button> <span id="msg" class="m"></span></div>
-<div class="c"><b>Frame.io</b><p class="m">Uses MLS Studio's Frame.io sign-in on this Mac. If Frame.io isn't connected, open MLS Studio, Settings, Connect Frame.io.</p></div>
+<div class="c"><b>Frame.io</b><p class="m">Uses this Mac's Frame.io sign-in from Studio Connections (Studio Hub → gear → Connections), or MLS Studio's if Studio Connections isn't installed.</p></div>
 <div class="c"><b>Log</b><pre id="log"></pre></div></main>
 <script>
 const $=s=>document.querySelector(s);
@@ -1080,8 +1109,7 @@ def make_handler(runner):
                     c["workdir"] = os.path.expanduser(body["workdir"])
                 save_cfg(c)
                 runner.c = cfg()
-                runner.api_key = kc_get("anthropic_key") if not runner.local else runner.api_key
-                runner.slack_token = kc_get("slack_token")
+                runner.refresh_keys()
                 return self._send(200, {"ok": True})
             if u.path.startswith("/db/") and runner.mode == "local":
                 path = urllib.parse.unquote(u.path[4:])

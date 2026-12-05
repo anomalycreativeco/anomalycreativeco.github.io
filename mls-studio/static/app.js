@@ -466,7 +466,7 @@
     $("s-slack-webhook").value = ""; $("s-slack-webhook").placeholder = c.secrets.slack_webhook_url ? "•••••••• (saved in Keychain)" : "https://hooks.slack.com/services/…";
     $("s-slack-token").value = ""; $("s-slack-token").placeholder = c.secrets.slack_bot_token ? "•••••••• (saved in Keychain)" : "xoxb-… with chat:write";
     $("s-slack-channel").value = c.slack_channel || "#general"; $("s-slack-notify").checked = c.slack_notify !== false; $("s-slack-result").textContent = "";
-    $("s-fio-result").textContent = c.secrets.frameio_connected ? "Connected as a Frame.io user." : "";
+    $("s-fio-result").textContent = c.frameio_shared ? "Connected through Studio Connections. Manage it in the Studio Hub: gear → Connections." : c.secrets.frameio_connected ? "Connected as a Frame.io user." : "";
     $("s-hub-key").value = ""; $("s-hub-key").placeholder = c.secrets.hub_sync_key ? "•••••••• (saved in Keychain)" : "from Daniel";
     $("s-editor-name").value = c.editor_name || ""; $("s-hub-sync").checked = c.hub_sync !== false; $("s-hub-result").textContent = "";
     $("settings-msg").innerHTML = ""; $("s-ah-result").textContent = "";
