@@ -11,9 +11,11 @@ import json
 import concurrent.futures as cf
 
 MODEL = "claude-opus-5-5"
+MIN_SLIDES = 4    # the floor; above it the story decides
+MAX_SLIDES = 20   # Instagram's limit for one carousel
 
 HOUSE_RULES = """You make split-screen Instagram carousels for Anomaly Creative & Co., a content agency.
-Each slide is two video stills stacked, one transcript line on each. Normally 5 slides = 10 lines.
+Each slide is two video stills stacked, one transcript line on each.
 
 Hard rules:
 - Every word on screen comes from the transcript. You may trim filler ("like", "you know", false starts),
@@ -23,6 +25,9 @@ Hard rules:
   Name the thread in one sentence first; every line must serve it or it is cut. Never a best-quotes grab bag.
 - Slide 1 top is the hook: the most tension-filled line on this thread, a turn or contrast, a hard number if
   there is one, under about 12 words, never a line that describes the clip ("Today we talk about...").
+- Length follows the story: as many slides as it takes to tell this thread well, never fewer than 4 (Instagram
+  allows 20). There is no usual number. Don't pad with lines that repeat or wander, and don't cut the build
+  short or skip a step the payoff depends on just to stay short.
 - Lines are 4 to 14 words, plain, no AI-sounding phrasing.
 - At most one highlight per slide, marked with {braces}, 1 to 3 words, on the punch only (the number, the
   surprise, the payoff). A slide with no real punch gets none. Never highlight setup lines.
@@ -130,10 +135,12 @@ def find_write_grade(api_key, client_cfg, segments, cast_note, speakers=None, ex
     def write(th):
         d, u2 = _ask(client, system,
                      "Write the carousel for this thread.\nTopic: %s\nThread: %s\nPattern: %s\nMaterial around %.0f-%.0f s.\n"
-                     "4 to 6 slides. For every panel give the exact text, the start/end seconds it is spoken (from the "
+                     "At least %d slides, at most %d; between those, as many as this thread needs to land, with no padding. For every panel give the exact text, the start/end seconds it is spoken (from the "
                      "transcript timestamps) and the speaker label%s. If the video has two people, slide 1 must have one "
-                     "panel from each, each with their own real line."
-                     % (th["topic"], th["thread"], th["pattern"], th["start"], th["end"],
+                     "panel from each, each with their own real line.\nBefore you finish, read it as someone who never saw the "
+                     "video: if any slide leans on something the carousel never shows (a decision, an event, what changed "
+                     "between two slides), add the slide that says it, in the speaker's words."
+                     % (th["topic"], th["thread"], th["pattern"], th["start"], th["end"], MIN_SLIDES, MAX_SLIDES,
                         " as shown in the transcript" if speakers else " ('main' if unsure)"), DRAFT)
         usage.append(u2)
         return d
@@ -152,7 +159,8 @@ def grade(client, system, drafts):
     graded, u = _ask(client, system,
                      "You are grading carousels someone else wrote from this transcript. Score each 1-10:\n"
                      "hook = stops the scroll (tension, turn, hard number, short; low if it describes the clip)\n"
-                     "build = one thread, each line leads to the next, nothing off-topic\n"
+                     "build = one thread, each line leads to the next, nothing off-topic; low if it is padded with repeats or "
+                     "if it skips a step the payoff needs\n"
                      "payoff = lands what the hook promised, a clear takeaway\n"
                      "alone = makes sense to someone who never saw the video\n"
                      "faithful = words and meaning match what was said\n"

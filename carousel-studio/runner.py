@@ -547,6 +547,12 @@ class Runner:
                 hard.append("Copy doesn't match what was said (%s)" % ", ".join(
                     "slide %d: %s" % (r["slide"] + 1, " ".join(r.get("added") or [r.get("error", "")])) for r in bad_copy[:3]))
             hard += [i["msg"] for i in lint if i["level"] == "error" and "Slide 1" in i["msg"]]
+            n = len(d["slides"])
+            if n < SY.MIN_SLIDES:
+                hard.append("Only %d slides; a carousel needs at least %d" % (n, SY.MIN_SLIDES))
+            elif n > SY.MAX_SLIDES:
+                d["slides"] = d["slides"][:SY.MAX_SLIDES]
+                hard.append("Cut to %d slides, Instagram's limit; check the ending still lands" % SY.MAX_SLIDES)
             sc = d["score"]
             passes = sc["total"] >= self.c["bar_total"] and min(sc[k] for k in ("hook", "build", "payoff", "alone", "faithful")) >= self.c["bar_min"] and not hard
             cid = "%s-%s" % (vid, P.topic_slug(d["topic"]))

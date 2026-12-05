@@ -153,8 +153,7 @@ details.miss summary{cursor:pointer;color:var(--mid);font-weight:600;padding:8px
 .car.dc .thumbs{opacity:.35}
 .ct{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start;margin-bottom:10px}
 .ct p{margin:0}
-.thumbs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
-.thumbs.n6{grid-template-columns:repeat(6,minmax(0,1fr))}
+.thumbs{display:grid;grid-template-columns:repeat(var(--cols,5),minmax(0,1fr));gap:8px}
 .th{padding:0;border:0;background:#000;border-radius:8px;overflow:hidden;cursor:zoom-in;position:relative;aspect-ratio:4/5}
 .th img{width:100%;height:100%;object-fit:cover}
 .th .fl{position:absolute;top:5px;right:5px;width:20px;height:20px;border-radius:50%;background:var(--amber);color:#141414;font-size:12px;font-weight:800;display:grid;place-items:center}
@@ -420,6 +419,7 @@ const S={clients:{},videos:[],carousels:[],runner:null,storage:null,jobs:[],acce
   client:null,video:null,edit:null,pick:null,selLine:null,decl:{},faces:{},transcript:{},timing:{}};
 const isOwner=()=>OWNERS.includes(USER_EMAIL);
 const isApprover=()=>isOwner()||(S.access.approvers||[]).map(x=>x.toLowerCase()).includes(USER_EMAIL);
+const thumbCols=n=>n<=7?Math.max(n,4):Math.ceil(n/Math.ceil(n/7));   // one row up to 7 slides, then even rows of at most 7
 const isManager=()=>isOwner()||["manager","admin"].includes(S.role);   // the hub's roles/{email}: reorders the line
 const stamp=()=>Date.now();
 const clientName=k=>(S.clients[k]||{}).name||k;
@@ -696,7 +696,7 @@ function drawSheet(){
     const d=S.decl[c.id]||{reasons:[]};
     return `<article class="car${["approved","uploading","uploaded"].includes(c.status)?" ap":["declined","skipped"].includes(c.status)?" dc":""}${d.open?" dco":""}" data-id="${esc(c.id)}">
       <div class="ct"><div><p><b>${i+1}. ${esc(c.topic)}</b> <span class="muted small">${esc(c.thread&&c.thread!==c.topic?c.thread:"")}</span></p>${rating(c)}<div class="row" style="margin-top:8px">${chips}</div></div><div class="acts">${rowActions(c,ap)}</div></div>
-      <div class="thumbs${(c.slideCount||5)===6?" n6":""}">${Array.from({length:c.slideCount||c.slides.length},(_,n)=>`<button class="th" data-c="${esc(c.id)}" data-n="${n}">${pv[n]?`<img src="${safeImg(pv[n].img)}" alt="${esc(c.topic)}, slide ${n+1}" loading="lazy">`:""}${flagged.has(n)?`<span class="fl">!</span>`:""}</button>`).join("")}</div>
+      <div class="thumbs" style="--cols:${thumbCols(c.slideCount||c.slides.length)}">${Array.from({length:c.slideCount||c.slides.length},(_,n)=>`<button class="th" data-c="${esc(c.id)}" data-n="${n}">${pv[n]?`<img src="${safeImg(pv[n].img)}" alt="${esc(c.topic)}, slide ${n+1}" loading="lazy">`:""}${flagged.has(n)?`<span class="fl">!</span>`:""}</button>`).join("")}</div>
       <div class="dnote"><span class="small muted">Why? (optional, teaches the ranking)</span>${WHY.map(w=>`<button class="why${d.reasons.includes(w)?" on":""}" data-why="${esc(w)}">${esc(w)}</button>`).join("")}<input class="inp" style="flex:1;min-width:180px" placeholder="Anything else" data-note="${esc(c.id)}" value="${esc(d.note||"")}"><button class="btn go sm" data-decgo="${esc(c.id)}">Decline</button></div>
       ${S.edit===c.id?editor(c,pv):""}
     </article>`;
