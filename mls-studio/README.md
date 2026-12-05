@@ -56,7 +56,7 @@ Adobe only accepts `https` redirect URIs, even on localhost, so the page runs a 
 port 8766 with a self-signed certificate (generated once into
 `~/Library/Application Support/Anomaly Studio Hub/mls-studio/tls/`). The browser warns once
 during sign-in; proceed, it is this app on your own Mac. Paste the client ID + secret into
-Settings, press *Connect Frame.io*, sign in, then *Test Frame.io*.
+Settings, press *Connect Frame.io* (Adobe's sign-in opens in a new tab), sign in there, come back and press *Test Frame.io*.
 
 Picking the output folder: the Deliver step shows a Frame.io-style browser (projects down the
 left, breadcrumb on top, folder tiles and file thumbnails) with a Finder-style **Columns** toggle.
