@@ -1,7 +1,7 @@
 {
- "version": "1.20",
- "notes": "The Mac no longer dozes off mid-job: MLS Studio keeps it awake while a job runs (lid open).",
- "released": "2026-10-18",
+ "version": "1.21",
+ "notes": "Connect Frame.io now opens Adobe's sign-in in its own tab, so it works from inside the Studio Hub too.",
+ "released": "2026-12-04",
  "files": [
   "server.py",
   "frameio_mcp.py",

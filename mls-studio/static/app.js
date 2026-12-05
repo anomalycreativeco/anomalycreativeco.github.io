@@ -7,7 +7,7 @@
     picked: null, jobs: [], polling: null,
   };
 
-  const APP_VERSION = "1.20";
+  const APP_VERSION = "1.21";
   // theme: the hub passes ?theme=light|dark when it embeds the page; standalone it follows the system unless toggled
   const THEMES = ["auto", "light", "dark"], THEME_LABEL = { auto: "◐", light: "☀", dark: "☾" }, THEME_TITLE = { auto: "Theme: follows the system", light: "Theme: light", dark: "Theme: dark" };
   const params = new URLSearchParams(location.search);
@@ -489,7 +489,30 @@
   $("s-save").onclick = () => saveSettings().catch((e) => ($("settings-msg").innerHTML = `<div class="err">${esc(e.message)}</div>`));
   $("s-ah-test").onclick = async () => { $("s-ah-result").textContent = "Testing…"; try { await saveSettings(true); const me = await api("GET", "/api/autohdr/me"); $("s-ah-result").innerHTML = `<span class="ok">✓ ${esc(me.email)} · ${me.credit_balance} credits · scopes: ${esc((me.scopes || []).join(" "))}</span>`; } catch (e) { $("s-ah-result").innerHTML = `<span style="color:var(--bad)">${esc(e.message)}</span>`; } };
   $("s-fio-test").onclick = async () => { $("s-fio-result").textContent = "Testing…"; try { await saveSettings(true); const d = await api("GET", "/api/frameio/me"); $("s-fio-result").innerHTML = `<span class="ok">✓ ${esc(d.me.name || d.me.email || "signed in")} · ${d.accounts.length} account${d.accounts.length === 1 ? "" : "s"}</span>`; } catch (e) { $("s-fio-result").innerHTML = `<span style="color:var(--bad)">${esc(e.message)}</span>`; } };
-  $("s-fio-connect").onclick = async () => { try { await saveSettings(true); if (document.querySelector("input[name=fio-mode]:checked").value !== "user") { $("s-fio-result").textContent = "Connect is for the OAuth Web App mode. Server-to-Server needs no sign-in — press Test."; return; } window.location.href = "/api/frameio/connect"; } catch (e) { $("s-fio-result").textContent = e.message; } };
+  // Adobe's sign-in page refuses to load inside another page's frame, and the Studio Hub shows MLS Studio in one,
+  // so Connect opens the sign-in in its own tab and this page watches for the sign-in to finish.
+  let fioWatch = null;
+  function watchFrameioConnect(mark) {
+    clearInterval(fioWatch);
+    const until = Date.now() + 10 * 60 * 1000;
+    fioWatch = setInterval(async () => {
+      let c; try { c = await api("GET", "/api/config"); } catch (e) { return; }
+      if (c.secrets.frameio_connected && Number(c.frameio_token_expiry || 0) !== mark) { clearInterval(fioWatch); state.cfg = c; $("s-fio-result").innerHTML = `<span class="ok">✓ Frame.io connected. Press Test to check it.</span>`; }
+      else if (Date.now() > until) clearInterval(fioWatch);
+    }, 3000);
+  }
+  $("s-fio-connect").onclick = async () => {
+    const framed = window.self !== window.top;
+    const tab = window.open("about:blank", "_blank"); // opened on the click itself, so the browser allows it
+    try {
+      await saveSettings(true);
+      if (document.querySelector("input[name=fio-mode]:checked").value !== "user") { if (tab) tab.close(); $("s-fio-result").textContent = "Connect is for the OAuth Web App mode. Server-to-Server needs no sign-in — press Test."; return; }
+      const url = location.origin + "/api/frameio/connect", mark = Number(state.cfg.frameio_token_expiry || 0);
+      if (tab) { tab.location.href = url; $("s-fio-result").innerHTML = `Finish the Adobe sign-in in the tab that just opened, then come back here. <a href="${url}" target="_blank" rel="noopener">Open it again</a>`; watchFrameioConnect(mark); }
+      else if (!framed) window.location.href = url;
+      else { $("s-fio-result").innerHTML = `The browser blocked the sign-in tab. <a href="${url}" target="_blank" rel="noopener">Open the Adobe sign-in</a>, finish it there, then come back here.`; watchFrameioConnect(mark); }
+    } catch (e) { if (tab) tab.close(); $("s-fio-result").textContent = e.message; }
+  };
   $("s-slack-test").onclick = async () => { $("s-slack-result").textContent = "Sending…"; try { await saveSettings(true); const d = await api("POST", "/api/slack/test"); $("s-slack-result").innerHTML = `<span class="ok">✓ posted via ${esc(d.via)} — check #general</span>`; } catch (e) { $("s-slack-result").innerHTML = `<span style="color:var(--bad)">${esc(e.message)}</span>`; } };
   $("s-hub-test").onclick = async () => { $("s-hub-result").textContent = "Reporting…"; try { await saveSettings(true); const d = await api("POST", "/api/hub/test"); $("s-hub-result").innerHTML = `<span class="ok">✓ ${esc(d.message)}</span>`; } catch (e) { $("s-hub-result").innerHTML = `<span class="err">${esc(e.message)}</span>`; } };
   $("s-hub-clear").onclick = async () => { await api("POST", "/api/config", { hub_clear: true }); state.cfg = await api("GET", "/api/config"); openSettings(); $("s-hub-result").textContent = "Removed."; };
@@ -515,6 +538,12 @@
   $("fio-link-go").onclick = useLink;
   $("fio-link").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); useLink(); } });
 
-  loadConfig().then(() => { if (location.search.includes("frameio=connected")) { history.replaceState({}, "", "/"); banner("Frame.io connected.", "picked"); } });
+  loadConfig().then(() => {
+    if (!location.search.includes("frameio=connected")) return;
+    history.replaceState({}, "", "/");
+    // The sign-in tab that Connect opened lands here: say so and get out of the way of the page it came from.
+    if (window.opener) { banner("<b>Frame.io connected.</b> You can close this tab — MLS Studio is waiting in the tab you started from.", "picked"); setTimeout(() => { try { window.close(); } catch (e) {} }, 2500); }
+    else banner("Frame.io connected.", "picked");
+  });
   loadJobs();
 })();
