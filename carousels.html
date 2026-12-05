@@ -232,7 +232,7 @@ pre.log{white-space:pre-wrap;font-size:12px;color:var(--mid);max-height:260px;ov
       <div class="row" style="justify-content:space-between"><p class="small muted" id="srcPath" style="margin:0 0 10px"></p><button class="btn ghost sm" id="srcRefresh">Refresh list</button></div>
       <div class="vids" id="vids"></div>
       <div style="margin-top:10px;display:grid;gap:8px">
-        <input class="inp" id="yt" placeholder="Or paste a YouTube link (guest podcasts)" aria-label="YouTube link">
+        <input class="inp" id="yt" placeholder="Or paste a link: a Frame.io video or folder, or YouTube" aria-label="Frame.io or YouTube link">
         <input class="inp" id="localPath" placeholder="Test mode: a video path on the studio Mac" aria-label="Local video path" hidden>
       </div>
       <div class="row" style="margin-top:16px;justify-content:space-between">
@@ -453,6 +453,23 @@ $("#macBtn").onclick=()=>{location.hash="mac";};
 
 /* ───────── START ───────── */
 let pickedFile=null;
+/* A pasted link: Frame.io video (…/view/<id>), Frame.io folder (…/project/<project>/<folder>) or YouTube. */
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function pasted(){
+  const u=$("#yt").value.trim();if(!u)return null;
+  const yt=u.match(/(?:youtube\.com\/(?:watch\?.*v=|shorts\/|live\/)|youtu\.be\/)([\w-]{6,})/);
+  if(yt)return {kind:"youtube",id:yt[1],url:u};
+  if(/(^|[\/.])f\.io\/|frame\.io\/(share|reviews?|presentations?)\//i.test(u))return {kind:"bad",msg:"That's a share link. Open the video in Frame.io and copy the link from the address bar (next.frame.io/project/…)."};
+  if(/frame\.io/i.test(u)){
+    let parts;try{parts=new URL(u).pathname.split("/").filter(Boolean);}catch(e){return {kind:"bad",msg:"That link didn't open."};}
+    const v=parts.indexOf("view");
+    if(v>=0&&UUID.test(parts[v+1]||""))return {kind:"fio_file",id:parts[v+1],url:u};
+    const p=parts.indexOf("project");
+    if(p>=0&&UUID.test(parts[p+1]||""))return {kind:"fio_folder",url:u};
+    return {kind:"bad",msg:"Paste a link from inside Frame.io: a video (…/view/…) or a folder (next.frame.io/project/…)."};
+  }
+  return {kind:"bad",msg:"Paste a Frame.io or YouTube link."};
+}
 const STATUS_TXT={queued:"Queued",downloading:"Downloading",transcribing:"Transcribing",analysing:"Analysing",needs_client:"Needs you",drafting:"Finding stories",framing:"Picking frames",ready:"Ready",error:"Error"};
 function renderStart(){
   if(S.screen!=="start")return;
@@ -460,15 +477,20 @@ function renderStart(){
   $("#clientChips").innerHTML=keys.map(k=>`<button class="cl${k===S.client?" on":""}" data-k="${esc(k)}">${esc(clientName(k))}</button>`).join("")||`<span class="muted">No clients yet.</span>`;
   const c=S.clients[S.client]||{};
   const src=S.source[S.client];
-  $("#srcPath").textContent=(c.source||{}).paths?`Frame.io · ${(c.source.project||c.name)} / ${(c.source.paths||[]).map(p=>p.replace("{Month YYYY}",monthName())).join("  then  ")}`:"";
+  $("#srcPath").textContent=src&&src.link?`Frame.io · ${src.linkPath||"pasted folder"} (pasted link). Refresh list goes back to the usual folders.`:(c.source||{}).paths?`Frame.io · ${(c.source.project||c.name)} / ${(c.source.paths||[]).map(p=>p.replace("{Month YYYY}",monthName())).join("  then  ")}`:"";
   const files=(src&&src.files)||[];
   const made=new Set(S.videos.map(v=>((v.source||{}).fileId)));
   $("#vids").innerHTML=files.length?files.map((f,i)=>`<label class="vid${pickedFile===f.fileId?" on":""}"><input type="radio" name="v" value="${esc(f.fileId)}" ${pickedFile===f.fileId?"checked":""}><span><b>${esc(f.name)}</b><small>${esc(f.folder||"")} · ${f.size?Math.round(f.size/1e6)+" MB · ":""}${esc(ago(Date.parse(f.created)))}</small></span><span class="chip${made.has(f.fileId)?" ok":""}">${made.has(f.fileId)?"Done before":i===0?"Newest":""}</span></label>`).join("")
-    :`<p class="muted small">${src?"No videos found in the source folders.":"The video list comes from the studio Mac. Press Refresh list."}</p>`;
+    :`<p class="muted small">${src&&src.link?"No videos directly inside that folder. Paste the folder the video is in, or the video's own link.":src?"No videos found in the source folders.":"The video list comes from the studio Mac. Press Refresh list."}</p>`;
   $("#localPath").hidden=!LOCAL;
-  const ready=!!(pickedFile||$("#yt").value.trim()||(LOCAL&&$("#localPath").value.trim()));
+  const lk=pasted();
+  const ready=!!(pickedFile||(lk&&lk.kind!=="bad")||(LOCAL&&$("#localPath").value.trim()));
   $("#make").disabled=!ready||!S.client;
-  $("#makeHint").textContent=ready?"Runs on the studio Mac. You can close this page.":"Choose a video above.";
+  $("#make").textContent=!pickedFile&&lk&&lk.kind==="fio_folder"?"Show its videos":"Make carousels";
+  $("#makeHint").textContent=!pickedFile&&lk&&lk.kind==="bad"?lk.msg
+    :!pickedFile&&lk&&lk.kind==="fio_folder"?"A folder link: the studio Mac lists its videos above, then pick one."
+    :!pickedFile&&lk&&lk.kind==="fio_file"?"A Frame.io video. Runs on the studio Mac; you can close this page."
+    :ready?"Runs on the studio Mac. You can close this page.":"Choose a video above, or paste a link.";
   // in progress
   const live=S.videos.filter(v=>v.status!=="ready"||Date.now()-ms(v.updatedAt)<3*864e5).slice(0,12);
   $("#jobs").innerHTML=live.length?live.map(v=>{
@@ -490,14 +512,19 @@ function renderStart(){
 function castLine(cast){const p=cast.people||[];if(!p.length)return "";const ang=p.map(x=>(x.angles||[]).length);
   return `${p.length} ${p.length===1?"person":"people"}, ${p.length===1?`${ang[0]} camera angle${ang[0]===1?"":"s"}`:cast.layout==="split"?"side by side":"one at a time"}`;}
 $("#clientChips").onclick=e=>{const b=e.target.closest(".cl");if(!b)return;S.client=b.dataset.k;pickedFile=null;watchSource();renderStart();};
-$("#vids").onchange=e=>{pickedFile=e.target.value;renderStart();};
-$("#yt").oninput=renderStart;$("#localPath").oninput=renderStart;
+$("#vids").onchange=e=>{pickedFile=e.target.value;$("#yt").value="";renderStart();};
+$("#yt").oninput=()=>{if($("#yt").value.trim())pickedFile=null;renderStart();};$("#localPath").oninput=renderStart;
 $("#srcRefresh").onclick=async()=>{await queue({type:"list_source",client:S.client});$("#srcRefresh").textContent="Asked the studio Mac";setTimeout(()=>$("#srcRefresh").textContent="Refresh list",4000);};
 $("#make").onclick=async()=>{
-  const k=S.client,yt=$("#yt").value.trim(),lp=$("#localPath").value.trim();
+  const k=S.client,lk=pasted(),lp=$("#localPath").value.trim();
   let id,source,title;
   if(pickedFile){const f=((S.source[k]||{}).files||[]).find(x=>x.fileId===pickedFile);id="fio-"+pickedFile;source={kind:"frameio",fileId:pickedFile,accountId:f.accountId,name:f.name};title=f.name;}
-  else if(yt){const m=yt.match(/(?:v=|youtu\.be\/|shorts\/)([\w-]{6,})/);if(!m)return toast("That doesn't look like a YouTube link.");id="yt-"+m[1];source={kind:"youtube",url:yt};title="YouTube "+m[1];}
+  else if(lk&&lk.kind==="bad")return toast(lk.msg);
+  else if(lk&&lk.kind==="fio_folder"){
+    $("#make").disabled=true;await queue({type:"list_source",client:k,url:lk.url});$("#yt").value="";
+    $("#makeHint").textContent="Asked the studio Mac for that folder's videos. They'll appear above in a moment.";return;}
+  else if(lk&&lk.kind==="fio_file"){id="fio-"+lk.id;source={kind:"frameio",fileId:lk.id,url:lk.url};title="Frame.io video";}
+  else if(lk&&lk.kind==="youtube"){id="yt-"+lk.id;source={kind:"youtube",url:lk.url};title="YouTube "+lk.id;}
   else if(LOCAL&&lp){id="loc-"+Array.from(lp).reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,7).toString(36);source={kind:"local",path:lp};title=lp.split("/").pop();}
   else return;
   $("#make").disabled=true;

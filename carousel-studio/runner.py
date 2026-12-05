@@ -234,7 +234,14 @@ class Runner:
         dest_dir = os.path.join(self.video_dir(ccfg), "source")
         if kind == "frameio":
             fio = frameio()
-            f = fio.unwrap(fio.call("GET", "/accounts/%s/files/%s?include=media_links.original" % (src["accountId"], src["fileId"])))
+            if src.get("accountId"):
+                f = fio.unwrap(fio.call("GET", "/accounts/%s/files/%s?include=media_links.original" % (src["accountId"], src["fileId"])))
+            else:                                    # a pasted link: find the file (or the newest in its version stack)
+                acct, f = self.fio_file(fio, src["fileId"])
+                if not (f.get("media_type") or "").startswith("video"):
+                    raise RuntimeError("That Frame.io link is %s, not a video." % (f.get("name") or "a file"))
+                src = dict(src, accountId=acct, fileId=f["id"], name=f.get("name"))
+                self.vset(vid, source=src, title=f.get("name") or v.get("title"))
             url = ((f.get("media_links") or {}).get("original") or {}).get("download_url")
             if not url:
                 raise RuntimeError("Frame.io has no download link for this file yet (still processing?)")
@@ -246,7 +253,9 @@ class Runner:
             self.vset(vid, status="downloading", step="Downloading from Frame.io", pct=0)
             part = path + ".part"
             try:
-                with urllib.request.urlopen(url, timeout=600) as r, open(part, "wb") as fh:
+                # Frame.io's file server refuses Python's default User-Agent (403)
+                req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Macintosh) CarouselStudio/" + VERSION})
+                with urllib.request.urlopen(req, timeout=600) as r, open(part, "wb") as fh:
                     got, last = 0, 0
                     while True:
                         chunk = r.read(8 << 20)
@@ -611,6 +620,16 @@ class Runner:
         src = ccfg.get("source") or {}
         fio = frameio()
         files = []
+        if job.get("url"):                           # a pasted folder link: list that folder instead
+            folder = fio.resolve_link(job["url"])
+            for k in fio.children(folder["account_id"], folder["folder_id"]):
+                if k.get("type") == "file" and (k.get("media_type") or "").startswith("video"):
+                    files.append({"fileId": k["id"], "accountId": folder["account_id"], "name": k.get("name"),
+                                  "size": k.get("file_size"), "created": k.get("created_at"), "folder": folder["path"]})
+            files.sort(key=lambda f: f.get("created") or "", reverse=True)
+            self.db.set("carouselClients/%s/meta/source" % key, {"files": files[:60], "at": stamp(),
+                                                                "link": job["url"], "linkPath": folder["path"]})
+            return {"files": len(files), "folder": folder["path"]}
         for path_tpl in src.get("paths", []):
             path = path_tpl.replace("{Month YYYY}", month_name())
             folder = self.find_folder(fio, src.get("project") or ccfg["name"], path, create=False)
@@ -623,6 +642,23 @@ class Runner:
         files.sort(key=lambda f: f.get("created") or "", reverse=True)
         self.db.set("carouselClients/%s/meta/source" % key, {"files": files[:40], "at": stamp()})
         return {"files": len(files)}
+
+    def fio_file(self, fio, any_id):
+        """A file id or version-stack id from a pasted link -> (account id, file with its download link)."""
+        q = "?include=media_links.original"
+        for a in fio.accounts():
+            try:
+                return a["id"], fio.unwrap(fio.call("GET", "/accounts/%s/files/%s%s" % (a["id"], any_id, q)))
+            except Exception:  # noqa: not a file in this account
+                pass
+            try:
+                kids = fio.list_all("/accounts/%s/version_stacks/%s/children?page_size=50" % (a["id"], any_id))
+            except Exception:  # noqa
+                continue
+            files = sorted([k for k in kids if k.get("type") == "file"], key=lambda k: k.get("created_at") or "")
+            if files:
+                return a["id"], fio.unwrap(fio.call("GET", "/accounts/%s/files/%s%s" % (a["id"], files[-1]["id"], q)))
+        raise RuntimeError("Couldn't open that Frame.io link from this Mac. Is it in a workspace MLS Studio's Frame.io account can see?")
 
     def job_resolve_folder(self, job):
         res = frameio().resolve_link(job["url"])
