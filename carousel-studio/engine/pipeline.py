@@ -33,13 +33,15 @@ def transcript_path(video):
     return os.path.splitext(video)[0] + ".transcript.json"
 
 
-def transcribe(video, progress=None, model_name="turbo"):
+def transcribe(video, progress=None, model_name="turbo", hotwords=None):
     out = transcript_path(video)
     if os.path.exists(out):
         return json.load(open(out))
     from faster_whisper import WhisperModel
     model = WhisperModel(model_name, device="cpu", compute_type="int8")
-    segments, info = model.transcribe(video, word_timestamps=True, vad_filter=True, language="en")
+    # hotwords: the client's own terms (peptide names, brands), so Whisper hears them right the first time
+    segments, info = model.transcribe(video, word_timestamps=True, vad_filter=True, language="en",
+                                      hotwords=", ".join(hotwords) if hotwords else None)
     data = {"video": os.path.abspath(video), "duration": info.duration, "segments": []}
     for s in segments:
         words = [{"w": w.word.strip(), "s": round(w.start, 2), "e": round(w.end, 2)} for w in (s.words or [])]

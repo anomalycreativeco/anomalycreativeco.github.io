@@ -304,8 +304,9 @@ pre.log{white-space:pre-wrap;font-size:12px;color:var(--mid);max-height:260px;ov
         <div class="f w"><label>Message preview</label><div class="msg" id="cMsg"></div></div>
       </div><p class="small muted" style="margin:10px 0 0">Posted by the studio's Slack app after the upload finishes, never before. Approvals within a few minutes of each other go out as one message.</p></div>
       <div class="card" style="margin-top:14px"><h2>Rules and spellings</h2><div class="fields">
+        <div class="f w"><label for="cBio">About them: who they are, their field, how they talk (Claude reads this before every video)</label><textarea id="cBio" rows="3" placeholder="e.g. Health sciences coach. Talks about peptides, hormones and training; uses clinical terms casually."></textarea></div>
         <div class="f w"><label for="cRules">Rules for this client (one per line)</label><textarea id="cRules" rows="4"></textarea></div>
-        <div class="f w"><label for="cGloss">Whisper spellings to fix (one per line: heard = correct)</label><textarea id="cGloss" rows="3"></textarea></div>
+        <div class="f w"><label for="cGloss">Terms they use, one per line. Just the term (BPC-157), or what the transcript hears = the right spelling (caspeptin = kisspeptin). Real terms are never flagged as wrong.</label><textarea id="cGloss" rows="5"></textarea></div>
       </div>
       <div class="row" style="margin-top:14px;justify-content:flex-end"><span class="small muted" id="cSaveMsg"></span><button class="btn go" id="cSave">Save</button></div></div>
     </div>
@@ -636,6 +637,7 @@ function flagsFor(c,slide,pos){
   let out="";
   if(acc){
     if(acc.added&&acc.added.length)out+=`<span class="flag r">Not said: ${esc(acc.added.join(", "))}</span>`;
+    if(acc.reworded&&acc.reworded.length)out+=`<span class="flag a">Reworded: ${esc(acc.reworded.join(", "))}</span>`;
     if(acc.hedges&&acc.hedges.length)out+=`<span class="flag a">Dropped: ${esc(acc.hedges.join(", "))} (changes the meaning?)</span>`;
     if(acc.error)out+=`<span class="flag r">${esc(acc.error)}</span>`;
   }
@@ -843,7 +845,7 @@ function renderClients(){
   $("#cOut").value=O.folder||"";$("#cOutR").textContent=O.folderPath?("Found: "+O.folderPath):(O.folder&&O.folder.includes("{Month YYYY}")?("This month: "+O.folder.replace("{Month YYYY}",monthName())+" (created if missing)"):"");
   $("#cPer").value=O.perCarousel||"topic";$("#cNaming").value=O.naming||"slug-nn";$("#cType").value=O.fileType||"png";$("#cWhen").value=O.when||"approve";
   $("#cCh").value=SL.channel||"";$("#cSl").value=SL.mode||"batch";
-  $("#cRules").value=(c.rules||[]).join("\n");$("#cGloss").value=Object.entries(c.glossary||{}).map(([a,b])=>`${a} = ${b}`).join("\n");
+  $("#cRules").value=(c.rules||[]).join("\n");$("#cBio").value=c.bio||"";$("#cGloss").value=[...(c.terms||[]),...Object.entries(c.glossary||{}).map(([a,b])=>`${a} = ${b}`)].join("\n");
   const ro=!isOwner();$$("#s-clients input,#s-clients select,#s-clients textarea").forEach(x=>x.disabled=ro);$("#cSave").hidden=ro;$("#cCheck").hidden=ro;
   $("#cSaveMsg").textContent=ro?"Only owners can change client settings.":"";
   preview();
@@ -867,14 +869,14 @@ $("#cfgTabs").onclick=async e=>{
   const b=e.target.closest(".cl[data-k]");if(!b)return;if(cfgDirty&&!confirm("Discard unsaved changes?"))return;S.client=b.dataset.k;cfgDirty=false;renderClients();
 };
 $("#cSave").onclick=async()=>{
-  const c=S.clients[S.client]||{};const gl={};$("#cGloss").value.split("\n").forEach(l=>{const [a,b]=l.split("=").map(x=>(x||"").trim());if(a&&b)gl[a]=b;});
+  const c=S.clients[S.client]||{};const gl={},terms=[];$("#cGloss").value.split("\n").forEach(l=>{if(!l.trim())return;if(!l.includes("=")){terms.push(l.trim());return;}const [a,b]=l.split("=").map(x=>(x||"").trim());if(a&&b)gl[a]=b;});
   const outVal=$("#cOut").value.trim();
   const data={talent:$("#cTalent").value.trim(),
     look:{text:$("#cText").value.trim(),highlight:{mode:$("#cHl").value,color:$("#cHlCol").value.trim()},font:$("#cFont").value,size:+$("#cSize").value||52,lines:+$("#cLines").value||2,divider:$("#cDiv").value==="1",cta:$("#cCta").value},
     source:{...(c.source||{}),project:$("#cProj").value.trim(),paths:$("#cSrc").value.split("\n").map(x=>x.trim()).filter(Boolean)},
     output:{...(c.output||{}),folder:outVal,folderPath:outVal===(c.output||{}).folder?(c.output||{}).folderPath||null:null,perCarousel:$("#cPer").value,naming:$("#cNaming").value,fileType:$("#cType").value,when:$("#cWhen").value},
     slack:{channel:$("#cCh").value.trim(),mode:$("#cSl").value},
-    rules:$("#cRules").value.split("\n").map(x=>x.trim()).filter(Boolean),glossary:gl,updatedAt:stamp(),updatedBy:USER_EMAIL};
+    rules:$("#cRules").value.split("\n").map(x=>x.trim()).filter(Boolean),glossary:gl,terms,bio:$("#cBio").value.trim(),updatedAt:stamp(),updatedBy:USER_EMAIL};
   try{await DB.set("carouselClients/"+S.client,data,true);cfgDirty=false;$("#cSaveMsg").textContent="Saved.";if(outVal.startsWith("http")&&outVal!==(c.output||{}).folder)await queue({type:"resolve_folder",client:S.client,url:outVal});}
   catch(e){$("#cSaveMsg").textContent="Couldn't save: "+(e.code||e.message);}
 };

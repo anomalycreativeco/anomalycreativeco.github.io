@@ -40,9 +40,13 @@ stills stacked per slide, one transcript line on each. Slides only: no captions 
 
 ## Checks
 
-- **Copy, word for word** (`textcheck.py`): each line is matched to where it was said near its
-  timing (joined sentences are matched one by one). Words never said fail the story; trimmed
-  hedges or negatives ("probably", "not", "almost") are warnings.
+- **Copy from the transcript** (`textcheck.py`): each line is matched to where it was said near its
+  timing (joined sentences are matched one by one). Light rewording for flow is fine and shown as
+  "Reworded" (a few ordinary words a line). A number or name never said, or more than a light touch,
+  fails the story; trimmed hedges or negatives ("probably", "not", "almost") are flagged.
+- **About them and Terms** (Clients tab): a short bio and the client's own vocabulary (peptide names,
+  brands; "heard = correct" for what Whisper mishears). Claude reads both before every video, Whisper
+  is primed with the terms, and the copy check never flags a listed term.
 - One highlight per slide, 1 to 3 words; 4 to 14 words a panel; fits at the client's size.
 - Slide 1 has both people when there are two.
 

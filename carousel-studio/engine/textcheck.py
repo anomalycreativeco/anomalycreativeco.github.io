@@ -1,8 +1,10 @@
 """Copy checks: every on-screen line against what was actually said, plus the house rules.
 
 A line is matched to the stretch of transcript near its timing that it fits best, so lines
-joined from two nearby sentences still check correctly. Words on screen that were never said
-are errors; hedges or negatives that were trimmed are warnings.
+joined from two nearby sentences still check correctly. Light rewording is allowed (a connecting
+word, a plainer word, a change of tense): a few unsaid words per line are reported as "reworded".
+Unsaid numbers or names, or more than a light touch, are errors ("added"); hedges or negatives
+that were trimmed are flagged too.
 """
 import difflib
 import re
@@ -11,6 +13,7 @@ HEDGES = {"not", "no", "never", "don't", "dont", "doesn't", "isn't", "can't", "w
           "probably", "maybe", "might", "think", "believe", "quote", "sometimes", "usually", "most",
           "some", "may", "could", "possibly", "likely", "unless", "except", "only", "almost", "nearly",
           "about", "around", "kind", "sort", "pretty", "fairly", "generally", "often", "rarely"}
+ABBREV = {"dr.", "mr.", "mrs.", "ms.", "st.", "jr.", "sr.", "vs."}
 NUMS = {"zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7",
         "eight": "8", "nine": "9", "ten": "10", "eleven": "11", "twelve": "12", "fifteen": "15", "twenty": "20",
         "thirty": "30", "forty": "40", "fifty": "50", "hundred": "100", "percent": "%"}
@@ -22,14 +25,20 @@ def norm(w):
     return NUMS.get(w, w)
 
 
+def toks(w):
+    """One written word as the tokens it is compared by. Letters and digits split apart, so the transcript's
+    "BPC 157", "BPC157" and "BPC-157" all read as bpc 157, and "50%" as 50 % (same as "50 percent")."""
+    w = w.lower().replace("{", "").replace("}", "").replace("’", "'")
+    return [NUMS.get(t, t) for t in re.findall(r"[a-z]+(?:'[a-z]+)*|[0-9]+(?:\.[0-9]+)?|%", w)]
+
+
 def words_of(transcript):
     """Flat list of {w, s, e} from a faster-whisper transcript json."""
     out = []
     for seg in transcript.get("segments", []):
         for w in seg.get("words") or []:
-            n = norm(w["w"])
-            if n:
-                out.append({"w": w["w"], "n": n, "s": w["s"], "e": w["e"]})
+            for k, n in enumerate(toks(w["w"])):     # "BPC-157" spoken as one word becomes bpc, 157
+                out.append({"w": w["w"] if k == 0 else "", "n": n, "s": w["s"], "e": w["e"]})
     return out
 
 
@@ -37,23 +46,40 @@ def plain(text):
     return " ".join(text.replace("{", "").replace("}", "").split())
 
 
+def as_heard(text, glossary):
+    """The client's terms: {heard: correct}, e.g. {"caspeptin": "kisspeptin", "BPC one fifty seven": "BPC-157"}.
+    The screen shows the correct spelling; to compare with the transcript, put back what Whisper heard."""
+    for heard, correct in sorted((glossary or {}).items(), key=lambda kv: -len(kv[1] or "")):
+        if heard and correct:
+            text = re.sub(r"(?<![A-Za-z0-9])%s(?![A-Za-z0-9])" % re.escape(correct), lambda m: heard, text, flags=re.I)
+    return text
+
+
 def align(text, words, start, end, glossary=None, reach=25.0):
     """Best match of `text` among the words spoken around [start, end]."""
-    glossary = {norm(k): norm(v) for k, v in (glossary or {}).items()}
-    toks = [norm(w) for w in text.split()]
-    toks = [t for t in toks if t]
-    if not toks:
+    text = as_heard(text, glossary)
+    src = []                                  # (token, looks like a name or number the speaker didn't say?)
+    ws = text.split()
+    for j, w in enumerate(ws):
+        bare = re.sub(r"^[^A-Za-z0-9]+", "", w.replace("{", ""))
+        prev = ws[j - 1].rstrip("}\"')") if j else ""
+        sentence_start = j == 0 or (prev.endswith((".", "?", "!", ":")) and prev.lower() not in ABBREV)
+        name = bool(bare) and bare[0].isupper() and not sentence_start and bare.lower() not in ("i", "i'm", "i've", "i'll", "i'd")
+        for t in toks(w):
+            src.append((t, name or t[0].isdigit()))
+    toks_ = [t for t, _ in src]
+    if not toks_:
         return {"ok": False, "error": "empty line"}
     region = [i for i, w in enumerate(words) if start - reach <= w["s"] <= end + reach] or list(range(len(words)))
     if not region:
         return {"ok": False, "error": "no transcript"}
     lo, hi = region[0], region[-1] + 1
-    seq = [glossary.get(w["n"], w["n"]) for w in words[lo:hi]]
-    span = int(len(toks) * 2.2) + 6
+    seq = [w["n"] for w in words[lo:hi]]
+    span = int(len(toks_) * 2.2) + 6
     best = None
-    for i in range(0, max(1, len(seq) - len(toks) // 2)):
+    for i in range(0, max(1, len(seq) - len(toks_) // 2)):
         win = seq[i:i + span]
-        sm = difflib.SequenceMatcher(None, win, toks, autojunk=False)
+        sm = difflib.SequenceMatcher(None, win, toks_, autojunk=False)
         matched = sum(b.size for b in sm.get_matching_blocks())
         mid = words[lo + min(i + span // 2, hi - lo - 1)]["s"]
         key = (matched, -abs(mid - (start + end) / 2))
@@ -62,7 +88,7 @@ def align(text, words, start, end, glossary=None, reach=25.0):
     _, i0, sm = best
     blocks = [b for b in sm.get_matching_blocks() if b.size]
     if not blocks:
-        return {"ok": False, "error": "not found in transcript", "added": toks, "dropped": [], "hedges": []}
+        return {"ok": False, "error": "not found in transcript", "added": toks_, "dropped": [], "hedges": []}
     a0, a1 = i0 + blocks[0].a, i0 + blocks[-1].a + blocks[-1].size
     matched_t = set()
     for b in blocks:
@@ -70,7 +96,8 @@ def align(text, words, start, end, glossary=None, reach=25.0):
     matched_s = set()
     for b in blocks:
         matched_s.update(range(i0 + b.a, i0 + b.a + b.size))
-    added = [toks[k] for k in range(len(toks)) if k not in matched_t]
+    added = [toks_[k] for k in range(len(toks_)) if k not in matched_t]
+    factual = {toks_[k] for k in range(len(toks_)) if k not in matched_t and src[k][1]}
     dropped = [seq[k] for k in range(a0, a1) if k not in matched_s]
     fixed = []
     for a in list(added):
@@ -84,8 +111,15 @@ def align(text, words, start, end, glossary=None, reach=25.0):
             added.remove(a)
             dropped.remove(close[0])
     hedges = [d for d in dropped if d in HEDGES]
-    said = " ".join(words[lo + k]["w"] for k in range(a0, a1))
-    return {"ok": not added and not hedges, "added": added, "dropped": dropped, "hedges": hedges, "fixed": fixed,
+    # light rewording: a few ordinary words (never a number or a name) are fine; past that it's not their line
+    allowance = max(2, round(0.25 * len(toks_)))
+    plain_adds = [a for a in added if a not in factual]
+    reworded = []
+    if len(plain_adds) <= allowance:
+        reworded = plain_adds
+        added = [a for a in added if a in factual]
+    said = " ".join(words[lo + k]["w"] for k in range(a0, a1) if words[lo + k]["w"])
+    return {"ok": not added and not hedges, "added": added, "reworded": reworded, "dropped": dropped, "hedges": hedges, "fixed": fixed,
             "joined": len(dropped) > 12, "said": said,
             "start": round(words[lo + a0]["s"], 2), "end": round(words[lo + a1 - 1]["e"], 2)}
 
@@ -103,7 +137,8 @@ def align_parts(text, words, start, end, glossary=None):
     if len(added) >= len(whole.get("added", [])):
         return whole
     hedges = sum((r["hedges"] for r in rs), [])
-    return {"ok": not added and not hedges, "added": added, "dropped": sum((r["dropped"] for r in rs), []),
+    return {"ok": not added and not hedges, "added": added, "reworded": sum((r.get("reworded", []) for r in rs), []),
+            "dropped": sum((r["dropped"] for r in rs), []),
             "hedges": hedges, "fixed": sum((r["fixed"] for r in rs), []), "joined": True,
             "said": " ... ".join(r["said"] for r in rs), "start": min(r["start"] for r in rs), "end": max(r["end"] for r in rs)}
 

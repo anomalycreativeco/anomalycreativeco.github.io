@@ -18,9 +18,11 @@ HOUSE_RULES = """You make split-screen Instagram carousels for Anomaly Creative 
 Each slide is two video stills stacked, one transcript line on each.
 
 Hard rules:
-- Every word on screen comes from the transcript. You may trim filler ("like", "you know", false starts),
-  tighten, and join two nearby lines from the same speaker, but never add a word, claim or connective the
-  speaker did not say, and never drop a hedge or negative that changes the meaning ("probably", "not", "almost").
+- The words on screen come from the transcript. You may trim filler ("like", "you know", false starts),
+  tighten, join two nearby lines from the same speaker, and take small liberties so a line reads cleanly: a
+  connecting word, a plainer word for the same thing, a change of tense or person. It must still be the
+  speaker's own words and meaning: never add a claim, number, name or fact they did not say, and never drop a
+  hedge or negative that changes the meaning ("probably", "not", "almost").
 - One story per carousel: hook (slide 1 top) -> each line builds on the one before -> payoff on the last slide.
   Name the thread in one sentence first; every line must serve it or it is cut. Never a best-quotes grab bag.
 - Slide 1 top is the hook: the most tension-filled line on this thread, a turn or contrast, a hard number if
@@ -85,8 +87,18 @@ def _system(client_cfg, cast_note, transcript, examples):
             "- %s: \"%s\" (%s)%s" % (e["decision"], e.get("hook", ""), e.get("topic", ""),
                                      " - " + ", ".join(e.get("reasons") or []) + (" - " + e["note"] if e.get("note") else "")
                                      if e["decision"] == "declined" else "") for e in examples[-25:])
-    return (HOUSE_RULES + "\nClient: %s\n%s\nPeople in this video: %s\n%s\n\nTRANSCRIPT (seconds, speaker if known):\n%s"
-            % (client_cfg.get("name", ""), ("Client rules:\n" + rules) if rules else "", cast_note, ex, transcript))
+    about = (client_cfg.get("bio") or "").strip()
+    terms = list(client_cfg.get("terms") or []) + sorted(set((client_cfg.get("glossary") or {}).values()))
+    misheard = "; ".join('"%s" means %s' % (k, v) for k, v in (client_cfg.get("glossary") or {}).items())
+    vocab = ""
+    if terms:
+        vocab = ("Terms this client uses, spelled this way on screen: %s.\n" % ", ".join(terms)
+                 + ("The transcript sometimes mishears them: %s. Use the correct term on screen; it counts as "
+                    "what they said.\n" % misheard if misheard else "")
+                 + "These are real terms from their field: never treat one as an error or a made-up word.\n")
+    return (HOUSE_RULES + "\nClient: %s\n%s%s%s\nPeople in this video: %s\n%s\n\nTRANSCRIPT (seconds, speaker if known):\n%s"
+            % (client_cfg.get("name", ""), ("About them: " + about + "\n") if about else "", vocab,
+               ("Client rules:\n" + rules) if rules else "", cast_note, ex, transcript))
 
 
 THREADS = {"type": "object", "additionalProperties": False, "required": ["threads"], "properties": {"threads": {
@@ -163,7 +175,7 @@ def grade(client, system, drafts):
                      "if it skips a step the payoff needs\n"
                      "payoff = lands what the hook promised, a clear takeaway\n"
                      "alone = makes sense to someone who never saw the video\n"
-                     "faithful = words and meaning match what was said\n"
+                     "faithful = the meaning matches what was said and it is clearly their words (light rewording for flow is fine)\n"
                      "Be strict: 7 means good enough to post. reason = one short sentence on the weakest part.\n\n"
                      + listing, GRADES)
     by = {g["index"]: g for g in graded["grades"]}

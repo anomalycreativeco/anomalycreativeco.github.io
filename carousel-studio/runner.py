@@ -252,6 +252,16 @@ class Runner:
                 log("name lookup: %s" % e)
             time.sleep(6)
 
+    def beater(self):
+        """Tell the hub this Mac is alive every 20 s, also in the middle of a long job (finding stories can take
+        several minutes); otherwise the hub shows the Mac offline while it's working."""
+        while not self.stop:
+            try:
+                self.heartbeat()
+            except Exception as e:  # noqa
+                log("heartbeat: %s" % e)
+            time.sleep(5)
+
     def loop(self):
         self.seed()
         try:
@@ -260,6 +270,7 @@ class Runner:
             log("couldn't check for interrupted jobs: %s" % e)
         threading.Thread(target=self.namer, daemon=True).start()
         self.heartbeat(True)
+        threading.Thread(target=self.beater, daemon=True).start()
         log("runner %s on %s, %s store, workdir %s" % (VERSION, self.c["mac"], self.mode, self.c["workdir"]))
         while not self.stop:
             try:
@@ -406,7 +417,8 @@ class Runner:
         tprog.last = 0
         self.vset(vid, status="transcribing", step="Transcribing", pct=0)
         tr_src = audio or path
-        tr = P.transcribe(tr_src, tprog)
+        terms = list(ccfg.get("terms") or []) + sorted(set((ccfg.get("glossary") or {}).values()))
+        tr = P.transcribe(tr_src, tprog, hotwords=terms[:40])
         if audio:
             shutil.copy(P.transcript_path(audio), P.transcript_path(path))
         self.save_transcript(vid, tr)
@@ -541,17 +553,11 @@ class Runner:
         made = []
         for d in drafts:
             report, lint = T.check_carousel(d["slides"], words, look, {"people": cast["people"]}, ccfg.get("glossary"))
-            bad_copy = [r for r in report if r.get("added") or r.get("error")]
-            hard = []
-            if bad_copy:
-                hard.append("Copy doesn't match what was said (%s)" % ", ".join(
-                    "slide %d: %s" % (r["slide"] + 1, " ".join(r.get("added") or [r.get("error", "")])) for r in bad_copy[:3]))
-            hard += [i["msg"] for i in lint if i["level"] == "error" and "Slide 1" in i["msg"]]
-            n = len(d["slides"])
-            if n < SY.MIN_SLIDES:
-                hard.append("Only %d slides; a carousel needs at least %d" % (n, SY.MIN_SLIDES))
-            elif n > SY.MAX_SLIDES:
+            cut = len(d["slides"]) > SY.MAX_SLIDES
+            if cut:
                 d["slides"] = d["slides"][:SY.MAX_SLIDES]
+            hard = hard_checks(report, lint, len(d["slides"]))
+            if cut:
                 hard.append("Cut to %d slides, Instagram's limit; check the ending still lands" % SY.MAX_SLIDES)
             sc = d["score"]
             passes = sc["total"] >= self.c["bar_total"] and min(sc[k] for k in ("hook", "build", "payoff", "alone", "faithful")) >= self.c["bar_min"] and not hard
@@ -677,7 +683,7 @@ class Runner:
         ccfg = self.client(c["client"])
         look = R.merged_look(ccfg.get("look"))
         report, lint = T.check_carousel(c["slides"], T.words_of(tr), look, {"people": v["cast"]["people"]}, ccfg.get("glossary"))
-        checks = dict(c.get("checks") or {}, accuracy=report, lint=lint)
+        checks = dict(c.get("checks") or {}, accuracy=report, lint=lint, hard=hard_checks(report, lint, len(c["slides"])))
         self.cset(cid, slides=c["slides"], checks=checks)
         reframe = job.get("reframe")       # list of '<slide>-<pos>' or None for frames-only
         self.frames_and_render(cid, path, data, ccfg, v["cast"], only=reframe if reframe else [])
@@ -710,9 +716,16 @@ class Runner:
         return {"rated": len(cs)}
 
     def job_rescue(self, job):
+        """Bring a story that missed the bar into Review: check the copy again under today's rules, then frames and render."""
+        import textcheck as T
+        import render as R
         c = self.db.get("carousels/" + job["carouselId"])
         v, path, data, tr = self.load_video(c)
         ccfg = self.client(c["client"])
+        report, lint = T.check_carousel(c["slides"], T.words_of(tr), R.merged_look(ccfg.get("look")),
+                                        {"people": v["cast"]["people"]}, ccfg.get("glossary"))
+        checks = dict(c.get("checks") or {}, accuracy=report, lint=lint, hard=hard_checks(report, lint, len(c["slides"])))
+        self.cset(job["carouselId"], slides=c["slides"], checks=checks)
         self.frames_and_render(job["carouselId"], path, data, ccfg, v["cast"])
         return {"rescued": job["carouselId"]}
 
@@ -1061,6 +1074,21 @@ def youtube_title(url):
         return (json.load(r).get("title") or "").strip() or None
 
 
+def hard_checks(report, lint, n_slides):
+    """What keeps a story out of Review no matter its score: words, numbers or names never said (light rewording is
+    fine and doesn't count), slide 1 breaking a rule, too few slides."""
+    import stories as SY
+    hard = []
+    bad_copy = [r for r in report if r.get("added") or r.get("error")]
+    if bad_copy:
+        hard.append("Words never said (%s)" % ", ".join(
+            "slide %d: %s" % (r["slide"] + 1, " ".join(r.get("added") or [r.get("error", "")])) for r in bad_copy[:3]))
+    hard += [i["msg"] for i in lint if i["level"] == "error" and "Slide 1" in i["msg"]]
+    if n_slides < SY.MIN_SLIDES:
+        hard.append("Only %d slides; a carousel needs at least %d" % (n_slides, SY.MIN_SLIDES))
+    return hard
+
+
 KEPT = " The download, transcript and scan are kept, so Try again picks up where it stopped."
 
 
@@ -1077,6 +1105,13 @@ def plain_error(e):
     if kind in ("RateLimitError", "OverloadedError", "InternalServerError", "APIConnectionError", "APITimeoutError") \
             or "overloaded" in low:
         return "Claude was busy or couldn't be reached. Press Try again in a few minutes." + KEPT
+    if isinstance(e, (IndexError, KeyError, TypeError, ValueError, AttributeError, ZeroDivisionError)):
+        # a bug, not a setup problem: say where, so the hub's error is enough to fix it
+        tb = traceback.extract_tb(e.__traceback__) if e.__traceback__ else []
+        ours = [f for f in tb if os.path.dirname(os.path.abspath(f.filename)).startswith(HERE)] or tb
+        if ours:
+            f = ours[-1]
+            return "%s: %s (%s line %d, in %s)" % (kind, raw, os.path.basename(f.filename), f.lineno, f.name)
     return raw
 
 
