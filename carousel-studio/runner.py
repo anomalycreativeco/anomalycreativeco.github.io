@@ -43,7 +43,8 @@ APPROVERS = OWNERS + ["tyler@anomalycreativestudio.com"]
 LOG = []
 STATE = {"job": None, "started": time.time(), "last_beat": 0}
 UPLOAD_LOCK = threading.Lock()       # one upload at a time
-DEFAULT_NOTIFY = "#api-notifications"   # where hub tools post, unless client settings say otherwise
+FINISHED = ("ready", "complete", "archived")   # video statuses after the studio Mac is done with it
+DEFAULT_NOTIFY ="#api-notifications"   # where hub tools post, unless client settings say otherwise
 SLACK_WHY = {"not_in_channel": "the Carousel Studio app isn't in that channel. In Slack, open the channel and type /invite @Carousel Studio",
              "channel_not_found": "Slack can't find that channel (or the app can't see it). Check the channel name under Clients, and invite @Carousel Studio if it's private or shared",
              "is_archived": "that Slack channel is archived",
@@ -236,7 +237,7 @@ class Runner:
         """Pasted links arrive as 'Frame.io video' / 'YouTube <id>'. Look up the real name right away (not
         when the video's turn comes), so the line on the Start screen is easy to read and sort."""
         for vid, v in self.db.list("carouselVideos"):
-            if v.get("named") or v.get("status") in ("ready", "error"):
+            if v.get("named") or v.get("status") in FINISHED + ("error",):
                 continue
             src = v.get("source") or {}
             title = None
@@ -1066,8 +1067,10 @@ class Runner:
             if not p or not os.path.exists(p) or v.get("source", {}).get("kind") == "local":
                 continue
             cs = self.db.query("carousels", "videoId", vid)
-            busy = any(c.get("status") in ("kept", "framing", "rendering", "review", "approved", "uploading") for _, c in cs)
-            if busy or v.get("status") not in ("ready", "error"):
+            # a video ticked complete (or archived) on Home no longer waits on carousels nobody reviewed
+            open_ = ("kept", "framing", "rendering", "approved", "uploading") + (("review",) if v.get("status") == "ready" else ())
+            busy = any(c.get("status") in open_ for _, c in cs)
+            if busy or v.get("status") not in FINISHED + ("error",):
                 continue
             done = max([c.get("updatedAt") or 0 for _, c in cs] + [v.get("updatedAt") or 0])
             out.append((done, vid, v))

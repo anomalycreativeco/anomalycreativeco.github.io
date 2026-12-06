@@ -83,7 +83,11 @@ h2{font-size:19px;margin:0 0 10px;letter-spacing:-.01em}
 .btn:focus-visible,a:focus-visible,.cand:focus-visible,[contenteditable]:focus-visible{outline:2px solid var(--yel);outline-offset:2px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .chip{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:600;border-radius:999px;padding:3px 9px;background:var(--card2);color:var(--mid);white-space:nowrap}
-.chip.ok{color:var(--sage)}.chip.warn{color:var(--amber)}.chip.bad{color:var(--red)}
+.chip.ok{color:var(--sage)}
+.ckb{flex:none;width:28px;height:28px;border-radius:8px;border:2px solid var(--faint);background:transparent;display:inline-grid;place-items:center;cursor:pointer;padding:0;color:transparent;font-size:16px;font-weight:800;line-height:1}
+.ckb:hover{border-color:var(--sage);color:var(--sage)}
+.ckb.on{background:var(--sage);border-color:var(--sage);color:var(--bg)}
+.ckb.fixed{cursor:default;opacity:.55}.chip.warn{color:var(--amber)}.chip.bad{color:var(--red)}
 .note{font-size:12.5px;color:var(--faint);margin-top:14px}
 .muted{color:var(--mid)}.small{font-size:13.5px}
 .empty{color:var(--mid);padding:22px;text-align:center;background:var(--card);border-radius:18px}
@@ -284,7 +288,7 @@ pre.log{white-space:pre-wrap;font-size:12px;color:var(--mid);max-height:260px;ov
   <div class="rhead"><div><h1>Home</h1><p class="sub" style="margin:0">What the studio Mac is working on, what's next, and what's ready for review.</p></div><a class="btn go" href="#create">Create carousels</a></div>
   <div class="card hsec"><h2>Queue <span class="hn" id="nQueue"></span></h2><div id="jobs"></div><div id="upnext"></div></div>
   <div class="card hsec"><h2>Ready for review <span class="hn" id="nReview"></span></h2><div id="homeReview"></div></div>
-  <div class="card hsec"><h2>Completed <span class="hn" id="nDone"></span></h2><p class="small muted" style="margin:-4px 0 8px">Everything reviewed. Archive a video to move it off Home; Delete if nothing from it was any good.</p><div id="homeDone"></div></div>
+  <div class="card hsec"><h2>Completed <span class="hn" id="nDone"></span></h2><p class="small muted" style="margin:-4px 0 8px">Videos land here once every carousel is approved or declined, or when you tick the box on one. Archive a video to move it off Home; Delete if nothing from it was any good.</p><div id="homeDone"></div></div>
 </section>
 
 <!-- CREATE: pick a client and a video -->
@@ -605,15 +609,15 @@ function renderStart(){
   // in progress
   const open=S.videos.filter(v=>!waiting.has(v.id)&&v.status!=="archived");
   const revN=v=>carsOf(v.id).filter(c=>c.status==="review").length;
-  const working=open.filter(v=>v.status!=="ready");
+  const working=open.filter(v=>!FIN(v));
   const toReview=open.filter(v=>v.status==="ready"&&revN(v));
-  const done=open.filter(v=>v.status==="ready"&&!revN(v)).slice(0,15);
+  const done=open.filter(v=>v.status==="complete"||(v.status==="ready"&&!revN(v))).slice(0,15);
   const card=v=>{
     const cs=carsOf(v.id),rev=cs.filter(c=>c.status==="review").length;
     let body="";
     if(v.status==="needs_client"){
       body=`<p class="small muted" style="margin:6px 0 0">Found <b style="color:var(--ink)">${(v.cast||{}).people.length} people</b>. Tap the client; the other is the host, and slide 1 shows both.</p><div class="faces">${((v.cast||{}).people||[]).map((p,i)=>`<button class="face" data-v="${esc(v.id)}" data-p="${esc(p.id)}"><img src="${safeImg(p.thumb)}" alt="Person ${i+1}"><span>Person ${i+1}</span></button>`).join("")}</div>`;
-    }else if(v.status==="ready"){
+    }else if(FIN(v)){
       body=`<div class="row" style="margin-top:8px"><a class="btn ${rev?"go":"ghost"} sm" href="#review/${encodeURIComponent(v.id)}">${rev?`Review ${rev}`:"Open"}</a>${doneActions(v)}</div>`;
     }else if(v.status==="deleting"){
       body=`<p class="small muted" style="margin:6px 0 0">Deleting on the studio Mac…</p>`;
@@ -623,8 +627,14 @@ function renderStart(){
       body=`<div class="prog"><i style="width:${Math.max(3,v.pct||0)}%"></i></div><p class="small muted" style="margin:0">${esc(v.step||"Waiting for the studio Mac")}</p>`;
     }
     const cast=v.cast?castLine(v.cast):"";
-    const fin=v.status==="ready"&&aiDoneAt(v)?" · AI finished "+when(aiDoneAt(v)):"";
-    return `<div class="job"><div class="row" style="justify-content:space-between"><b>${esc(clientName(v.client))} · ${esc(videoTitle(v))}</b><span class="chip${v.status==="ready"?" ok":v.status==="error"||stalled(v)?" bad":v.status==="needs_client"?" warn":""}">${esc(v.status==="ready"?(rev?rev+" ready for review":"Done"):stalled(v)?"Stopped":STATUS_TXT[v.status]||v.status)}</span></div><p class="small muted" style="margin:4px 0 0">${esc(addedLine(v)+fin)}${cast?" · "+esc(cast):""}</p>${body}</div>`;
+    const fin=FIN(v)&&aiDoneAt(v)?" · AI finished "+when(aiDoneAt(v)):"";
+    const marked=v.status==="complete"?` · ${v.step||"Marked complete"} ${when(v.updatedAt)}`:"";
+    const chipTxt=v.status==="complete"?(rev?`Complete · ${rev} not reviewed`:"Complete"):v.status==="ready"?(rev?rev+" ready for review":"Done"):stalled(v)?"Stopped":STATUS_TXT[v.status]||v.status;
+    // the checkbox: tick to move a video to Completed; untick to bring it back. Ticked and fixed once everything's reviewed.
+    const ck=!FIN(v)?"":v.status==="complete"?`<button type="button" class="ckb on" data-done="${esc(v.id)}" aria-label="Completed. Untick to move it back to Ready for review" title="Untick to move it back"><span>✓</span></button>`
+      :rev?`<button type="button" class="ckb" data-done="${esc(v.id)}" aria-label="Mark complete" title="Mark complete"><span>✓</span></button>`
+      :`<span class="ckb on fixed" title="Everything reviewed" aria-label="Everything reviewed"><span>✓</span></span>`;
+    return `<div class="job"><div class="row" style="justify-content:space-between;flex-wrap:nowrap;align-items:flex-start"><b>${esc(clientName(v.client))} · ${esc(videoTitle(v))}</b><span class="row" style="flex-wrap:nowrap;gap:10px"><span class="chip${FIN(v)?" ok":v.status==="error"||stalled(v)?" bad":v.status==="needs_client"?" warn":""}">${esc(chipTxt)}</span>${ck}</span></div><p class="small muted" style="margin:4px 0 0">${esc(addedLine(v)+fin+marked)}${cast?" · "+esc(cast):""}</p>${body}</div>`;
   };
   const q=lineUp().length;
   $("#jobs").innerHTML=working.map(card).join("")||(q?"":`<p class="muted small">Nothing running or waiting.</p>`);
@@ -635,6 +645,8 @@ function renderStart(){
   $("#nDone").textContent=done.length?`· ${done.length}`:"";
 }
 const who1=e=>(e||"").split("@")[0];
+/* finished on the studio Mac: "ready", or "complete" once someone ticks it done on Home */
+const FIN=v=>v.status==="ready"||v.status==="complete";
 function addedLine(v){const t=v.createdAt;return t?`Added ${when(t)}${v.createdBy?" by "+who1(v.createdBy):""}`:"";}
 /* When the studio Mac finished the AI work (stories, frames, renders) for a video. Older videos have no
    doneAt, so fall back to the last finished make job for it, if it's still in the recent job list. */
@@ -751,8 +763,9 @@ $("#jobs").onclick=async e=>{
 };
 $("#homeReview").onclick=doneClick;$("#homeDone").onclick=doneClick;
 async function doneClick(e){
-  const ar=e.target.closest("[data-arch]"),un=e.target.closest("[data-unarch]"),dl=e.target.closest("[data-delv]");
+  const ar=e.target.closest("[data-arch]"),un=e.target.closest("[data-unarch]"),dl=e.target.closest("[data-delv]"),dn=e.target.closest("[data-done]");
   try{
+    if(dn){const v=S.videos.find(x=>x.id===dn.dataset.done);if(v)await DB.update("carouselVideos/"+v.id,v.status==="complete"?{status:"ready",step:"",updatedAt:stamp()}:{status:"complete",step:"Marked complete by "+who1(USER_EMAIL),updatedAt:stamp()});}
     if(ar)await DB.update("carouselVideos/"+ar.dataset.arch,{status:"archived",updatedAt:stamp()});
     if(un)await DB.update("carouselVideos/"+un.dataset.unarch,{status:"ready",updatedAt:stamp()});
     if(dl&&!dl.disabled&&isOwner()){
@@ -773,7 +786,7 @@ function videoOptions(sel){
   const vs=S.videos.filter(v=>carsOf(v.id).length);
   if(S.wantVideo&&vs.some(v=>v.id===S.wantVideo)){S.video=S.wantVideo;S.wantVideo=null;}
   if(vs.length&&(!S.video||!vs.some(v=>v.id===S.video))){
-    const waiting=vs.find(v=>v.status!=="archived"&&carsOf(v.id).some(c=>c.status==="review"));
+    const waiting=vs.find(v=>v.status==="ready"&&carsOf(v.id).some(c=>c.status==="review"));
     S.video=(waiting||vs.find(v=>v.status!=="archived")||vs[0]).id;
   }
   sel.innerHTML=vs.map(v=>`<option value="${esc(v.id)}"${v.id===S.video?" selected":""}>${esc(clientName(v.client))} · ${esc(videoTitle(v))}</option>`).join("");
@@ -797,7 +810,7 @@ function flagsFor(c,slide,pos){
 function passing(c){const ch=c.checks||{};return !(ch.hard||[]).length&&!(ch.claude||[]).some(x=>!x.ok)&&!(ch.faces||[]).some(x=>!x.ok)&&!(ch.accuracy||[]).some(r=>r.added&&r.added.length);}
 function rvSubLine(v){
   const all=carsOf(v.id),n=all.filter(c=>SHOWN.includes(c.status)).length;
-  const done=aiDoneAt(v),busy=!["ready","archived","error"].includes(v.status);
+  const done=aiDoneAt(v),busy=!["ready","complete","archived","error"].includes(v.status);
   const times=[addedLine(v),busy?"Studio Mac still working":done?`AI finished ${when(done)}`:""].filter(Boolean).join(" · ");
   $("#rvSub").innerHTML=(times?`<span class="rvWhen">${esc(times)}</span><br>`:"")+esc(`${all.length} stor${all.length===1?"y":"ies"} found, ${n} cleared the bar, best first. Tap a slide for full size; Edit to change a line or a face.`);
 }
@@ -855,7 +868,7 @@ function drawSheet(){
       <div class="dnote"><span class="small muted">Why? (optional, teaches the ranking)</span>${WHY.map(w=>`<button class="why${d.reasons.includes(w)?" on":""}" data-why="${esc(w)}">${esc(w)}</button>`).join("")}<input class="inp" style="flex:1;min-width:180px" placeholder="Anything else" data-note="${esc(c.id)}" value="${esc(d.note||"")}"><button class="btn go sm" data-decgo="${esc(c.id)}">Submit</button></div>
       ${S.edit===c.id?editor(c,pv):""}
     </article>`;
-  }).join("")||`<div class="empty">${v.status==="ready"?"No story in this video cleared the bar. Check the list below.":"Carousels appear here as the studio Mac finishes them."}</div>`;
+  }).join("")||`<div class="empty">${FIN(v)?"No story in this video cleared the bar. Check the list below.":"Carousels appear here as the studio Mac finishes them."}</div>`;
   drawContact(cs,carsOf(v.id).filter(c=>c.status==="missed").sort((a,b)=>ORDER(a)-ORDER(b)));
   const a=cs.filter(c=>["approved","uploading","uploaded"].includes(c.status)).length;
   $("#apN").textContent=a?`${a} of ${cs.length} approved`:"";
