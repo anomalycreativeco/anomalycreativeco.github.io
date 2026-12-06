@@ -3,9 +3,11 @@
 Split-screen Instagram carousels from clients' finished long-form videos: 1080x1350 slides, two
 stills stacked per slide, one transcript line on each. Slides only: no captions or hashtags.
 
-- **Hub page:** `carousels.html` (dock: Post → Carousels). Tabs: **Home** (what the studio Mac is
-  doing, the Up next line, finished videos with Review / Archive / Delete), **Create** (pick a
-  client and video), **Review** (a contact sheet of every carousel's lines first, then each one;
+- **Hub page:** `carousels.html` (dock: Post → Carousels). Tabs: **Home** in three parts: Queue
+  (what the studio Mac is doing and the Up next line), Ready for review, and Completed (everything
+  reviewed, with Archive / Delete); each video shows when it was added and by whom, and when the AI
+  work finished (`doneAt` on the video). **Create** (pick a client and video), **Review** (added and
+  AI-finished times under the title, then a contact sheet of every carousel's lines, then each one;
   Edit opens its lines, face choices and scores in place; stories below the bar can be rescued),
   **Archive** (archived videos: Open, Unarchive, Delete). Client settings are on the gear; the
   Studio Mac pill opens its panel (queue, storage, log). The current job's progress shows under

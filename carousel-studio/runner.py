@@ -603,7 +603,7 @@ class Runner:
         for k, (cid, _) in enumerate(kept):
             self.frames_and_render(cid, path, data, ccfg, cast)
             self.vset(vid, pct=round(100 * (k + 1) / max(1, len(kept))), step="Picking frames and rendering, %d of %d" % (k + 1, len(kept)))
-        self.vset(vid, status="ready", step="", pct=100, counts={"stories": len(made), "kept": len(kept), "review": len(kept)})
+        self.vset(vid, status="ready", step="", pct=100, doneAt=stamp(), counts={"stories": len(made), "kept": len(kept), "review": len(kept)})
         return {"stories": len(made), "kept": len(kept)}
 
     def fixtures_for(self, path):

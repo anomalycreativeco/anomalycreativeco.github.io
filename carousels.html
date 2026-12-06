@@ -107,7 +107,10 @@ h2{font-size:19px;margin:0 0 10px;letter-spacing:-.01em}
 .job:first-child{border-top:0;padding-top:4px}
 .prog{height:8px;border-radius:99px;background:var(--card2);overflow:hidden;margin:8px 0 4px}
 .prog i{display:block;height:100%;background:var(--yel);border-radius:99px}
-.upn{margin:0 0 6px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.upn{margin:10px 0 0;padding-top:12px;border-top:1px solid var(--line)}
+#jobs:empty+#upnext .upn{margin-top:0;padding-top:0;border-top:0}
+.hsec{margin-bottom:14px}
+.hn{font-size:13px;font-weight:600;color:var(--muted);margin-left:4px}
 .upn h3{font-size:14px;margin:0 0 2px}
 .qlist{display:grid;gap:6px;margin-top:8px}
 .qrow{display:grid;grid-template-columns:34px 22px minmax(0,1fr) auto;gap:8px;align-items:center;background:var(--card2);border-radius:12px;padding:6px 8px;border:1px solid transparent}
@@ -251,6 +254,7 @@ pre.log{white-space:pre-wrap;font-size:12px;color:var(--mid);max-height:260px;ov
 @media(max-width:1000px){.frg{grid-template-columns:150px minmax(0,1fr)}.frg .prev{display:none}.storyg,.startg,.cfg{grid-template-columns:minmax(0,1fr)}.trans{position:static;max-height:420px}}
 @media(max-width:640px){.bar{grid-template-columns:minmax(0,1fr) auto}.tabs{grid-column:1/-1;grid-row:2}.topprog{grid-template-columns:minmax(0,1fr) auto}.topprog .tpbar{grid-column:1/-1;grid-row:2}.frg{grid-template-columns:minmax(0,1fr)}.strip{grid-auto-flow:column;grid-auto-columns:84px;overflow-x:auto}.thumbs,.thumbs.n6{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}.th{flex:0 0 42%;scroll-snap-align:start}.bars{grid-template-columns:repeat(3,minmax(0,1fr))}.ct{grid-template-columns:minmax(0,1fr)}.acts{justify-content:flex-start}.fields{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:no-preference){.prog i{transition:width .6s ease}}
+.rvWhen{color:var(--ink);font-weight:600}
 </style>
 </head>
 <body>
@@ -278,11 +282,9 @@ pre.log{white-space:pre-wrap;font-size:12px;color:var(--mid);max-height:260px;ov
 <!-- HOME: what the studio Mac is doing, the line, and finished videos -->
 <section class="screen" id="s-home">
   <div class="rhead"><div><h1>Home</h1><p class="sub" style="margin:0">What the studio Mac is working on, what's next, and what's ready for review.</p></div><a class="btn go" href="#create">Create carousels</a></div>
-  <div class="card">
-    <div id="upnext"></div>
-    <h2>In progress</h2>
-    <div id="jobs"></div>
-  </div>
+  <div class="card hsec"><h2>Queue <span class="hn" id="nQueue"></span></h2><div id="jobs"></div><div id="upnext"></div></div>
+  <div class="card hsec"><h2>Ready for review <span class="hn" id="nReview"></span></h2><div id="homeReview"></div></div>
+  <div class="card hsec"><h2>Completed <span class="hn" id="nDone"></span></h2><p class="small muted" style="margin:-4px 0 8px">Everything reviewed. Archive a video to move it off Home; Delete if nothing from it was any good.</p><div id="homeDone"></div></div>
 </section>
 
 <!-- CREATE: pick a client and a video -->
@@ -399,6 +401,8 @@ const hl=t=>esc(t).replace(/\{([^}]*)\}/g,"<mark>$1</mark>");
 const plain=t=>String(t||"").replace(/[{}]/g,"");
 const safeImg=v=>typeof v==="string"&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v)?v:"";
 const ms=v=>typeof v==="number"?v:(v&&v.toMillis?v.toMillis():0);
+function when(v){const t=ms(v);if(!t)return "";const d=new Date(t),now=new Date();
+  return d.toLocaleDateString(undefined,{month:"short",day:"numeric",...(d.getFullYear()!==now.getFullYear()?{year:"numeric"}:{})})+", "+d.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"});}
 function ago(v){const t=ms(v);if(!t)return "";const m=Math.round((Date.now()-t)/6e4);if(m<1)return "just now";if(m<60)return m+" min ago";const h=Math.round(m/60);if(h<36)return h+" h ago";return Math.round(h/24)+" days ago";}
 const monthName=()=>new Date().toLocaleString("en-US",{month:"long",year:"numeric"});
 const OWNERS=["daniel@anomalycreativestudio.com","info@anomalycreativestudio.com"];
@@ -500,7 +504,7 @@ function start(){
   DB.watchCol("carousels",cs=>{S.carousels=cs;render();});
   DB.watchDoc("carouselRunner/status",r=>{S.runner=r;renderMac();renderStart();});
   DB.watchDoc("carouselRunner/storage",r=>{S.storage=r;renderMac();});
-  DB.watchCol("carouselJobs",j=>{S.jobs=j.sort((a,b)=>ms(b.createdAt)-ms(a.createdAt)).slice(0,60);renderMac();renderStart();if(S.screen==="review")drawSheet();});
+  DB.watchCol("carouselJobs",j=>{S.jobs=j.sort((a,b)=>ms(b.createdAt)-ms(a.createdAt)).slice(0,60);renderMac();renderStart();if(S.screen==="review"){drawSheet();const v=S.videos.find(x=>x.id===S.video);if(v)rvSubLine(v);}});
   route();
 }
 let srcUnsub=null,srcFor=null;
@@ -599,8 +603,12 @@ function renderStart(){
   if(!qDrag)renderUpNext();
   const waiting=new Set(lineUp().map(j=>j.videoId));
   // in progress
-  const live=S.videos.filter(v=>!waiting.has(v.id)&&v.status!=="archived"&&(v.status!=="ready"||Date.now()-ms(v.updatedAt)<3*864e5)).slice(0,12);
-  $("#jobs").innerHTML=live.length?live.map(v=>{
+  const open=S.videos.filter(v=>!waiting.has(v.id)&&v.status!=="archived");
+  const revN=v=>carsOf(v.id).filter(c=>c.status==="review").length;
+  const working=open.filter(v=>v.status!=="ready");
+  const toReview=open.filter(v=>v.status==="ready"&&revN(v));
+  const done=open.filter(v=>v.status==="ready"&&!revN(v)).slice(0,15);
+  const card=v=>{
     const cs=carsOf(v.id),rev=cs.filter(c=>c.status==="review").length;
     let body="";
     if(v.status==="needs_client"){
@@ -615,9 +623,24 @@ function renderStart(){
       body=`<div class="prog"><i style="width:${Math.max(3,v.pct||0)}%"></i></div><p class="small muted" style="margin:0">${esc(v.step||"Waiting for the studio Mac")}</p>`;
     }
     const cast=v.cast?castLine(v.cast):"";
-    return `<div class="job"><div class="row" style="justify-content:space-between"><b>${esc(clientName(v.client))} · ${esc(videoTitle(v))}</b><span class="chip${v.status==="ready"?" ok":v.status==="error"||stalled(v)?" bad":v.status==="needs_client"?" warn":""}">${esc(v.status==="ready"?(rev?rev+" ready for review":"Done"):stalled(v)?"Stopped":STATUS_TXT[v.status]||v.status)}</span></div>${cast?`<p class="small muted" style="margin:4px 0 0">${esc(cast)}</p>`:""}${body}</div>`;
-  }).join(""):`<p class="muted small">Nothing running.</p>`;
+    const fin=v.status==="ready"&&aiDoneAt(v)?" · AI finished "+when(aiDoneAt(v)):"";
+    return `<div class="job"><div class="row" style="justify-content:space-between"><b>${esc(clientName(v.client))} · ${esc(videoTitle(v))}</b><span class="chip${v.status==="ready"?" ok":v.status==="error"||stalled(v)?" bad":v.status==="needs_client"?" warn":""}">${esc(v.status==="ready"?(rev?rev+" ready for review":"Done"):stalled(v)?"Stopped":STATUS_TXT[v.status]||v.status)}</span></div><p class="small muted" style="margin:4px 0 0">${esc(addedLine(v)+fin)}${cast?" · "+esc(cast):""}</p>${body}</div>`;
+  };
+  const q=lineUp().length;
+  $("#jobs").innerHTML=working.map(card).join("")||(q?"":`<p class="muted small">Nothing running or waiting.</p>`);
+  $("#nQueue").textContent=working.length+q?`· ${working.length+q}`:"";
+  $("#homeReview").innerHTML=toReview.map(card).join("")||`<p class="muted small">Nothing waiting for review.</p>`;
+  $("#nReview").textContent=toReview.length?`· ${toReview.length}`:"";
+  $("#homeDone").innerHTML=done.map(card).join("")||`<p class="muted small">Nothing finished yet.</p>`;
+  $("#nDone").textContent=done.length?`· ${done.length}`:"";
 }
+const who1=e=>(e||"").split("@")[0];
+function addedLine(v){const t=v.createdAt;return t?`Added ${when(t)}${v.createdBy?" by "+who1(v.createdBy):""}`:"";}
+/* When the studio Mac finished the AI work (stories, frames, renders) for a video. Older videos have no
+   doneAt, so fall back to the last finished make job for it, if it's still in the recent job list. */
+function aiDoneAt(v){if(v.doneAt)return v.doneAt;
+  const j=S.jobs.filter(j=>j.videoId===v.id&&["process","resume"].includes(j.type)&&j.status==="done"&&j.finishedAt).sort((a,b)=>ms(b.finishedAt)-ms(a.finishedAt))[0];
+  return j?j.finishedAt:0;}
 function renderArchive(){
   if(S.screen!=="archive")return;
   const archived=S.videos.filter(v=>v.status==="archived").sort((a,b)=>ms(b.updatedAt)-ms(a.updatedAt));
@@ -657,7 +680,7 @@ function renderUpNext(){
   const name=j=>{const v=S.videos.find(x=>x.id===j.videoId);return v?`${clientName(v.client)} · ${videoTitle(v)}`:j.videoId;};
   const rv=run&&S.videos.find(x=>x.id===run.videoId),m=isManager();
   $("#upnext").innerHTML=`<div class="upn"><h3>Up next · ${q.length} waiting</h3><p class="small muted" style="margin:0">The studio Mac works on one video at a time${rv?`; now: ${esc(clientName(rv.client))} · ${esc(videoTitle(rv))}`:""}. ${m?"Drag to change the order.":"Managers can change the order."}</p>
-    <div class="qlist" id="qlist">${q.map((j,i)=>`<div class="qrow" data-j="${esc(j.id)}">${m?`<button class="grip" type="button" aria-label="Drag to reorder" title="Drag to reorder">⋮⋮</button>`:"<span></span>"}<span class="qn">${i+1}</span><span><b>${esc(name(j))}</b><small>${j.type==="resume"?"Continues after the client tag · ":""}added by ${esc((j.by||"").split("@")[0])} ${esc(ago(j.createdAt))}</small></span>${m?`<span class="qmv"><button type="button" data-mv="-1" aria-label="Move up"${i===0?" disabled":""}>↑</button><button type="button" data-mv="1" aria-label="Move down"${i===q.length-1?" disabled":""}>↓</button></span>`:"<span></span>"}</div>`).join("")}</div></div>`;
+    <div class="qlist" id="qlist">${q.map((j,i)=>`<div class="qrow" data-j="${esc(j.id)}">${m?`<button class="grip" type="button" aria-label="Drag to reorder" title="Drag to reorder">⋮⋮</button>`:"<span></span>"}<span class="qn">${i+1}</span><span><b>${esc(name(j))}</b><small>${j.type==="resume"?"Continues after the client tag · ":""}added ${esc(when(j.createdAt))} by ${esc(who1(j.by))}</small></span>${m?`<span class="qmv"><button type="button" data-mv="-1" aria-label="Move up"${i===0?" disabled":""}>↑</button><button type="button" data-mv="1" aria-label="Move down"${i===q.length-1?" disabled":""}>↓</button></span>`:"<span></span>"}</div>`).join("")}</div></div>`;
 }
 async function saveLine(ids){
   const q=lineUp(),byId=Object.fromEntries(q.map(j=>[j.id,j]));
@@ -726,6 +749,7 @@ $("#jobs").onclick=async e=>{
   if(r){await DB.update("carouselVideos/"+r.dataset.retry,{status:"queued",error:null,step:"Waiting for the studio Mac",updatedAt:stamp()});await queue({type:"process",videoId:r.dataset.retry});}
   await doneClick(e);
 };
+$("#homeReview").onclick=doneClick;$("#homeDone").onclick=doneClick;
 async function doneClick(e){
   const ar=e.target.closest("[data-arch]"),un=e.target.closest("[data-unarch]"),dl=e.target.closest("[data-delv]");
   try{
@@ -771,6 +795,12 @@ function flagsFor(c,slide,pos){
   return out;
 }
 function passing(c){const ch=c.checks||{};return !(ch.hard||[]).length&&!(ch.claude||[]).some(x=>!x.ok)&&!(ch.faces||[]).some(x=>!x.ok)&&!(ch.accuracy||[]).some(r=>r.added&&r.added.length);}
+function rvSubLine(v){
+  const all=carsOf(v.id),n=all.filter(c=>SHOWN.includes(c.status)).length;
+  const done=aiDoneAt(v),busy=!["ready","archived","error"].includes(v.status);
+  const times=[addedLine(v),busy?"Studio Mac still working":done?`AI finished ${when(done)}`:""].filter(Boolean).join(" · ");
+  $("#rvSub").innerHTML=(times?`<span class="rvWhen">${esc(times)}</span><br>`:"")+esc(`${all.length} stor${all.length===1?"y":"ies"} found, ${n} cleared the bar, best first. Tap a slide for full size; Edit to change a line or a face.`);
+}
 function renderReview(){
   if(S.screen!=="review")return;
   videoOptions($("#rvVideo"));
@@ -779,7 +809,7 @@ function renderReview(){
   const all=carsOf(v.id),cs=all.filter(c=>SHOWN.includes(c.status));
   const miss=all.filter(c=>c.status==="missed").sort((a,b)=>ORDER(a)-ORDER(b));
   $("#rvTitle").textContent=`${clientName(v.client)} · ${videoTitle(v)}`;
-  $("#rvSub").textContent=`${all.length} stor${all.length===1?"y":"ies"} found, ${cs.length} cleared the bar, best first. Tap a slide for full size; Edit to change a line or a face.`;
+  rvSubLine(v);
   cs.forEach(c=>{if(!rvUnsubs[c.id])rvUnsubs[c.id]=DB.watchCol(`carousels/${c.id}/previews`,d=>{rvPrev[c.id]=d.sort((a,b)=>a.id.localeCompare(b.id));drawSheet();});});
   if(S.wantEdit&&S.edit&&cs.some(c=>c.id===S.edit)){S.wantEdit=false;setTimeout(()=>{const el=$(`.car[data-id="${CSS.escape(S.edit)}"]`);if(el)el.scrollIntoView({block:"start"});},50);}
   drawSheet();
