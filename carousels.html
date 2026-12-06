@@ -118,6 +118,14 @@ h2{font-size:19px;margin:0 0 10px;letter-spacing:-.01em}
 .upn{margin:10px 0 0;padding-top:12px;border-top:1px solid var(--line)}
 #jobs:empty+#upnext .upn{margin-top:0;padding-top:0;border-top:0}
 .hsec{margin-bottom:14px}
+.dsec>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px}
+.dsec>summary::-webkit-details-marker{display:none}
+.dsec>summary::before{content:"";width:8px;height:8px;border-right:2px solid var(--mid);border-bottom:2px solid var(--mid);transform:rotate(-45deg);transition:transform .15s;margin:0 2px 0 2px}
+.dsec[open]>summary::before{transform:rotate(45deg)}
+.dsec>summary h2{margin:0}
+.dsec[open]>summary{margin-bottom:6px}
+.cgrp{margin-top:12px}.cgrp:first-child{margin-top:0}
+.cgrp>h3{font-size:13px;font-weight:700;color:var(--mid);text-transform:uppercase;letter-spacing:.06em;margin:0 0 2px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 .hn{font-size:13px;font-weight:600;color:var(--muted);margin-left:4px}
 .upn h3{font-size:14px;margin:0 0 2px}
 .qlist{display:grid;gap:6px;margin-top:8px}
@@ -292,7 +300,7 @@ pre.log{white-space:pre-wrap;font-size:12px;color:var(--mid);max-height:260px;ov
   <div class="rhead"><div><h1>Home</h1><p class="sub" style="margin:0">What the studio Mac is working on, what's next, and what's ready for review.</p></div><a class="btn go" href="#create">Create carousels</a></div>
   <div class="card hsec"><h2>Queue <span class="hn" id="nQueue"></span></h2><div id="jobs"></div><div id="upnext"></div></div>
   <div class="card hsec"><h2>Ready for review <span class="hn" id="nReview"></span></h2><div id="homeReview"></div></div>
-  <div class="card hsec"><h2>Completed <span class="hn" id="nDone"></span></h2><p class="small muted" style="margin:-4px 0 8px">Videos land here once every carousel is approved or declined, or when you tick the box on one. Archive a video to move it off Home; Delete if nothing from it was any good.</p><div id="homeDone"></div></div>
+  <details class="card hsec dsec" id="doneSec"><summary><h2>Completed <span class="hn" id="nDone"></span></h2></summary><p class="small muted" style="margin:2px 0 8px">Videos land here once every carousel is approved or declined, or when you tick the box on one. Archive a video to move it off Home; Delete if nothing from it was any good.</p><div id="homeDone"></div></details>
 </section>
 
 <!-- CREATE: pick a client and a video -->
@@ -526,6 +534,7 @@ function route(){
   if(name==="start")name="home";                                // old links
   const n=SCREENS.includes(name)?name:"home";
   if(arg){const a=decodeURIComponent(arg);if(n==="clients")S.client=S.wantClient=a;else S.video=S.wantVideo=a;}
+  else if(n==="review"){const v=S.videos.find(x=>x.id===S.video);if(!v||doneVideo(v))S.video=null;}   // the Review tab opens on something still to review
   if(arg2&&n==="review"){S.edit=decodeURIComponent(arg2);S.wantEdit=true;}
   SCREENS.forEach(x=>$("#s-"+x).classList.toggle("on",x===n));
   $$("#tabs a").forEach(a=>a.classList.toggle("on",a.dataset.s===n));
@@ -615,8 +624,8 @@ function renderStart(){
   const revN=v=>carsOf(v.id).filter(c=>c.status==="review").length;
   const working=open.filter(v=>!FIN(v));
   const toReview=open.filter(v=>v.status==="ready"&&revN(v));
-  const done=open.filter(v=>v.status==="complete"||(v.status==="ready"&&!revN(v))).slice(0,15);
-  const card=v=>{
+  const done=open.filter(v=>v.status==="complete"||(v.status==="ready"&&!revN(v)));
+  const card=(v,inGroup)=>{
     const cs=carsOf(v.id),rev=cs.filter(c=>c.status==="review").length;
     let body="";
     if(v.status==="needs_client"){
@@ -639,14 +648,17 @@ function renderStart(){
     const ck=!FIN(v)?"":v.status==="complete"?`<button type="button" class="ckb on" data-done="${esc(v.id)}" aria-label="Completed. Untick to move it back to Ready for review" title="Untick to move it back"><span>✓</span></button>`
       :rev?`<button type="button" class="ckb" data-done="${esc(v.id)}" aria-label="Mark complete" title="Mark complete"><span>✓</span></button>`
       :`<span class="ckb on fixed" title="Everything reviewed" aria-label="Everything reviewed"><span>✓</span></span>`;
-    return `<div class="job"><div class="row" style="justify-content:space-between;flex-wrap:nowrap;align-items:flex-start"><b>${esc(clientName(v.client))} · ${esc(videoTitle(v))}</b><span class="row" style="flex-wrap:nowrap;gap:10px"><span class="chip${FIN(v)?" ok":v.status==="error"||stalled(v)?" bad":v.status==="needs_client"?" warn":""}">${esc(chipTxt)}</span>${ck}</span></div><p class="small muted" style="margin:4px 0 0">${esc(addedLine(v)+fin+marked)}${cast?" · "+esc(cast):""}</p>${body}</div>`;
+    return `<div class="job"><div class="row" style="justify-content:space-between;flex-wrap:nowrap;align-items:flex-start"><b>${inGroup?"":esc(clientName(v.client))+" · "}${esc(videoTitle(v))}</b><span class="row" style="flex-wrap:nowrap;gap:10px"><span class="chip${FIN(v)?" ok":v.status==="error"||stalled(v)?" bad":v.status==="needs_client"?" warn":""}">${esc(chipTxt)}</span>${ck}</span></div><p class="small muted" style="margin:4px 0 0">${esc(addedLine(v)+fin+marked)}${cast?" · "+esc(cast):""}</p>${body}</div>`;
   };
   const q=lineUp().length;
-  $("#jobs").innerHTML=working.map(card).join("")||(q?"":`<p class="muted small">Nothing running or waiting.</p>`);
+  $("#jobs").innerHTML=working.map(v=>card(v)).join("")||(q?"":`<p class="muted small">Nothing running or waiting.</p>`);
   $("#nQueue").textContent=working.length+q?`· ${working.length+q}`:"";
-  $("#homeReview").innerHTML=toReview.map(card).join("")||`<p class="muted small">Nothing waiting for review.</p>`;
+  $("#homeReview").innerHTML=toReview.map(v=>card(v)).join("")||`<p class="muted small">Nothing waiting for review.</p>`;
   $("#nReview").textContent=toReview.length?`· ${toReview.length}`:"";
-  $("#homeDone").innerHTML=done.map(card).join("")||`<p class="muted small">Nothing finished yet.</p>`;
+  // Completed: one group per client (A to Z), newest first inside each; the section folds away (remembered per browser)
+  const byClient={};done.forEach(v=>(byClient[v.client]=byClient[v.client]||[]).push(v));
+  const groups=Object.keys(byClient).sort((a,b)=>clientName(a).localeCompare(clientName(b)));
+  $("#homeDone").innerHTML=groups.map(k=>`<div class="cgrp"><h3>${esc(clientName(k))} · ${byClient[k].length}</h3>${byClient[k].sort((a,b)=>ms(b.updatedAt)-ms(a.updatedAt)).map(v=>card(v,true)).join("")}</div>`).join("")||`<p class="muted small">Nothing finished yet.</p>`;
   $("#nDone").textContent=done.length?`· ${done.length}`:"";
 }
 const who1=e=>(e||"").split("@")[0];
@@ -767,6 +779,8 @@ $("#jobs").onclick=async e=>{
   await doneClick(e);
 };
 $("#homeReview").onclick=doneClick;$("#homeDone").onclick=doneClick;
+try{$("#doneSec").open=localStorage.getItem("cs.doneOpen")==="1";}catch(_){}
+$("#doneSec").addEventListener("toggle",()=>{try{localStorage.setItem("cs.doneOpen",$("#doneSec").open?"1":"0");}catch(_){}});
 /* Mark complete (Home checkbox or the Review header): moves a finished video to Completed; again moves it back. */
 async function toggleDone(id){const v=S.videos.find(x=>x.id===id);if(!v||!FIN(v))return;
   await DB.update("carouselVideos/"+v.id,v.status==="complete"?{status:"ready",step:"",updatedAt:stamp()}:{status:"complete",step:"Marked complete by "+who1(USER_EMAIL),updatedAt:stamp()});}
@@ -790,14 +804,19 @@ $("#archList").onclick=doneClick;
 const ORDER=c=>(c.rank||99);
 const SHOWN=["review","approved","uploading","uploaded","declined","rendering","framing","kept","error","skipped"];
 let rvPrev={},rvUnsubs={};
+/* Completed (ticked, or every carousel decided) and archived videos leave the Review list. One opened on purpose
+   (Open on Home or Archive, or just ticked here) stays on screen and in the list until you move on. */
+function doneVideo(v){return v.status==="archived"||v.status==="complete"||(v.status==="ready"&&!carsOf(v.id).some(c=>c.status==="review"));}
 function videoOptions(sel){
-  const vs=S.videos.filter(v=>carsOf(v.id).length);
-  if(S.wantVideo&&vs.some(v=>v.id===S.wantVideo)){S.video=S.wantVideo;S.wantVideo=null;}
-  if(vs.length&&(!S.video||!vs.some(v=>v.id===S.video))){
+  const all=S.videos.filter(v=>carsOf(v.id).length);
+  if(S.wantVideo&&all.some(v=>v.id===S.wantVideo)){S.video=S.wantVideo;S.wantVideo=null;}
+  const cur=all.find(v=>v.id===S.video);
+  if(!cur){const vs=all.filter(v=>!doneVideo(v));
     const waiting=vs.find(v=>v.status==="ready"&&carsOf(v.id).some(c=>c.status==="review"));
-    S.video=(waiting||vs.find(v=>v.status!=="archived")||vs[0]).id;
-  }
-  sel.innerHTML=vs.map(v=>`<option value="${esc(v.id)}"${v.id===S.video?" selected":""}>${esc(clientName(v.client))} · ${esc(videoTitle(v))}</option>`).join("");
+    S.video=(waiting||vs[0]||{}).id||null;}
+  const list=all.filter(v=>!doneVideo(v)||v.id===S.video);
+  sel.hidden=!list.length;
+  sel.innerHTML=list.map(v=>`<option value="${esc(v.id)}"${v.id===S.video?" selected":""}>${esc(clientName(v.client))} · ${esc(videoTitle(v))}${doneVideo(v)?(v.status==="archived"?" (archived)":" (completed)"):""}</option>`).join("");
 }
 $("#rvDone").onclick=async()=>{try{await toggleDone(S.video);}catch(err){toast("Couldn't do that: "+(err.message||err));}};
 $("#rvVideo").onchange=e=>{location.hash="review/"+encodeURIComponent(e.target.value);};
@@ -827,7 +846,7 @@ function renderReview(){
   if(S.screen!=="review")return;
   videoOptions($("#rvVideo"));
   const v=S.videos.find(x=>x.id===S.video);
-  if(!v){$("#rvTitle").textContent="Review";$("#rvSub").textContent="Nothing to review yet. Start a video first.";$("#sheet").innerHTML="";$("#contactWrap").hidden=true;$("#missWrap").hidden=true;$("#apAll").hidden=true;return;}
+  if(!v){$("#rvTitle").textContent="Review";$("#rvSub").textContent=S.videos.some(v=>carsOf(v.id).length)?"Nothing waiting for review. Finished videos are under Completed on Home.":"Nothing to review yet. Start a video first.";$("#rvDone").hidden=true;$("#sheet").innerHTML="";$("#contactWrap").hidden=true;$("#missWrap").hidden=true;$("#apAll").hidden=true;return;}
   const all=carsOf(v.id),cs=all.filter(c=>SHOWN.includes(c.status));
   const miss=all.filter(c=>c.status==="missed").sort((a,b)=>ORDER(a)-ORDER(b));
   $("#rvTitle").textContent=`${clientName(v.client)} · ${videoTitle(v)}`;

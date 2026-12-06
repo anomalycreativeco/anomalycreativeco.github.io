@@ -6,7 +6,8 @@ stills stacked per slide, one transcript line on each. Slides only: no captions 
 - **Hub page:** `carousels.html` (dock: Post → Carousels). Tabs: **Home** in three parts: Queue
   (what the studio Mac is doing and the Up next line), Ready for review, and Completed (every carousel
   approved or declined, or ticked done with the checkbox on its card; untick to move it back. Archive /
-  Delete live there too); each video shows when it was added and by whom, and when the AI
+  Delete live there too; it folds away behind an arrow and is grouped by client). Completed and archived
+  videos leave the Review tab's video list; each video shows when it was added and by whom, and when the AI
   work finished (`doneAt` on the video). **Create** (pick a client and video), **Review** (added and
   AI-finished times under the title, then a contact sheet of every carousel's lines, then each one;
   Edit opens its lines, face choices and scores in place; stories below the bar can be rescued),
