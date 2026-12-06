@@ -40,9 +40,11 @@ stills stacked per slide, one transcript line on each. Slides only: no captions 
    eyes down, blur. (Sources are stripped files, so on-screen text isn't checked.) Slide 1 shows both people, or both angles of one person;
    later panels show whoever says the line, and one person's two angles alternate top and bottom.
    Only talking-head shots where the person is fully in frame: Claude looks once per video at two
-   stills of each camera angle and turns down desk, writing, whiteboard and cutaway angles (kept on
-   the video as `angleOk`); single frames cut off by the edge or framed unlike that camera normally
-   is are marked down too. Claude then looks once more at every pinned face.
+   panels from each camera angle, cropped exactly as the carousel crops them, and turns down any
+   camera where the person ends up small in a corner with a desk or paper filling the panel, plus
+   writing, whiteboard and cutaway angles (kept on the video as `angleOk`). Single frames cut off by
+   the edge, framed unlike that camera normally is, or whose face lands near the panel's edge are
+   marked down too, and any panel Claude's final look turns down takes the next good frame. Claude then looks once more at every pinned face.
 6. **Render** (M3, `render.py`) with the client's look.
 7. **Review and approve** (hub). One sheet per video. Approvers: `carouselSettings/access`.
    Decline drops a carousel; its reasons teach the grader.

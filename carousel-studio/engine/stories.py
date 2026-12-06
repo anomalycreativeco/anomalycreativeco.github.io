@@ -200,7 +200,8 @@ def face_check(api_key, jpegs_b64):
     """Second look at the pinned panels, as they will be cropped. Returns [{index, ok, gesture, issue}]."""
     client = _client(api_key)
     res, _ = _ask(client, "You check stills for a social media carousel.",
-                  "Image i is panel %s. For each: ok = calm face, eyes open, mouth closed or naturally smiling, "
+                  "Image i is panel %s. For each: ok = the person is clearly the subject (not small in a corner with a desk, "
+                  "paper or table filling the panel), calm face, eyes open, mouth closed or naturally smiling, "
                   "no grimace, no hand on the face, not mid-blink, not a title card, no caption or subtitle text burned into "
                   "the picture (writing on a whiteboard or paper behind them is fine). gesture = the person is pointing, "
                   "counting on fingers, holding something up, or making a hand sign that means something specific "
@@ -222,10 +223,11 @@ def angle_check(api_key, pairs_b64):
     groups = "; ".join("angle %d = images %s" % (i, ", ".join(str(sum(len(x) for x in pairs_b64[:i]) + k)
                                                              for k in range(len(pr)))) for i, pr in enumerate(pairs_b64))
     res, _ = _ask(client, "You check camera shots from a video for a social media carousel.",
-                  "These stills come from the camera angles of one video (%s). For each angle: ok = a talking-head shot "
-                  "where the person is fully in frame (head and shoulders, not cut off by the edge), facing roughly "
-                  "toward the camera, and the shot is about them. Not ok: writing at a desk or on paper, at a whiteboard, "
-                  "a wide or overhead shot of a table or product, a cutaway, or the person pushed into a corner. "
+                  "Each image is one carousel panel exactly as it will be cropped from a camera angle of one video (%s). "
+                  "For each angle: ok = the person is clearly the subject of the panel: head and shoulders well inside the "
+                  "picture, roughly centred, taking up a good share of it, facing roughly toward the camera. Not ok: the "
+                  "person small or pushed into a corner or edge while a desk, paper, table, product or empty space fills "
+                  "most of the panel; writing at a desk or on paper; at a whiteboard; a cutaway; cut off by the edge. "
                   "issue = a few words, or ''." % groups, ANGLES, effort="low", images=imgs)
     return res["angles"]
 

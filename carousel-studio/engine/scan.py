@@ -263,7 +263,34 @@ def framing_flags(data, face):
             ratio = (b[2] / bw) / max(ang["fw_rel"], 1e-4)
             if abs(cx - ang["cx"]) > 0.15 or abs(cy - ang["cy"]) > 0.15 or not 0.6 <= ratio <= 1.6:
                 flags.append("Not his usual framing")
+    flags += panel_flags(data, face, ang)
     return flags
+
+
+def panel_flags(data, face, ang=None, panel_aspect=1080 / 675):
+    """Where the face lands in the carousel panel, using the same crop as render.crop_panel (their half of a
+    side-by-side first, that camera's zoom, centred on the face but stopped at the frame's edge). A face near the
+    edge of its camera can end up in a corner with the desk or paper filling the panel."""
+    fw, fh = data.get("width") or 1, data.get("height") or 1
+    region = (data.get("tiles") or {}).get(face.get("person")) or [0, 0, fw, fh]
+    rw, rh = max(1.0, region[2] - region[0]), max(1.0, region[3] - region[1])
+    cw, ch = rw, rw / panel_aspect
+    if ch > rh:
+        ch, cw = rh, rh * panel_aspect
+    z = (ang or {}).get("zoom") or 1.0
+    if z > 1:
+        cw, ch = cw / z, ch / z
+    b = face["box"]
+    fcx, fcy = b[0] + b[2] / 2 - region[0], b[1] + b[3] / 2 - region[1]
+    x0 = min(max(fcx - cw / 2, 0), rw - cw)
+    y0 = min(max(fcy - ch * 0.38, 0), rh - ch)
+    px, py = (fcx - x0) / cw, (fcy - y0) / ch
+    out = []
+    if not 0.25 <= px <= 0.75 or not 0.12 <= py <= 0.6:
+        out.append("Pushed to the edge of the panel")
+    if b[2] / cw < 0.07:
+        out.append("Small in the panel")
+    return out
 
 
 def analyse(samples, faces, embs, fw, fh, box, gray=None):

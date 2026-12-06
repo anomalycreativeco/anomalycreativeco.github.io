@@ -700,7 +700,9 @@ class Runner:
                 clash = bool(r.get("gesture")) and not p.get("near", True)
                 verdicts[(i, pos)] = {"slide": i, "panel": pos, "ok": bool(r["ok"]) and not clash,
                                       "issue": r["issue"] or ("Gesture from another moment" if clash else "")}
-                if clash and cands and rnd < rounds - 1 and (swap is None or "%d-%s" % (i, pos) in swap):
+                # anything Claude turns down on a panel the Mac picked (framing, blink, a gesture from another
+                # moment) takes the next good candidate and gets looked at again
+                if not verdicts[(i, pos)]["ok"] and cands and rnd < rounds - 1 and (swap is None or "%d-%s" % (i, pos) in swap):
                     tried.setdefault((i, pos), set()).add(p["frame"])
                     used = [sl[q]["frame"] for sl in slides for q in ("top", "bottom") if sl[q].get("frame") is not None]
                     nxt = next((c for c in cands.get("%d-%s" % (i, pos), []) if c["ok"] and c["t"] not in tried[(i, pos)]
@@ -710,7 +712,7 @@ class Runner:
                                   "face_ok": nxt["ok"], "face_label": nxt["label"], "near": nxt.get("near", True)})
                         redo.append((i, pos))
             if redo:
-                log("swapped %d frame(s) whose gesture came from another moment" % len(redo))
+                log("swapped %d frame(s) Claude turned down (framing, face or a gesture from another moment)" % len(redo))
             todo = redo
             if not todo:
                 break
@@ -734,29 +736,35 @@ class Runner:
         return v, path, data, P.transcribe(path)
 
     def vet_angles(self, vid, v, path, data):
-        """Mark each camera angle usable or not (sets angle["usable"]). Claude looks once per video at two stills
-        per angle and turns down desk, writing, whiteboard and cutaway shots; the answer is kept on the video.
-        Without a key, or if the look fails, the framing rule from the scan decides (face centred, not cut off)."""
+        """Mark each camera angle usable or not (sets angle["usable"]). Claude looks once per video at two panels
+        per angle, cropped exactly as the carousel would crop them, and turns down any camera where the person ends
+        up small in a corner with a desk or paper filling the panel, plus writing, whiteboard and cutaway shots.
+        (Judging the whole frame isn't enough: a seated desk shot looks fine until the crop hits the frame edge.)
+        The answer is kept on the video. Without a key, or if the look fails, the scan's framing rule decides."""
         import scan as S
         import faces as F
         import stories as SY
+        import pipeline as P
+        import render as R
         import cv2
         seen = dict(v.get("angleOk") or {})
-        key = lambda a: "v%s:%s" % (S.SCAN_VERSION, a["id"])
+        key = lambda a: "crop:v%s:%s" % (S.SCAN_VERSION, a["id"])     # "crop:": earlier whole-frame answers don't count
         angles = [a for p in data.get("people", []) for a in p.get("angles", [])]
         todo = [a for a in angles if key(a) not in seen]
         if todo and self.api_key and len(angles) >= 2:
             try:
                 cap = cv2.VideoCapture(path)
+                ph = R.panel_height(R.merged_look(None))
                 pairs, asked = [], []
                 for a in todo:
-                    ts = sorted(f["t"] for f in data.get("faces", []) if f.get("angle") == a["id"])
+                    fs = sorted((f for f in data.get("faces", []) if f.get("angle") == a["id"]), key=lambda f: f["t"])
                     shots = []
-                    for t in [ts[len(ts) // 3], ts[2 * len(ts) // 3]] if ts else []:
-                        fr = F.grab(cap, float(t))
-                        if fr is not None:
-                            h, w = fr.shape[:2]
-                            shots.append(base64.b64encode(F.jpeg(cv2.resize(fr, (640, int(640 * h / w))), 75)).decode())
+                    for f in [fs[len(fs) // 3], fs[2 * len(fs) // 3]] if fs else []:
+                        try:
+                            im = P._panel_image(cap, data, {"frame": f["t"], "box": f["box"], "person": f.get("person"), "angle": a["id"]}, ph)
+                        except Exception:  # noqa: unreadable frame
+                            continue
+                        shots.append(base64.b64encode(F.jpeg_pil(im, (540, int(540 * ph / R.W)), 78)).decode())
                     if shots:
                         pairs.append(shots)
                         asked.append(a)
@@ -765,8 +773,8 @@ class Runner:
                         if 0 <= r["index"] < len(asked):
                             seen[key(asked[r["index"]])] = {"ok": bool(r["ok"]), "issue": r.get("issue", "")}
                     self.vset(vid, angleOk=seen)
-                    log("camera angles checked: %s" % ", ".join("%s %s" % (k.split(":")[1], "ok" if x["ok"] else "skip (%s)" % x["issue"])
-                                                               for k, x in seen.items()))
+                    log("camera angles checked: %s" % ", ".join("%s %s" % (k.rsplit(":", 1)[1], "ok" if x["ok"] else "skip (%s)" % x["issue"])
+                                                               for k, x in seen.items() if k.startswith("crop:")))
             except Exception as e:  # noqa: fall back to the framing rule
                 log("camera angle check skipped: %s" % e)
         for a in angles:
