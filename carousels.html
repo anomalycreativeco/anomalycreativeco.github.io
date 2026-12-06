@@ -34,20 +34,25 @@ a{color:inherit}
 @keyframes tpind{0%{transform:translateX(-100%)}100%{transform:translateX(340%)}}
 .topprog .tpq{white-space:nowrap}
 /* contact sheet: every carousel of the video as text, to read before scrolling */
-details.contact{margin:0 0 14px}
-details.contact>summary{cursor:pointer;font-size:19px;font-weight:700;letter-spacing:-.01em;padding:4px 0 6px}
-.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px;margin-top:6px;align-items:start}
-.cs{text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;cursor:pointer;display:block;width:100%}
-.cs:hover{border-color:color-mix(in srgb,var(--yel) 50%,var(--line))}
-.cs.ap{border-color:color-mix(in srgb,var(--sage) 60%,transparent)}.cs.dc{opacity:.55}
-.cs .cst{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;align-items:start}
-.cs .cst img,.cs .cst .ph{width:96px;aspect-ratio:4/5;object-fit:cover;border-radius:8px;background:var(--card2);display:block}
-.cs .csh{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
-.cs .csh em{font-style:normal;font-weight:750;font-size:15px}
-.cs .css{font-size:12px;color:var(--mid);margin-top:2px}
-.cs ol{margin:8px 0 0;padding-left:20px;font-size:13.5px;line-height:1.35}
-.cs li{margin:0 0 6px}.cs li span{display:block}.cs li span+span{color:var(--mid)}
-.cs mark{background:none;color:var(--yel);font-weight:650}
+details.contact{margin:0 0 18px}
+details.contact>summary{cursor:pointer;font-size:19px;font-weight:700;letter-spacing:-.01em;padding:4px 0 8px}
+.cgrid{display:grid;gap:8px}
+/* one row per carousel: slide 1, then title, score and status, then every slide on one line (top | bottom) */
+.cs{display:grid;grid-template-columns:104px minmax(0,1fr);gap:16px;align-items:start;text-align:left;width:100%;background:var(--card);border:1px solid transparent;border-radius:16px;padding:12px;cursor:pointer;color:inherit}
+.cs:hover{background:var(--card2)}
+.cs:focus-visible{outline:2px solid var(--yel);outline-offset:2px}
+.cs.dc{opacity:.5}.cs.dc:hover{opacity:.8}
+.cs>img,.cs>.ph{width:104px;aspect-ratio:4/5;object-fit:cover;border-radius:10px;background:var(--card2);display:block}
+.cs .csh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0 8px}
+.cs .csh b{font-size:16px;font-weight:700}
+.cs .sc{font-weight:750;font-size:14px;padding:2px 8px;border-radius:8px;background:var(--card2)}
+.cs:hover .sc{background:var(--card)}
+.cs .csl{list-style:none;margin:0;padding:0;display:grid;gap:5px;font-size:13.5px;line-height:1.4}
+.cs .csl li{display:grid;grid-template-columns:18px minmax(0,1fr) minmax(0,1fr);gap:14px}
+.cs .csl i{font-style:normal;color:var(--faint);font-variant-numeric:tabular-nums;text-align:right}
+.cs .csl span+span{color:var(--mid)}
+.cs mark{background:none;color:var(--yel);font-weight:650;padding:0;border-radius:0}
+@media(max-width:700px){.cs{grid-template-columns:64px minmax(0,1fr);gap:12px}.cs>img,.cs>.ph{width:64px}.cs .csl li{grid-template-columns:16px minmax(0,1fr);gap:2px 8px}.cs .csl span+span{grid-column:2}}
 /* archived videos on Home */
 details.arch{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
 details.arch>summary{cursor:pointer;color:var(--mid);font-weight:600;font-size:14px;padding:4px 0}
@@ -824,13 +829,13 @@ function drawContact(cs,miss=[]){
   $("#contactWrap").hidden=!cs.length&&!miss.length;
   $("#contactSum").textContent=`Quick read · ${cs.length} carousel${cs.length===1?"":"s"}${miss.length?` · ${miss.length} below the bar`:""}`;
   const tone=v=>v>=8?"var(--sage)":v>=7?"var(--ink)":v>=6?"var(--amber)":"var(--red)";
-  const st=c=>c.status==="missed"?"Below the bar: "+(((c.checks||{}).hard||[])[0]||c.reason||"score"):KEEPERS.includes(c.status)?"Approved":c.status==="declined"?"Declined":c.status==="skipped"?"Skipped":c.status==="review"?(passing(c)?"Passes the checks":"Check the flags"):(c.status||"");
+  const st=c=>c.status==="missed"?"Below the bar":KEEPERS.includes(c.status)?"Approved":c.status==="declined"?"Declined":c.status==="skipped"?"Skipped":c.status==="review"?(passing(c)?"Passes the checks":"Check the flags"):(c.status||"");
+  const chip=c=>c.status==="missed"?"warn":KEEPERS.includes(c.status)?"ok":c.status==="review"?(passing(c)?"ok":"warn"):"";
   $("#contact").innerHTML=[...cs,...miss].map((c,i)=>{const t=(c.score||{}).total;
-    return `<button type="button" class="cs${KEEPERS.includes(c.status)?" ap":["declined","skipped","missed"].includes(c.status)?" dc":""}" data-jump="${esc(c.id)}"${c.status==="missed"?" data-miss":""}>
-      <div class="cst">${pv0(c)?`<img src="${safeImg(pv0(c))}" alt="${esc(c.topic)}, slide 1" loading="lazy">`:`<span class="ph"></span>`}<div>
-      <div class="csh"><b>${i+1}. ${esc(c.topic)}</b>${t!=null?`<em style="color:${tone(t)}">${Number(t).toFixed(1)}</em>`:""}</div>
-      <div class="css">${(c.slides||[]).length} slides · ${esc(st(c))}</div></div></div>
-      <ol>${(c.slides||[]).map(sl=>`<li><span>${hlText((sl.top||{}).text)}</span><span>${hlText((sl.bottom||{}).text)}</span></li>`).join("")}</ol></button>`;}).join("");
+    return `<button type="button" class="cs${["declined","skipped","missed"].includes(c.status)?" dc":""}" data-jump="${esc(c.id)}"${c.status==="missed"?" data-miss":""}>
+      ${pv0(c)?`<img src="${safeImg(pv0(c))}" alt="${esc(c.topic)}, slide 1" loading="lazy">`:`<span class="ph"></span>`}
+      <div><div class="csh"><b>${i+1}. ${esc(c.topic)}</b>${t!=null?`<span class="sc" style="color:${tone(t)}">${Number(t).toFixed(1)}</span>`:""}<span class="chip ${chip(c)}">${esc(st(c))}</span><span class="muted small">${(c.slides||[]).length} slides${c.status==="missed"?` · ${esc(((c.checks||{}).hard||[])[0]||"score under 7")}`:""}</span></div>
+      <ol class="csl">${(c.slides||[]).map((sl,n)=>`<li><i>${n+1}</i><span>${hlText((sl.top||{}).text)}</span><span>${hlText((sl.bottom||{}).text)}</span></li>`).join("")}</ol></div></button>`;}).join("");
 }
 $("#contact").addEventListener("click",e=>{const b=e.target.closest("[data-jump]");if(!b)return;
   if(b.hasAttribute("data-miss"))$("#missWrap").open=true;      // stories below the bar live in "didn't make it"
