@@ -3,10 +3,14 @@
 Split-screen Instagram carousels from clients' finished long-form videos: 1080x1350 slides, two
 stills stacked per slide, one transcript line on each. Slides only: no captions or hashtags.
 
-- **Hub page:** `carousels.html` (dock: Post → Carousels). Three tabs: **Start** (pick a video),
-  **Review** (every carousel from a video on one sheet; Edit opens its lines, face choices and
-  scores in place; stories below the bar can be rescued), **Clients** (settings), plus the Studio
-  Mac panel (queue, storage, log). Works on a phone for review and approval.
+- **Hub page:** `carousels.html` (dock: Post → Carousels). Tabs: **Home** (what the studio Mac is
+  doing, the Up next line, finished videos with Review / Archive / Delete), **Create** (pick a
+  client and video), **Review** (a contact sheet of every carousel's lines first, then each one;
+  Edit opens its lines, face choices and scores in place; stories below the bar can be rescued),
+  **Archive** (archived videos: Open, Unarchive, Delete). Client settings are on the gear; the
+  Studio Mac pill opens its panel (queue, storage, log). The current job's progress shows under
+  the tabs on every screen. Archive is for anyone; Delete is owners only and refused once anything
+  from the video was approved or uploaded. Works on a phone for review and approval.
 - **Runner:** `carousel-studio/runner.py` on the studio Mac (the M3). It works the
   `carouselJobs` queue in Firestore, so anyone can start a carousel from any computer.
 - **Engine:** `carousel-studio/engine/` (scan, faces, textcheck, stories, render, pipeline),

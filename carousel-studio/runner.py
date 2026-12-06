@@ -1094,11 +1094,48 @@ class Runner:
         self.db.set("carouselRunner/storage", d)
 
     def job_delete(self, job):
+        if job.get("all"):
+            return self.delete_video(job)
         v = self.db.get("carouselVideos/" + job["videoId"])
         if v and self.delete_source(job["videoId"], v, "deleted from the hub by %s" % (job.get("by") or "an owner")):
             self.storage_report()
             return {"deleted": True}
         return {"deleted": False}
+
+    def delete_video(self, job):
+        """Home → Delete, for a video with no good pulls: its carousels, transcript, the video's own record and
+        its files on this Mac. Never if anything from it was approved or uploaded (archive that instead)."""
+        import pipeline as P
+        vid = job["videoId"]
+        v = self.db.get("carouselVideos/" + vid)
+        if not v:
+            return {"deleted": False}
+        cars = self.db.query("carousels", "videoId", vid)
+        kept = [c.get("topic") for _, c in cars if c.get("status") in ("approved", "uploading", "uploaded")]
+        if kept:
+            self.vset(vid, status="ready", step="")
+            raise RuntimeError("Not deleted: %s was approved or uploaded. Archive the video instead." % kept[0])
+        for cid, _ in cars:
+            for sub in ("previews", "faces"):
+                for did, _ in self.db.list("carousels/%s/%s" % (cid, sub)):
+                    self.db.delete("carousels/%s/%s/%s" % (cid, sub, did))
+            self.db.delete("carousels/" + cid)
+        for did, _ in self.db.list("carouselVideos/%s/transcript" % vid):
+            self.db.delete("carouselVideos/%s/transcript/%s" % (vid, did))
+        # files on this Mac: the source download and the rendered slides, only ever inside the work folder
+        self.delete_source(vid, v, "video deleted from the hub by %s" % (job.get("by") or "an owner"))
+        try:
+            ccfg = self.client(v["client"])
+            vname = P.topic_slug(os.path.splitext(os.path.basename(v.get("localPath") or v.get("title") or "video"))[0])
+            out = os.path.realpath(os.path.join(self.video_dir(ccfg), vname))
+            if out.startswith(os.path.realpath(self.c["workdir"]) + os.sep) and os.path.isdir(out):
+                shutil.rmtree(out)
+        except Exception as e:  # noqa: the records are gone either way
+            log("couldn't remove rendered slides for %s: %s" % (vid, e))
+        self.db.delete("carouselVideos/" + vid)
+        self.storage_report()
+        log("deleted video %s and %d carousels (by %s)" % (vid, len(cars), job.get("by")))
+        return {"deleted": True, "carousels": len(cars)}
 
     # ---------------------------------------------------------- import existing carousels
     def import_folder(self, client_key, folder):
