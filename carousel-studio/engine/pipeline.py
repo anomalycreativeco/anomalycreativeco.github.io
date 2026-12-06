@@ -127,7 +127,7 @@ def make_frames(video, data, names, slides, progress=None):
         if p.get("image"):
             continue
         person, angle = wanted(data, names, i, pos, p)
-        cands = F.candidates(cap, data, p, person, angle)
+        cands = F.candidates(cap, data, p, person, angle, used=used)
         key = "%d-%s" % (i, pos)
         out[key] = cands
         pin = None
@@ -136,7 +136,7 @@ def make_frames(video, data, names, slides, progress=None):
         pin = pin or F.pick(cands, used)
         if pin:
             p.update({"frame": pin["t"], "person": pin["person"], "angle": pin["angle"], "box": pin["box"],
-                      "face_ok": pin["ok"], "face_label": pin["label"]})
+                      "face_ok": pin["ok"], "face_label": pin["label"], "near": pin.get("near", True)})
             used.append(pin["t"])
         if progress:
             progress((k + 1) / len(panels))

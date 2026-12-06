@@ -638,24 +638,9 @@ class Runner:
         face_checks = []
         if self.api_key:
             try:
-                import cv2
-                cap = cv2.VideoCapture(path)
-                crops, keys = [], []
-                for i, sl in enumerate(slides):
-                    for pos in ("top", "bottom"):
-                        p = sl[pos]
-                        if p.get("frame") is None or not p.get("box"):
-                            continue
-                        fr = F.grab(cap, float(p["frame"]))
-                        if fr is None:
-                            continue
-                        crops.append(base64.b64encode(F.jpeg(F.face_crop(fr, p["box"], 2.2, 320))).decode())
-                        keys.append((i, pos))
-                res = SY.face_check(self.api_key, crops) if crops else []
-                for r in res:
-                    if 0 <= r["index"] < len(keys):
-                        i, pos = keys[r["index"]]
-                        face_checks.append({"slide": i, "panel": pos, "ok": r["ok"], "issue": r["issue"]})
+                # swap only panels the Mac picked just now: never override a face someone chose in the hub
+                face_checks = self.panel_check(slides, path, data, ccfg, cands if (only is None or only) else None,
+                                               swap=None if only is None else set(only))
             except Exception as e:  # noqa
                 log("face check skipped: %s" % e)
         self.cset(cid, status="rendering", slides=slides)
@@ -671,6 +656,57 @@ class Runner:
         checks["claude"] = face_checks
         self.cset(cid, status="review", slides=slides, checks=checks, files=[os.path.basename(p) for p in paths],
                   localDir=out, slideCount=len(pil), hash=P.slides_hash(slides), approved=None, error=None)
+
+    def panel_check(self, slides, path, data, ccfg, cands=None, rounds=2, swap=None):
+        """Claude looks at every pinned panel as it will be cropped: calm face, and is there a gesture (pointing,
+        counting, holding something up)? A gesture is fine on a frame from near its line, since it goes with the
+        words; on a frame from elsewhere in the video it could contradict them, so that panel takes the next calm
+        candidate and is looked at again. Returns the hub's checks.claude list."""
+        import pipeline as P
+        import render as R
+        import faces as F
+        import stories as SY
+        import cv2
+        cap = cv2.VideoCapture(path)
+        ph = R.panel_height(R.merged_look(ccfg.get("look")))
+        verdicts, tried = {}, {}
+        todo = [(i, pos) for i, sl in enumerate(slides) for pos in ("top", "bottom")
+                if sl[pos].get("frame") is not None and sl[pos].get("box")]
+        for rnd in range(rounds):
+            imgs, keys = [], []
+            for i, pos in todo:
+                try:
+                    im = P._panel_image(cap, data, slides[i][pos], ph)
+                except Exception:  # noqa: unreadable frame, skip the look
+                    continue
+                imgs.append(base64.b64encode(F.jpeg_pil(im, (480, int(480 * ph / R.W)), 78)).decode())
+                keys.append((i, pos))
+            if not imgs:
+                break
+            redo = []
+            for r in SY.face_check(self.api_key, imgs):
+                if not 0 <= r["index"] < len(keys):
+                    continue
+                i, pos = keys[r["index"]]
+                p = slides[i][pos]
+                clash = bool(r.get("gesture")) and not p.get("near", True)
+                verdicts[(i, pos)] = {"slide": i, "panel": pos, "ok": bool(r["ok"]) and not clash,
+                                      "issue": r["issue"] or ("Gesture from another moment" if clash else "")}
+                if clash and cands and rnd < rounds - 1 and (swap is None or "%d-%s" % (i, pos) in swap):
+                    tried.setdefault((i, pos), set()).add(p["frame"])
+                    used = [sl[q]["frame"] for sl in slides for q in ("top", "bottom") if sl[q].get("frame") is not None]
+                    nxt = next((c for c in cands.get("%d-%s" % (i, pos), []) if c["ok"] and c["t"] not in tried[(i, pos)]
+                                and all(abs(c["t"] - u) >= 4 for u in used)), None)
+                    if nxt:
+                        p.update({"frame": nxt["t"], "person": nxt["person"], "angle": nxt["angle"], "box": nxt["box"],
+                                  "face_ok": nxt["ok"], "face_label": nxt["label"], "near": nxt.get("near", True)})
+                        redo.append((i, pos))
+            if redo:
+                log("swapped %d frame(s) whose gesture came from another moment" % len(redo))
+            todo = redo
+            if not todo:
+                break
+        return list(verdicts.values())
 
     def out_dir(self, ccfg, c):
         import pipeline as P

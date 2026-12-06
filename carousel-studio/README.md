@@ -27,7 +27,11 @@ stills stacked per slide, one transcript line on each. Slides only: no captions 
    thread, write each one (hook, build, payoff), then grade them 1 to 10 on hook, build, payoff,
    stands alone and faithful. The bar: an average of 7.0 or more, plus the hard checks below.
    Approvals and declines (with reasons) are fed back as examples, per client.
-5. **Pick calm frames** (M3, `faces.py`). MediaPipe's face landmarker reads each candidate:
+5. **Pick calm frames** (M3, `faces.py`). The frame doesn't have to be when the line is said:
+   candidates come from around the line and from the calmest faces anywhere in the video, each
+   panel its own moment. A gesture (pointing, counting, holding something up) is only kept on a
+   frame from near its line; Claude's panel look swaps one from elsewhere for the next calm frame.
+   MediaPipe's face landmarker reads each candidate:
    eyes closed or half shut, mid-word, odd expression, looking away (relative to that camera),
    eyes down, blur, text on screen. Slide 1 shows both people, or both angles of one person;
    later panels show whoever says the line, and one person's two angles alternate top and bottom.

@@ -123,9 +123,10 @@ GRADES = {"type": "object", "additionalProperties": False, "required": ["grades"
                                               "alone": {"type": "integer"}, "faithful": {"type": "integer"},
                                               "reason": {"type": "string"}}}}}}
 FACES = {"type": "object", "additionalProperties": False, "required": ["faces"], "properties": {"faces": {
-    "type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["index", "ok", "issue"],
+    "type": "array", "items": {"type": "object", "additionalProperties": False,
+                               "required": ["index", "ok", "gesture", "issue"],
                                "properties": {"index": {"type": "integer"}, "ok": {"type": "boolean"},
-                                              "issue": {"type": "string"}}}}}}
+                                              "gesture": {"type": "boolean"}, "issue": {"type": "string"}}}}}}
 
 
 def find_write_grade(api_key, client_cfg, segments, cast_note, speakers=None, examples=None, taken=None, log=print):
@@ -196,11 +197,14 @@ def grade_existing(api_key, client_cfg, segments, cast_note, carousels, speakers
 
 
 def face_check(api_key, jpegs_b64):
-    """Second look at the pinned faces. Returns [{index, ok, issue}]."""
+    """Second look at the pinned panels, as they will be cropped. Returns [{index, ok, gesture, issue}]."""
     client = _client(api_key)
     res, _ = _ask(client, "You check stills for a social media carousel.",
-                  "Image i is face %s. For each: ok = calm, eyes open, mouth closed or naturally smiling, "
-                  "no grimace, no hand on the face, not mid-blink, not a title card. issue = a few words, or ''."
+                  "Image i is panel %s. For each: ok = calm face, eyes open, mouth closed or naturally smiling, "
+                  "no grimace, no hand on the face, not mid-blink, not a title card, no caption or subtitle text burned into "
+                  "the picture (writing on a whiteboard or paper behind them is fine). gesture = the person is pointing, "
+                  "counting on fingers, holding something up, or making a hand sign that means something specific "
+                  "(hands resting or a small natural movement is not a gesture). issue = a few words, or ''."
                   % ", ".join(str(i) for i in range(len(jpegs_b64))), FACES, effort="low", images=jpegs_b64)
     return res["faces"]
 

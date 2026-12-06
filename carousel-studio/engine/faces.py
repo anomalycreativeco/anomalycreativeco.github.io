@@ -123,11 +123,47 @@ def jpeg(img_bgr, q=82):
     return buf.tobytes()
 
 
-def candidates(cap, data, panel, person=None, angle=None, n=12, pads=(0.4, 3, 8, 20), avoid_text=None):
+NEAR_S = 3.0       # a frame this close to its line may keep a gesture (it goes with the words)
+_POOL = {}
+
+
+def calm_pool(cap, data, person, angle, n=96):
+    """Calm-face readings spread over the whole video for one person (and camera), read once per video.
+    The moment doesn't need to match the line, so the best faces anywhere are fair game."""
+    key = (id(data), person, angle)
+    if key in _POOL:
+        return _POOL[key]
+    ts = sorted({f["t"] for f in data.get("faces", []) if f.get("frontal") and (person is None or f.get("person") == person)
+                 and (angle is None or f.get("angle") == angle)})
+    if len(ts) > n:
+        ts = [ts[int(k * len(ts) / n)] for k in range(n)]
+    out = []
+    for t in ts:
+        f = grab(cap, t)
+        if f is None:
+            continue
+        faces = S.classify(f, data, person)
+        if angle:
+            faces = [x for x in faces if x["angle"] == angle]
+        if not faces:
+            continue
+        face = max(faces, key=lambda x: x["box"][2])
+        m = read_face(f, face["box"])
+        if m:
+            out.append({"t": round(float(t), 2), "frame": None, "face": face, "m": m,
+                        "text": bool(data.get("avoid_text") and S.burned_text(f))})
+    if len(_POOL) > 8:
+        _POOL.clear()
+    _POOL[key] = out
+    return out
+
+
+def candidates(cap, data, panel, person=None, angle=None, n=12, pads=(0.4, 3), avoid_text=None, used=()):
     """Up to `n` candidate moments for one panel, best first, each with a face crop and labels.
 
     panel: {"start", "end"}; person/angle: ids from the scan (None = anyone / any angle).
-    Widens the search window until there are enough good ones."""
+    Looks around the line first (those frames may keep a gesture), then at the calmest faces anywhere in the
+    video: the frame doesn't have to be when the words are said. Each candidate says whether it is `near`."""
     avoid_text = data.get("avoid_text") if avoid_text is None else avoid_text
     seen, raw = set(), []
     s0, e0 = float(panel["start"]), float(panel["end"])
@@ -170,6 +206,23 @@ def candidates(cap, data, panel, person=None, angle=None, n=12, pads=(0.4, 3, 8,
             good += not r["flags"]
         if good >= 3 and len(raw) >= n:
             break
+    for r in calm_pool(cap, data, person, angle):     # the best faces anywhere in the video
+        if not any(abs(r["t"] - u) < 0.25 for u in seen):
+            seen.add(r["t"])
+            raw.append(dict(r, dist=0 if s0 <= r["t"] <= e0 else min(abs(r["t"] - s0), abs(r["t"] - e0))))
+    base = baseline([r["m"] for r in raw if not angle or r["face"]["angle"] == angle] or [r["m"] for r in raw])
+    for r in raw:
+        r["score"], r["flags"] = judge(r["m"], base)
+        for fl in S.framing_flags(data, r["face"]):
+            r["flags"].append(fl)
+            r["score"] -= 80
+        if r["text"]:
+            r["flags"].append("Text on screen")
+            r["score"] -= 60
+        if angle and r["face"]["angle"] != angle:
+            r["flags"].append("Other angle")
+            r["score"] -= 50
+        r["score"] -= min(2.0, 0.02 * r["dist"])     # timing only breaks ties
     if angle and not any(r["face"]["angle"] == angle and not r["flags"] for r in raw):
         # that camera isn't near the line: take the nearest moments it is on, anywhere in the video
         mid = (s0 + e0) / 2
@@ -198,14 +251,19 @@ def candidates(cap, data, panel, person=None, angle=None, n=12, pads=(0.4, 3, 8,
             if r["face"]["angle"] != angle:
                 r["flags"].append("Other angle")
                 r["score"] -= 50
-            r["score"] -= 0.05 * r["dist"] if r["dist"] > 20 else 0.8 * r["dist"]
-    raw.sort(key=lambda r: -r["score"])
+            r["score"] -= min(2.0, 0.02 * r["dist"])
+    # moments already on another panel go to the back, so every panel gets its own (the same calm faces
+    # rank first for every line now that timing doesn't matter)
+    raw.sort(key=lambda r: (any(abs(r["t"] - u) < 4 for u in used), -r["score"]))
     out = []
     for r in raw:
-        if any(abs(r["t"] - o["t"]) < 0.35 for o in out):
+        if any(abs(r["t"] - o["t"]) < (0.35 if r["dist"] <= NEAR_S else 2.0) for o in out):
             continue
-        crop = face_crop(r["frame"], r["face"]["box"], 1.9, 200)
-        out.append({"t": r["t"], "score": r["score"], "flags": r["flags"],
+        frame = r["frame"] if r["frame"] is not None else grab(cap, r["t"])
+        if frame is None:
+            continue
+        crop = face_crop(frame, r["face"]["box"], 1.9, 200)
+        out.append({"t": r["t"], "score": r["score"], "flags": r["flags"], "near": r["dist"] <= NEAR_S,
                     "label": ", ".join(r["flags"]) if r["flags"] else "Calm, eyes open",
                     "ok": not r["flags"], "person": r["face"]["person"], "angle": r["face"]["angle"],
                     "box": [round(v, 1) for v in r["face"]["box"]], "jpg": jpeg(crop)})
