@@ -25,7 +25,7 @@ stills stacked per slide, one transcript line on each. Slides only: no captions 
    is; after that the M3 recognises the client's face on its own (kept only on the M3).
 4. **Find, write and rank stories** (Claude, `stories.py`). Three separate passes: find every
    thread, write each one (hook, build, payoff), then grade them 1 to 10 on hook, build, payoff,
-   stands alone and faithful. The bar: 7 overall, nothing under 6, and the hard checks below.
+   stands alone and faithful. The bar: an average of 7.0 or more, plus the hard checks below.
    Approvals and declines (with reasons) are fed back as examples, per client.
 5. **Pick calm frames** (M3, `faces.py`). MediaPipe's face landmarker reads each candidate:
    eyes closed or half shut, mid-word, odd expression, looking away (relative to that camera),

@@ -36,7 +36,7 @@ PORT = int(os.environ.get("CAROUSEL_STUDIO_PORT", "8767"))
 DATA = os.environ.get("CAROUSEL_STUDIO_DATA") or os.path.expanduser("~/Library/Application Support/Anomaly Studio Hub/carousel-studio")
 KC = "anomaly-studio-hub.carousel-studio"
 DEFAULT_CFG = {"workdir": os.path.expanduser("~/Movies/Carousel Studio"), "mac": os.uname().nodename,
-               "keep_days": 7, "cap_gb": 150, "min_free_gb": 50, "slack_quiet_s": 180, "bar_total": 7.0, "bar_min": 6}
+               "keep_days": 7, "cap_gb": 150, "min_free_gb": 50, "slack_quiet_s": 180, "bar_total": 7.0}
 OWNERS = ["daniel@anomalycreativestudio.com", "info@anomalycreativestudio.com"]
 APPROVERS = OWNERS + ["tyler@anomalycreativestudio.com"]
 
@@ -389,10 +389,23 @@ class Runner:
             if os.path.exists(deno):
                 extra = ["--js-runtimes", "deno:" + deno]
             self.vset(vid, status="downloading", step="Downloading from YouTube", pct=0)
-            subprocess.run([ytdlp, *extra, "-f", "bv*[vcodec^=avc1][ext=mp4]", "-o", vid_tpl, src["url"]], check=True, capture_output=True)
-            subprocess.run([ytdlp, *extra, "-f", "ba", "-o", aud_tpl, src["url"]], check=True, capture_output=True)
-            video = sorted(glob.glob(os.path.join(dest_dir, "*.video.mp4")), key=os.path.getmtime)[-1]
-            audio = sorted(glob.glob(os.path.join(dest_dir, "*.audio.*")), key=os.path.getmtime)[-1]
+            def fetch(fmt, tpl, kind):
+                # yt-dlp says where the file ended up (also when it was already downloaded). Never guess from
+                # "the newest file": the transcript and scan files saved next to it are newer, and another
+                # video of the same client could be too.
+                r = subprocess.run([ytdlp, *extra, "-f", fmt, "-o", tpl, "--print", "after_move:filepath", src["url"]],
+                                   check=True, capture_output=True, text=True)
+                said = [ln.strip() for ln in r.stdout.splitlines() if ln.strip()]
+                if said and os.path.exists(said[-1]):
+                    return said[-1]
+                vid_id = youtube_id(src["url"])
+                hits = [p for p in glob.glob(os.path.join(dest_dir, "*.%s.*" % kind))
+                        if p.lower().endswith(MEDIA_EXT) and (not vid_id or "[%s]" % vid_id in p)]
+                if not hits:
+                    raise RuntimeError("The YouTube %s download didn't produce a file." % kind)
+                return max(hits, key=os.path.getmtime)
+            video = fetch("bv*[vcodec^=avc1][ext=mp4]", vid_tpl, "video")
+            audio = fetch("ba", aud_tpl, "audio")
             return video, audio
         raise RuntimeError("unknown source kind %r" % kind)
 
@@ -560,7 +573,8 @@ class Runner:
             if cut:
                 hard.append("Cut to %d slides, Instagram's limit; check the ending still lands" % SY.MAX_SLIDES)
             sc = d["score"]
-            passes = sc["total"] >= self.c["bar_total"] and min(sc[k] for k in ("hook", "build", "payoff", "alone", "faithful")) >= self.c["bar_min"] and not hard
+            # the bar is the average score alone (Daniel, 2026-12-05): 7.0 or more, no minimum per category
+            passes = sc["total"] >= self.c["bar_total"] and not hard
             cid = "%s-%s" % (vid, P.topic_slug(d["topic"]))
             prev = self.db.get("carousels/" + cid)
             if prev and prev.get("status") in ("approved", "uploaded", "uploading"):
@@ -1072,6 +1086,14 @@ def youtube_title(url):
     req = urllib.request.Request(q, headers={"User-Agent": "Mozilla/5.0 (Macintosh) CarouselStudio/" + VERSION})
     with urllib.request.urlopen(req, timeout=15) as r:
         return (json.load(r).get("title") or "").strip() or None
+
+
+MEDIA_EXT = (".mp4", ".m4a", ".webm", ".opus", ".mp3", ".mkv", ".aac", ".ogg", ".wav", ".mov")
+
+
+def youtube_id(url):
+    m = re.search(r"(?:v=|youtu\.be/|shorts/|embed/|live/)([A-Za-z0-9_-]{11})", url or "")
+    return m.group(1) if m else None
 
 
 def hard_checks(report, lint, n_slides):
