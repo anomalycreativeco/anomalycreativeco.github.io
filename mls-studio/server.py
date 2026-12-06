@@ -31,7 +31,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-APP_VERSION = "1.21"  # bump whenever a route changes so an open page can ask for a restart
+APP_VERSION = "1.22"  # bump whenever a route changes so an open page can ask for a restart
 PORT = int(os.environ.get("MLS_STUDIO_PORT", "8765"))
 CALLBACK_PORT = int(os.environ.get("MLS_STUDIO_CALLBACK_PORT", "8766"))  # HTTPS, Adobe requires https even on localhost
 DRY_RUN = os.environ.get("MLS_STUDIO_DRYRUN", "") not in ("", "0", "false") or "--dry-run" in sys.argv
@@ -76,7 +76,7 @@ DEFAULT_CONFIG = {
     "highres_folder_name": "High Res",
     "mls_folder_name": "MLS",
     "slack_notify": True,             # post to Slack after a Frame.io delivery
-    "slack_channel": "#general",      # used with a bot token; a webhook already targets its channel
+    "slack_channel": "#api-notifications",   # used with a bot token; a webhook already targets its channel
     "clients": [],                    # client names used before, newest first (suggestions for the naming fields)
     "shoot_types": [],                # shoot types typed by hand, on top of the standard list in the page
     "client_by_project": {},          # Frame.io project id -> the client name last used with it
@@ -1573,12 +1573,12 @@ def slack_post(text, blocks=None, cfg=None):
             raise ApiError("Slack webhook refused the message (%s): %s" % (st, err_text(body)))
         return "webhook"
     if token:
-        payload["channel"] = cfg.get("slack_channel") or "#general"
+        payload["channel"] = cfg.get("slack_channel") or "#api-notifications"
         st, body, _ = http_json("POST", "https://slack.com/api/chat.postMessage", {"Authorization": "Bearer " + token}, json_body=payload)
         if st != 200 or not body.get("ok"):
             raise ApiError("Slack rejected the message: %s" % (body.get("error") or err_text(body)))
         return "bot"
-    raise ApiError("Slack is not set up. Open Settings and add an incoming webhook URL for #general.")
+    raise ApiError("Slack is not set up. Open Settings and add an incoming webhook URL for #api-notifications.")
 
 
 def slack_reedit_message(job, cfg):
@@ -1667,7 +1667,7 @@ def step_notify(job, cfg):
         via = slack_post(text, blocks, cfg)
         job["results"]["slack_posted"] = True
         jset(job)
-        jlog(job, "Posted the delivery note to Slack (%s)." % ("#general via webhook" if via == "webhook" else cfg.get("slack_channel", "#general")))
+        jlog(job, "Posted the delivery note to Slack (%s)." % ("via webhook" if via == "webhook" else cfg.get("slack_channel", "#api-notifications")))
     except ApiError as e:
         job["results"]["slack_error"] = str(e)
         jset(job)

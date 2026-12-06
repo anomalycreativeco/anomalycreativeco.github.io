@@ -413,11 +413,11 @@ footer{border-top:1px solid var(--line);padding-top:14px;font-size:11.5px;color:
 
     <div class="sect">
       <h4>Slack</h4>
-      <p class="small">Posts a delivery note to <b>#general</b> after every Frame.io upload. In <a href="https://api.slack.com/apps" target="_blank" rel="noopener">api.slack.com/apps</a>: Create New App → From scratch → name it <b>Studio Hub</b> → <b>Incoming Webhooks</b> → activate → <b>Add New Webhook to Workspace</b> → pick <b>#general</b> → copy the URL.</p>
+      <p class="small">Posts a delivery note to <b>#api-notifications</b> (where every studio tool reports) after every Frame.io upload. In <a href="https://api.slack.com/apps" target="_blank" rel="noopener">api.slack.com/apps</a>: open the <b>Studio Hub</b> app → <b>Incoming Webhooks</b> → <b>Add New Webhook to Workspace</b> → pick <b>#api-notifications</b> → copy the URL. A webhook always posts to the channel it was made for.</p>
       <div class="grid2">
         <label class="f">Incoming webhook URL <input type="password" id="s-slack-webhook" autocomplete="off" placeholder="https://hooks.slack.com/services/…"></label>
         <label class="f">Bot token (alternative) <input type="password" id="s-slack-token" autocomplete="off" placeholder="xoxb-… with chat:write"></label>
-        <label class="f">Channel (bot token only) <input type="text" id="s-slack-channel" placeholder="#general"></label>
+        <label class="f">Channel (bot token only) <input type="text" id="s-slack-channel" placeholder="#api-notifications"></label>
       </div>
       <div class="row">
         <label class="switch"><input type="checkbox" id="s-slack-notify" checked> <span>Post after each delivery</span></label>

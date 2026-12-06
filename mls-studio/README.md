@@ -76,8 +76,9 @@ is in private beta (request access in the forum thread "Introducing the Frame.io
 
 After every Frame.io upload the job posts to Slack: shoot name, counts, destination path, looks
 used, links to the shoot folder / High Res / MLS, AutoHDR shoot id and credits. Set it up once in
-Settings → Slack with an incoming webhook for #general (api.slack.com/apps → Create New App →
-Incoming Webhooks → Add New Webhook to Workspace → #general), or a bot token with `chat:write`
+Settings → Slack with an incoming webhook for #api-notifications, where every studio tool reports
+(api.slack.com/apps → the Studio Hub app → Incoming Webhooks → Add New Webhook to Workspace →
+#api-notifications), or a bot token with `chat:write`
 plus a channel name. "Send a test message" posts a one-line check. A Slack failure is logged on
 the job card and never fails the delivery.
 

@@ -1,7 +1,7 @@
 {
- "version": "1.21",
- "notes": "Connect Frame.io now opens Adobe's sign-in in its own tab, so it works from inside the Studio Hub too.",
- "released": "2026-12-04",
+ "version": "1.22",
+ "notes": "Slack settings now point to #api-notifications, where every studio tool reports, and the test message tells you where to look.",
+ "released": "2026-12-06",
  "files": [
   "server.py",
   "frameio_mcp.py",
