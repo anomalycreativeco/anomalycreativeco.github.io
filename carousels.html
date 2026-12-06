@@ -629,7 +629,8 @@ function renderStart(){
     const cast=v.cast?castLine(v.cast):"";
     const fin=FIN(v)&&aiDoneAt(v)?" · AI finished "+when(aiDoneAt(v)):"";
     const marked=v.status==="complete"?` · ${v.step||"Marked complete"} ${when(v.updatedAt)}`:"";
-    const chipTxt=v.status==="complete"?(rev?`Complete · ${rev} not reviewed`:"Complete"):v.status==="ready"?(rev?rev+" ready for review":"Done"):stalled(v)?"Stopped":STATUS_TXT[v.status]||v.status;
+    const apN=cs.filter(c=>KEEPERS.includes(c.status)).length,apTxt=`${apN} approved`;
+    const chipTxt=v.status==="complete"?["Complete",apTxt,rev?`${rev} not reviewed`:""].filter(Boolean).join(" · "):v.status==="ready"?(rev?`${apTxt} · ${rev} to review`:`Done · ${apTxt}`):stalled(v)?"Stopped":STATUS_TXT[v.status]||v.status;
     // the checkbox: tick to move a video to Completed; untick to bring it back. Ticked and fixed once everything's reviewed.
     const ck=!FIN(v)?"":v.status==="complete"?`<button type="button" class="ckb on" data-done="${esc(v.id)}" aria-label="Completed. Untick to move it back to Ready for review" title="Untick to move it back"><span>✓</span></button>`
       :rev?`<button type="button" class="ckb" data-done="${esc(v.id)}" aria-label="Mark complete" title="Mark complete"><span>✓</span></button>`
