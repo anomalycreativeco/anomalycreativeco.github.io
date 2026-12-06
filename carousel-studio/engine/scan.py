@@ -237,6 +237,35 @@ def tile_box(gray, faces_in_tile, half, box, inner):
     return [int(x0) + 4, int(y0) + 4, int(x1) - 4, int(y1) - 4]
 
 
+def touches_edge(b, box, margin=0.01):
+    """Face box [x, y, w, h] runs into the left, right or top edge of the picture: not fully in frame."""
+    bx0, by0, bx1, by1 = box
+    mw, mh = margin * (bx1 - bx0), margin * (by1 - by0)
+    return b[0] <= bx0 + mw or b[0] + b[2] >= bx1 - mw or b[1] <= by0 + mh
+
+
+def framing_flags(data, face):
+    """Why one detected face isn't a usable moment: cut off by the frame, an angle that isn't a talking-head
+    shot, or framed unlike that angle normally is (he stood up, leaned to the desk, walked to the board)."""
+    box = data.get("content_box") or [0, 0, data.get("width", 1), data.get("height", 1)]
+    box = (data.get("tiles") or {}).get(face.get("person")) or box       # side-by-side: their own half
+    b = face["box"]
+    flags = []
+    if touches_edge(b, box):
+        flags.append("Not fully in frame")
+    ang = next((a for p in data.get("people", []) for a in p.get("angles", []) if a["id"] == face.get("angle")), None)
+    if ang:
+        if not ang.get("usable", ang.get("framed", True)):
+            flags.append("Not a talking-head shot")
+        elif "cx" in ang:
+            bw, bh = max(1.0, box[2] - box[0]), max(1.0, box[3] - box[1])
+            cx, cy = (b[0] + b[2] / 2 - box[0]) / bw, (b[1] + b[3] / 2 - box[1]) / bh
+            ratio = (b[2] / bw) / max(ang["fw_rel"], 1e-4)
+            if abs(cx - ang["cx"]) > 0.15 or abs(cy - ang["cy"]) > 0.15 or not 0.6 <= ratio <= 1.6:
+                flags.append("Not his usual framing")
+    return flags
+
+
 def analyse(samples, faces, embs, fw, fh, box, gray=None):
     """People, angles, layout, burned-in text, zoom."""
     n_samples = max(1, len(samples))
@@ -305,13 +334,25 @@ def analyse(samples, faces, embs, fw, fh, box, gray=None):
         else:
             lab, _, n_ang = _cluster(feats, ANGLE_SIM)
         big = [k for k, n in enumerate(n_ang) if n >= max(10, 0.12 * len(idx))]
+        pbox = tiles[p["id"]] if tiles and p["id"] in tiles else box      # side-by-side: their own half
+        bx0, by0, bx1, by1 = pbox
+        bw, bh = max(1.0, bx1 - bx0), max(1.0, by1 - by0)
         big.sort(key=lambda k: -n_ang[k])
         p["angles"] = []
         for rank, k in enumerate(big):
             members = [idx[j] for j in range(len(idx)) if lab[j] == k]
             fwid = float(np.median([faces[i]["box"][2] / fw for i in members]))
             ang_id = "%s-a%d" % (p["id"], rank)
+            # where the face sits in this shot: a talking head is roughly centred and not cut off; a desk,
+            # writing or whiteboard shot has the face pushed to a corner or off the top
+            bxs = [faces[i]["box"] for i in members]
+            cx = float(np.median([(b[0] + b[2] / 2 - bx0) / bw for b in bxs]))
+            cy = float(np.median([(b[1] + b[3] / 2 - by0) / bh for b in bxs]))
+            top = float(np.median([(b[1] - by0) / bh for b in bxs]))
+            edge = float(np.mean([touches_edge(b, pbox) for b in bxs]))
             p["angles"].append({"id": ang_id, "samples": len(members), "face_w": round(fwid, 4),
+                                "cx": round(cx, 3), "cy": round(cy, 3), "fw_rel": round(float(np.median([b[2] / bw for b in bxs])), 4),
+                                "framed": bool(0.2 <= cx <= 0.8 and top >= 0.02 and edge < 0.3),
                                 "centroid": np.mean([feats[idx.index(i)] for i in members], axis=0).round(5).tolist()})
             for i in members:
                 faces[i]["angle"] = ang_id

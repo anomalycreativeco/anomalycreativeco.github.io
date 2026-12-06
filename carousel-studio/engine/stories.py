@@ -205,6 +205,27 @@ def face_check(api_key, jpegs_b64):
     return res["faces"]
 
 
+ANGLES = {"type": "object", "additionalProperties": False, "required": ["angles"], "properties": {"angles": {
+    "type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["index", "ok", "issue"],
+                               "properties": {"index": {"type": "integer"}, "ok": {"type": "boolean"},
+                                              "issue": {"type": "string"}}}}}}
+
+
+def angle_check(api_key, pairs_b64):
+    """One look per camera angle (two stills each): can this shot carry a carousel panel? Returns [{index, ok, issue}]."""
+    client = _client(api_key)
+    imgs = [im for pair in pairs_b64 for im in pair]
+    groups = "; ".join("angle %d = images %s" % (i, ", ".join(str(sum(len(x) for x in pairs_b64[:i]) + k)
+                                                             for k in range(len(pr)))) for i, pr in enumerate(pairs_b64))
+    res, _ = _ask(client, "You check camera shots from a video for a social media carousel.",
+                  "These stills come from the camera angles of one video (%s). For each angle: ok = a talking-head shot "
+                  "where the person is fully in frame (head and shoulders, not cut off by the edge), facing roughly "
+                  "toward the camera, and the shot is about them. Not ok: writing at a desk or on paper, at a whiteboard, "
+                  "a wide or overhead shot of a table or product, a cutaway, or the person pushed into a corner. "
+                  "issue = a few words, or ''." % groups, ANGLES, effort="low", images=imgs)
+    return res["angles"]
+
+
 def stub_drafts(fixtures):
     """No API key: use existing plans (e.g. the imported carousels) as drafts, with neutral scores."""
     out = []

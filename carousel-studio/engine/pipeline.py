@@ -107,9 +107,12 @@ def wanted(data, names, slide_i, pos, panel):
         person = data["people"][0]["id"]
     p = next((x for x in data["people"] if x["id"] == person), None)
     angle = None
-    if p and len(p.get("angles", [])) >= 2:
-        # one person, two angles: top on the main camera, bottom on the second, every slide
-        angle = p["angles"][0 if pos == "top" else 1]["id"]
+    usable = [a for a in (p or {}).get("angles", []) if a.get("usable", a.get("framed", True))]
+    if len(usable) >= 2:
+        # one person, two good angles: top on the main camera, bottom on the second, every slide
+        angle = usable[0 if pos == "top" else 1]["id"]
+    elif usable and len(p.get("angles", [])) >= 2:
+        angle = usable[0]["id"]          # the other camera is a desk/whiteboard/cutaway shot: never use it
     return person, angle
 
 

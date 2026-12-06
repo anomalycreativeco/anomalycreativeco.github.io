@@ -157,6 +157,9 @@ def candidates(cap, data, panel, person=None, angle=None, n=12, pads=(0.4, 3, 8,
         good = 0
         for r in raw:
             r["score"], r["flags"] = judge(r["m"], base)
+            for fl in S.framing_flags(data, r["face"]):      # whiteboard, desk, half out of shot
+                r["flags"].append(fl)
+                r["score"] -= 80
             if r["text"]:
                 r["flags"].append("Text on screen")
                 r["score"] -= 60
@@ -186,6 +189,9 @@ def candidates(cap, data, panel, person=None, angle=None, n=12, pads=(0.4, 3, 8,
         base = baseline([r["m"] for r in raw if not angle or r["face"]["angle"] == angle] or [r["m"] for r in raw])
         for r in raw:
             r["score"], r["flags"] = judge(r["m"], base)
+            for fl in S.framing_flags(data, r["face"]):      # whiteboard, desk, half out of shot
+                r["flags"].append(fl)
+                r["score"] -= 80
             if r["text"]:
                 r["flags"].append("Text on screen")
                 r["score"] -= 60

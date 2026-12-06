@@ -540,6 +540,7 @@ class Runner:
         import textcheck as T
         import render as R
         v = self.db.get("carouselVideos/" + vid)
+        self.vet_angles(vid, v, path, data)
         names = self.names(ccfg, cast)
         labels = {}
         if len(cast["people"]) >= 2:
@@ -685,7 +686,51 @@ class Runner:
         if not path or not os.path.exists(path):
             raise RuntimeError("The source video isn't on this Mac any more. Run the video again to download it.")
         data, _ = S.scan(path)
+        self.vet_angles(c["videoId"], v, path, data)
         return v, path, data, P.transcribe(path)
+
+    def vet_angles(self, vid, v, path, data):
+        """Mark each camera angle usable or not (sets angle["usable"]). Claude looks once per video at two stills
+        per angle and turns down desk, writing, whiteboard and cutaway shots; the answer is kept on the video.
+        Without a key, or if the look fails, the framing rule from the scan decides (face centred, not cut off)."""
+        import scan as S
+        import faces as F
+        import stories as SY
+        import cv2
+        seen = dict(v.get("angleOk") or {})
+        key = lambda a: "v%s:%s" % (S.SCAN_VERSION, a["id"])
+        angles = [a for p in data.get("people", []) for a in p.get("angles", [])]
+        todo = [a for a in angles if key(a) not in seen]
+        if todo and self.api_key and len(angles) >= 2:
+            try:
+                cap = cv2.VideoCapture(path)
+                pairs, asked = [], []
+                for a in todo:
+                    ts = sorted(f["t"] for f in data.get("faces", []) if f.get("angle") == a["id"])
+                    shots = []
+                    for t in [ts[len(ts) // 3], ts[2 * len(ts) // 3]] if ts else []:
+                        fr = F.grab(cap, float(t))
+                        if fr is not None:
+                            h, w = fr.shape[:2]
+                            shots.append(base64.b64encode(F.jpeg(cv2.resize(fr, (640, int(640 * h / w))), 75)).decode())
+                    if shots:
+                        pairs.append(shots)
+                        asked.append(a)
+                if pairs:
+                    for r in SY.angle_check(self.api_key, pairs):
+                        if 0 <= r["index"] < len(asked):
+                            seen[key(asked[r["index"]])] = {"ok": bool(r["ok"]), "issue": r.get("issue", "")}
+                    self.vset(vid, angleOk=seen)
+                    log("camera angles checked: %s" % ", ".join("%s %s" % (k.split(":")[1], "ok" if x["ok"] else "skip (%s)" % x["issue"])
+                                                               for k, x in seen.items()))
+            except Exception as e:  # noqa: fall back to the framing rule
+                log("camera angle check skipped: %s" % e)
+        for a in angles:
+            verdict = seen.get(key(a))
+            a["usable"] = verdict["ok"] if verdict else a.get("framed", True)
+        if angles and not any(a["usable"] for a in angles):
+            for a in angles:              # never leave a video with nothing to pick from
+                a["usable"] = True
 
     def job_render(self, job):
         """After an edit in the hub: re-check copy, re-pick frames where text changed or asked, render."""
