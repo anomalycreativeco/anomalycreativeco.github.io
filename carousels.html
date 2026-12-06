@@ -353,7 +353,8 @@ pre.log{white-space:pre-wrap;font-size:12px;color:var(--mid);max-height:260px;ov
       <div class="card" style="margin-top:14px"><h2>Slack</h2>
         <div class="row" style="align-items:flex-end;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--line)"><div class="f" style="flex:1;min-width:220px"><label for="nCh">All Carousel Studio messages go to (every client; empty = each client's own channel below)</label><input id="nCh" placeholder="#api-notifications"></div><button class="btn sm" id="nSave">Save</button><span class="small muted" id="nSaved"></span></div>
         <div class="fields">
-        <div class="f"><label for="cCh">This client's channel (used only when the box above is empty)</label><input id="cCh" placeholder="#client-channel"></div>
+        <div class="f" id="cChWrap"><label for="cCh">This client's channel (used only when the box above is empty)</label><input id="cCh" placeholder="#client-channel"></div>
+        <div class="f" id="cChAll"><label>Posts in</label><p class="small" style="margin:10px 0 0" id="cChAllTxt"></p></div>
         <div class="f"><label for="cSl">Send</label><select id="cSl"><option value="batch">One message per batch of uploads</option><option value="off">Don't post</option></select></div>
         <div class="f w"><label>Message preview</label><div class="msg" id="cMsg"></div></div>
       </div><p class="small muted" style="margin:10px 0 0">Posted by the studio's Slack app after the upload finishes, never before. Approvals within a few minutes of each other go out as one message.</p></div>
@@ -1004,6 +1005,9 @@ function preview(){
   const ex=tps.length?tps:["First topic","Second topic"];
   $("#cMsg").textContent=`${notifyAll()?`Carousel Studio · ${clientName(S.client)}\n`:""}${ex.length} carousels have been uploaded to ${out||"(no folder set)"}:\n${ex.map(t=>"• "+t).join("\n")}`;
   if(document.activeElement!==$("#nCh"))$("#nCh").value=notifyAll();
+  // with a studio-wide channel set, each client's own channel isn't used: don't show it
+  $("#cChWrap").hidden=!!notifyAll();$("#cChAll").hidden=!notifyAll();
+  $("#cChAllTxt").textContent=notifyAll()?`${notifyAll()}, like every client (set above)`:"";
 }
 $("#s-clients").addEventListener("input",()=>{cfgDirty=true;preview();});
 $("#cfgTabs").onclick=async e=>{
