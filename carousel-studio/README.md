@@ -33,7 +33,7 @@ stills stacked per slide, one transcript line on each. Slides only: no captions 
    frame from near its line; Claude's panel look swaps one from elsewhere for the next calm frame.
    MediaPipe's face landmarker reads each candidate:
    eyes closed or half shut, mid-word, odd expression, looking away (relative to that camera),
-   eyes down, blur, text on screen. Slide 1 shows both people, or both angles of one person;
+   eyes down, blur. (Sources are stripped files, so on-screen text isn't checked.) Slide 1 shows both people, or both angles of one person;
    later panels show whoever says the line, and one person's two angles alternate top and bottom.
    Only talking-head shots where the person is fully in frame: Claude looks once per video at two
    stills of each camera angle and turns down desk, writing, whiteboard and cutaway angles (kept on

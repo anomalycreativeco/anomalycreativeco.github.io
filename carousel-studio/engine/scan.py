@@ -362,10 +362,10 @@ def analyse(samples, faces, embs, fw, fh, box, gray=None):
             rel = a["face_w"] / crop_w
             z = float(np.clip((0.16 if tiles else 0.12) / max(rel, 1e-3), 1.0, 1.25 if tiles else 1.6))
             a["zoom"] = 1.0 if z < 1.12 else round(z, 2)
-    with_text = sum(1 for s in samples if s["text"] and s["faces"])
-    with_face = sum(1 for s in samples if s["faces"])
     return {"people": people, "layout": layout, "tiles": tiles, "content_box": box,
-            "avoid_text": with_face > 0 and with_text / with_face >= 0.15}
+            # off: source videos are stripped (no captions or graphics, Daniel 2026-12-05), and the detector
+            # mistook white shirts and paper on the desk for captions. burned_text() stays for reference.
+            "avoid_text": False}
 
 
 def classify(frame, data, wanted_person=None):
