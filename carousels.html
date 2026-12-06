@@ -282,7 +282,7 @@ pre.log{white-space:pre-wrap;font-size:12px;color:var(--mid);max-height:260px;ov
   <h1>Create carousels</h1>
   <p class="sub">Pick a client and a finished video. Everything after that runs on the studio Mac: download, transcribe, find people and angles, find and rank stories, pick calm frames, render.</p>
   <div class="card" style="max-width:860px">
-    <div class="clients" id="clientChips"></div>
+    <div class="f" style="max-width:340px;margin-bottom:14px"><label for="clientSel">Client</label><select class="inp" id="clientSel"></select></div>
     <div class="row" style="justify-content:space-between"><p class="small muted" id="srcPath" style="margin:0 0 10px"></p><button class="btn ghost sm" id="srcRefresh">Refresh list</button></div>
     <div class="vids" id="vids"></div>
     <div style="margin-top:10px;display:grid;gap:8px">
@@ -467,6 +467,7 @@ const isApprover=()=>isOwner()||(S.access.approvers||[]).map(x=>x.toLowerCase())
 const thumbCols=n=>n<=7?Math.max(n,4):Math.ceil(n/Math.ceil(n/7));   // one row up to 7 slides, then even rows of at most 7
 const isManager=()=>isOwner()||["manager","admin"].includes(S.role);   // the hub's roles/{email}: reorders the line
 const stamp=()=>Date.now();
+const DEFAULT_CLIENT="josh";      // Create opens on Josh Holyfield
 const clientName=k=>(S.clients[k]||{}).name||k;
 const videoTitle=v=>v?(v.title||(v.source||{}).name||v.id):"";
 const carsOf=vid=>S.carousels.filter(c=>c.videoId===vid);
@@ -476,7 +477,7 @@ function toast(msg){const l=$("#loadErr");l.textContent=msg;l.hidden=false;setTi
 function start(){
   DB.watchDoc("carouselSettings/access",a=>{S.access=a||{approvers:[]};render();});
   if(!LOCAL)DB.watchDoc("roles/"+USER_EMAIL,r=>{S.role=(r||{}).role||null;renderStart();});
-  DB.watchCol("carouselClients",cs=>{S.clients={};cs.forEach(c=>S.clients[c.id]=c);if(S.wantClient&&S.clients[S.wantClient]){S.client=S.wantClient;S.wantClient=null;}if(!S.client||!S.clients[S.client])S.client=Object.keys(S.clients).sort()[0]||null;watchSource();render();});
+  DB.watchCol("carouselClients",cs=>{S.clients={};cs.forEach(c=>S.clients[c.id]=c);if(S.wantClient&&S.clients[S.wantClient]){S.client=S.wantClient;S.wantClient=null;}if(!S.client||!S.clients[S.client])S.client=S.clients[DEFAULT_CLIENT]?DEFAULT_CLIENT:Object.keys(S.clients).sort()[0]||null;watchSource();render();});
   DB.watchCol("carouselVideos",vs=>{S.videos=vs.sort((a,b)=>ms(b.updatedAt)-ms(a.updatedAt));render();});
   DB.watchCol("carousels",cs=>{S.carousels=cs;render();});
   DB.watchDoc("carouselRunner/status",r=>{S.runner=r;renderMac();renderStart();});
@@ -557,7 +558,7 @@ const STATUS_TXT={queued:"Queued",downloading:"Downloading",transcribing:"Transc
 function renderStart(){
   if(S.screen!=="home"&&S.screen!=="create")return;     // draws both: Home's line and list, Create's picker
   const keys=Object.keys(S.clients).sort((a,b)=>clientName(a).localeCompare(clientName(b)));
-  $("#clientChips").innerHTML=keys.map(k=>`<button class="cl${k===S.client?" on":""}" data-k="${esc(k)}">${esc(clientName(k))}</button>`).join("")||`<span class="muted">No clients yet.</span>`;
+  $("#clientSel").innerHTML=keys.map(k=>`<option value="${esc(k)}"${k===S.client?" selected":""}>${esc(clientName(k))}</option>`).join("")||`<option value="">No clients yet</option>`;
   const c=S.clients[S.client]||{};
   const src=S.source[S.client];
   $("#srcPath").textContent=src&&src.link?`Frame.io · ${src.linkPath||"pasted folder"} (pasted link). Refresh list goes back to the usual folders.`:(c.source||{}).paths?`Frame.io · ${(c.source.project||c.name)} / ${(c.source.paths||[]).map(p=>p.replace("{Month YYYY}",monthName())).join("  then  ")}`:"";
@@ -677,7 +678,7 @@ function endDrag(){
 $("#upnext").addEventListener("pointerup",endDrag);$("#upnext").addEventListener("pointercancel",endDrag);
 function castLine(cast){const p=cast.people||[];if(!p.length)return "";const ang=p.map(x=>(x.angles||[]).length);
   return `${p.length} ${p.length===1?"person":"people"}, ${p.length===1?`${ang[0]} camera angle${ang[0]===1?"":"s"}`:cast.layout==="split"?"side by side":"one at a time"}`;}
-$("#clientChips").onclick=e=>{const b=e.target.closest(".cl");if(!b)return;S.client=b.dataset.k;pickedFile=null;watchSource();renderStart();};
+$("#clientSel").onchange=e=>{S.client=e.target.value;pickedFile=null;watchSource();renderStart();};
 $("#vids").onchange=e=>{pickedFile=e.target.value;$("#yt").value="";renderStart();};
 $("#yt").oninput=()=>{if($("#yt").value.trim())pickedFile=null;renderStart();};$("#localPath").oninput=renderStart;
 $("#srcRefresh").onclick=async()=>{await queue({type:"list_source",client:S.client});$("#srcRefresh").textContent="Asked the studio Mac";setTimeout(()=>$("#srcRefresh").textContent="Refresh list",4000);};
