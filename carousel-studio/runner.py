@@ -42,6 +42,14 @@ APPROVERS = OWNERS + ["tyler@anomalycreativestudio.com"]
 
 LOG = []
 STATE = {"job": None, "started": time.time(), "last_beat": 0}
+UPLOAD_LOCK = threading.Lock()       # one upload at a time
+DEFAULT_NOTIFY = "#api-notifications"   # where hub tools post, unless client settings say otherwise
+SLACK_WHY = {"not_in_channel": "the Carousel Studio app isn't in that channel. In Slack, open the channel and type /invite @Carousel Studio",
+             "channel_not_found": "Slack can't find that channel (or the app can't see it). Check the channel name under Clients, and invite @Carousel Studio if it's private or shared",
+             "is_archived": "that Slack channel is archived",
+             "invalid_auth": "the Slack token on the studio Mac stopped working; put a new one on the studio Mac's settings page",
+             "token_revoked": "the Slack token on the studio Mac was revoked; put a new one on the studio Mac's settings page",
+             "missing_scope": "the Slack app is missing a permission (chat:write)"}
 
 
 def log(msg):
@@ -928,9 +936,17 @@ class Runner:
         c = self.db.get("carousels/" + job["carouselId"])
         if c.get("status") != "approved":       # already uploaded (a second press of Retry upload), or un-approved
             return {"skipped": c.get("status")}
+        self.cset(job["carouselId"], error=None)  # Retry upload: clear the old error so upload() takes it
         self.upload(job["carouselId"], c, self.client(c["client"]))
 
     def upload(self, cid, c, ccfg):
+        with UPLOAD_LOCK:
+            c = self.db.get("carousels/" + cid) or {}
+            if c.get("status") != "approved" or c.get("error"):
+                return                       # already taken care of, or waiting for someone to press Retry upload
+            self._upload(cid, c, ccfg)
+
+    def _upload(self, cid, c, ccfg):
         import pipeline as P
         if (c.get("approved") or {}).get("hash") != c.get("hash"):
             self.cset(cid, status="review", approved=None, error="Changed after approval; approve again.")
@@ -983,19 +999,34 @@ class Runner:
             if not q.get("items") or stamp() - (q.get("last") or 0) < self.c["slack_quiet_s"] * 1000:
                 continue
             ccfg = self.client(key)
-            sl = ccfg.get("slack") or {}
+            sl = dict(ccfg.get("slack") or {})
             n = len(q["items"])
             text = "%d carousel%s %s been uploaded to <%s|%s>:\n%s" % (
                 n, "" if n == 1 else "s", "has" if n == 1 else "have", q["url"], q["path"],
                 "\n".join("• " + i["topic"] for i in q["items"]))
-            if sl.get("mode", "batch") != "off" and sl.get("channel"):
-                if not self.slack_token:
-                    log("Slack not set up on this Mac; message not sent: " + text.replace("\n", " "))
-                elif self.local:
-                    log("[local test] would post to %s: %s" % (sl["channel"], text.replace("\n", " | ")))
-                else:
-                    self.slack_post(sl["channel"], text)
-            self.db.set("carouselSlackQueue/" + key, {"items": [], "last": stamp(), "sent": stamp(), "lastText": text})
+            # one studio-wide channel for every hub tool (hub: client settings → Slack), unless set to empty
+            note = self.db.get("carouselSettings/notify") or {}
+            everyone = note["slackChannel"] if "slackChannel" in note else DEFAULT_NOTIFY
+            if everyone:
+                sl["channel"] = everyone
+                text = "*Carousel Studio · %s*\n%s" % (ccfg.get("name") or key, text)
+            err = None
+            if sl.get("mode", "batch") == "off" or not sl.get("channel"):
+                pass                         # Slack off for this client: nothing to send
+            elif not self.slack_token:
+                err = "Slack isn't set up on the studio Mac (no token on its settings page)"
+            elif self.local:
+                log("[local test] would post to %s: %s" % (sl["channel"], text.replace("\n", " | ")))
+            else:
+                code = self.slack_post(sl["channel"], text)
+                if code:
+                    err = "Slack didn't post to %s: %s" % (sl["channel"], SLACK_WHY.get(code, code))
+            if err:
+                # keep the batch and try again after the next quiet spell; the hub shows why
+                log(err)
+                self.db.set("carouselSlackQueue/" + key, dict(q, last=stamp(), error=err, errorAt=stamp()))
+            else:
+                self.db.set("carouselSlackQueue/" + key, {"items": [], "last": stamp(), "sent": stamp(), "lastText": text, "error": None})
 
     def slack_post(self, channel, text):
         req = urllib.request.Request("https://slack.com/api/chat.postMessage",
@@ -1004,9 +1035,9 @@ class Runner:
         with urllib.request.urlopen(req, timeout=30) as r:
             res = json.load(r)
         if not res.get("ok"):
-            log("Slack refused the message: %s" % res.get("error"))
-        else:
-            log("posted to %s" % channel)
+            return res.get("error") or "refused"
+        log("posted to %s" % channel)
+        return None
 
     # ---------------------------------------------------------- storage
     def room_for(self, size):

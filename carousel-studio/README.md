@@ -47,7 +47,10 @@ stills stacked per slide, one transcript line on each. Slides only: no captions 
 7. **Review and approve** (hub). One sheet per video. Approvers: `carouselSettings/access`.
    Decline drops a carousel; its reasons teach the grader.
 8. **Upload and tell Slack** (M3). Into the client's output folder, one folder per carousel named
-   by topic, files `topic-01.png …`. One Slack message per batch in the client's channel.
+   by topic, files `topic-01.png …`. One Slack message per batch, headed "Carousel Studio · client",
+   in the studio-wide notifications channel (#api-notifications; client settings → Slack, where
+   emptying it falls back to each client's own channel). A refused post is kept, retried every few
+   minutes, and its reason shows under Review.
 
 ## Checks
 

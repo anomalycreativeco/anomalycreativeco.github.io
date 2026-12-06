@@ -350,8 +350,10 @@ pre.log{white-space:pre-wrap;font-size:12px;color:var(--mid);max-height:260px;ov
         <div class="f"><label for="cType">File type</label><select id="cType"><option value="png">PNG</option><option value="jpg">JPG</option></select></div>
         <div class="f"><label for="cWhen">When</label><select id="cWhen"><option value="approve">As soon as it's approved</option><option value="manual">When someone presses Upload</option></select></div>
       </div><div class="row" style="margin-top:10px"><button class="btn sm" id="cCheck">Check folder link</button></div></div>
-      <div class="card" style="margin-top:14px"><h2>Slack</h2><div class="fields">
-        <div class="f"><label for="cCh">Post in</label><input id="cCh" placeholder="#client-channel"></div>
+      <div class="card" style="margin-top:14px"><h2>Slack</h2>
+        <div class="row" style="align-items:flex-end;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--line)"><div class="f" style="flex:1;min-width:220px"><label for="nCh">All Carousel Studio messages go to (every client; empty = each client's own channel below)</label><input id="nCh" placeholder="#api-notifications"></div><button class="btn sm" id="nSave">Save</button><span class="small muted" id="nSaved"></span></div>
+        <div class="fields">
+        <div class="f"><label for="cCh">This client's channel (used only when the box above is empty)</label><input id="cCh" placeholder="#client-channel"></div>
         <div class="f"><label for="cSl">Send</label><select id="cSl"><option value="batch">One message per batch of uploads</option><option value="off">Don't post</option></select></div>
         <div class="f w"><label>Message preview</label><div class="msg" id="cMsg"></div></div>
       </div><p class="small muted" style="margin:10px 0 0">Posted by the studio's Slack app after the upload finishes, never before. Approvals within a few minutes of each other go out as one message.</p></div>
@@ -476,6 +478,11 @@ const thumbCols=n=>n<=7?Math.max(n,4):Math.ceil(n/Math.ceil(n/7));   // one row 
 const isManager=()=>isOwner()||["manager","admin"].includes(S.role);   // the hub's roles/{email}: reorders the line
 const stamp=()=>Date.now();
 const DEFAULT_CLIENT="josh";      // Create opens on Josh Holyfield
+/* Where Slack messages go: one studio-wide channel for every hub tool (#api-notifications unless changed in
+   client settings), or each client's own channel when that's set to empty. Same rule as the runner. */
+const DEFAULT_NOTIFY="#api-notifications";
+const notifyAll=()=>S.notify&&"slackChannel" in S.notify?S.notify.slackChannel:DEFAULT_NOTIFY;
+const slackChannelFor=k=>notifyAll()||((S.clients[k]||{}).slack||{}).channel||"";
 const clientName=k=>(S.clients[k]||{}).name||k;
 const videoTitle=v=>v?(v.title||(v.source||{}).name||v.id):"";
 const carsOf=vid=>S.carousels.filter(c=>c.videoId===vid);
@@ -484,6 +491,8 @@ function toast(msg){const l=$("#loadErr");l.textContent=msg;l.hidden=false;setTi
 
 function start(){
   DB.watchDoc("carouselSettings/access",a=>{S.access=a||{approvers:[]};render();});
+  DB.watchDoc("carouselSettings/notify",n=>{S.notify=n;render();});
+  DB.watchCol("carouselSlackQueue",qs=>{S.slackQ={};qs.forEach(q=>S.slackQ[q.id]=q);render();});
   if(!LOCAL)DB.watchDoc("roles/"+USER_EMAIL,r=>{S.role=(r||{}).role||null;renderStart();});
   DB.watchCol("carouselClients",cs=>{S.clients={};cs.forEach(c=>S.clients[c.id]=c);if(S.wantClient&&S.clients[S.wantClient]){S.client=S.wantClient;S.wantClient=null;}if(!S.client||!S.clients[S.client])S.client=S.clients[DEFAULT_CLIENT]?DEFAULT_CLIENT:Object.keys(S.clients).sort()[0]||null;watchSource();render();});
   DB.watchCol("carouselVideos",vs=>{S.videos=vs.sort((a,b)=>ms(b.updatedAt)-ms(a.updatedAt));render();});
@@ -778,7 +787,7 @@ function renderReview(){
   const ap=isApprover();
   $("#apAll").hidden=!ap;
   const cl=S.clients[v.client]||{},out=cl.output||{};
-  $("#rvNote").textContent=(ap?`Approving as ${USER_EMAIL}. `:`Only ${(S.access.approvers||[]).join(", ")} can approve. `)+(out.when==="manual"?"Approved carousels upload when someone presses Upload.":`Approving uploads to ${(out.folderPath||out.folder||"the client's folder").replace("{Month YYYY}",monthName())} and posts one Slack message per batch in ${(cl.slack||{}).channel||"the client's channel"}.`);
+  $("#rvNote").textContent=(ap?`Approving as ${USER_EMAIL}. `:`Only ${(S.access.approvers||[]).join(", ")} can approve. `)+(out.when==="manual"?"Approved carousels upload when someone presses Upload.":`Approving uploads to ${(out.folderPath||out.folder||"the client's folder").replace("{Month YYYY}",monthName())} and ${(cl.slack||{}).mode==="off"?"doesn't post to Slack for this client":`posts one Slack message per batch in ${slackChannelFor(v.client)||"(no channel set)"}`}.`)+(((S.slackQ||{})[v.client]||{}).error?` Last Slack message didn't go out: ${S.slackQ[v.client].error}. It tries again every few minutes.`:"");
   if(S.edit&&cs.some(c=>c.id===S.edit))loadTranscript(v);
 }
 function rowActions(c,ap){
@@ -812,7 +821,7 @@ function drawSheet(){
     return `<article class="car${["approved","uploading","uploaded"].includes(c.status)?" ap":["declined","skipped"].includes(c.status)?" dc":""}${d.open?" dco":""}" data-id="${esc(c.id)}">
       <div class="ct"><div><p><b>${i+1}. ${esc(c.topic)}</b> <span class="muted small">${esc(c.thread&&c.thread!==c.topic?c.thread:"")}</span></p>${rating(c)}<div class="row" style="margin-top:8px">${chips}</div></div><div class="acts">${rowActions(c,ap)}</div></div>
       <div class="thumbs" style="--cols:${thumbCols(c.slideCount||c.slides.length)}">${Array.from({length:c.slideCount||c.slides.length},(_,n)=>`<button class="th" data-c="${esc(c.id)}" data-n="${n}">${pv[n]?`<img src="${safeImg(pv[n].img)}" alt="${esc(c.topic)}, slide ${n+1}" loading="lazy">`:""}${flagged.has(n)?`<span class="fl">!</span>`:""}</button>`).join("")}</div>
-      <div class="dnote"><span class="small muted">Why? (optional, teaches the ranking)</span>${WHY.map(w=>`<button class="why${d.reasons.includes(w)?" on":""}" data-why="${esc(w)}">${esc(w)}</button>`).join("")}<input class="inp" style="flex:1;min-width:180px" placeholder="Anything else" data-note="${esc(c.id)}" value="${esc(d.note||"")}"><button class="btn go sm" data-decgo="${esc(c.id)}">Decline</button></div>
+      <div class="dnote"><span class="small muted">Why? (optional, teaches the ranking)</span>${WHY.map(w=>`<button class="why${d.reasons.includes(w)?" on":""}" data-why="${esc(w)}">${esc(w)}</button>`).join("")}<input class="inp" style="flex:1;min-width:180px" placeholder="Anything else" data-note="${esc(c.id)}" value="${esc(d.note||"")}"><button class="btn go sm" data-decgo="${esc(c.id)}">Submit</button></div>
       ${S.edit===c.id?editor(c,pv):""}
     </article>`;
   }).join("")||`<div class="empty">${v.status==="ready"?"No story in this video cleared the bar. Check the list below.":"Carousels appear here as the studio Mac finishes them."}</div>`;
@@ -920,9 +929,10 @@ $("#sheet").addEventListener("click",async e=>{
   else if(D.dec){S.decl[c.id]={...(S.decl[c.id]||{reasons:[]}),open:!(S.decl[c.id]||{}).open};drawSheet();}
   else if(D.why){const d=S.decl[c.id];d.reasons.includes(D.why)?d.reasons.splice(d.reasons.indexOf(D.why),1):d.reasons.push(D.why);drawSheet();}
   else if(D.decgo){const d=S.decl[c.id]||{reasons:[]};const note=(t.parentElement.querySelector("[data-note]")||{}).value||"";
+    delete S.decl[c.id];if(S.edit===c.id)S.edit=null;    // close the panel first: the declined card redraws as soon as it's saved
     await DB.update("carousels/"+c.id,{status:"declined",decline:{reasons:d.reasons,note,by:USER_EMAIL,at:stamp()},updatedAt:stamp()});
     await DB.add("carouselLearning",{client:c.client,carouselId:c.id,decision:"declined",reasons:d.reasons,note,topic:c.topic,hook:plain((c.slides[0]||{}).top?.text),by:USER_EMAIL,at:stamp()});
-    delete S.decl[c.id];if(S.edit===c.id)S.edit=null;}
+    drawSheet();}
   else if(D.undo){await DB.update("carousels/"+c.id,{status:c.status==="skipped"?(c.prevStatus||"review"):"review",prevStatus:null,approved:null,decline:null,updatedAt:stamp()});}
   else if(D.skip){await DB.update("carousels/"+c.id,{status:"skipped",prevStatus:c.status,updatedAt:stamp()});S.edit=null;}
   else if(D.up){t.disabled=true;t.textContent="Asked the studio Mac";await queue({type:"upload",carouselId:c.id});}
@@ -979,7 +989,7 @@ function renderClients(){
   $("#cPer").value=O.perCarousel||"topic";$("#cNaming").value=O.naming||"slug-nn";$("#cType").value=O.fileType||"png";$("#cWhen").value=O.when||"approve";
   $("#cCh").value=SL.channel||"";$("#cSl").value=SL.mode||"batch";
   $("#cRules").value=(c.rules||[]).join("\n");$("#cBio").value=c.bio||"";$("#cGloss").value=[...(c.terms||[]),...Object.entries(c.glossary||{}).map(([a,b])=>`${a} = ${b}`)].join("\n");
-  const ro=!isOwner();$$("#s-clients input,#s-clients select,#s-clients textarea").forEach(x=>x.disabled=ro);$("#cSave").hidden=ro;$("#cCheck").hidden=ro;
+  const ro=!isOwner();$$("#s-clients input,#s-clients select,#s-clients textarea").forEach(x=>x.disabled=ro);$("#cSave").hidden=ro;$("#cCheck").hidden=ro;$("#nSave").hidden=ro;
   $("#cSaveMsg").textContent=ro?"Only owners can change client settings.":"";
   preview();
 }
@@ -992,7 +1002,8 @@ function preview(){
   const out=($("#cOut").value.startsWith("http")?(S.clients[S.client]?.output?.folderPath||"the client's folder"):$("#cOut").value).replace("{Month YYYY}",monthName());
   const tps=S.carousels.filter(x=>x.client===S.client).sort((a,b)=>ms(b.updatedAt)-ms(a.updatedAt)).slice(0,3).map(x=>x.topic);
   const ex=tps.length?tps:["First topic","Second topic"];
-  $("#cMsg").textContent=`${ex.length} carousels have been uploaded to ${out||"(no folder set)"}:\n${ex.map(t=>"• "+t).join("\n")}`;
+  $("#cMsg").textContent=`${notifyAll()?`Carousel Studio · ${clientName(S.client)}\n`:""}${ex.length} carousels have been uploaded to ${out||"(no folder set)"}:\n${ex.map(t=>"• "+t).join("\n")}`;
+  if(document.activeElement!==$("#nCh"))$("#nCh").value=notifyAll();
 }
 $("#s-clients").addEventListener("input",()=>{cfgDirty=true;preview();});
 $("#cfgTabs").onclick=async e=>{
@@ -1012,6 +1023,12 @@ $("#cSave").onclick=async()=>{
     rules:$("#cRules").value.split("\n").map(x=>x.trim()).filter(Boolean),glossary:gl,terms,bio:$("#cBio").value.trim(),updatedAt:stamp(),updatedBy:USER_EMAIL};
   try{await DB.set("carouselClients/"+S.client,data,true);cfgDirty=false;$("#cSaveMsg").textContent="Saved.";if(outVal.startsWith("http")&&outVal!==(c.output||{}).folder)await queue({type:"resolve_folder",client:S.client,url:outVal});}
   catch(e){$("#cSaveMsg").textContent="Couldn't save: "+(e.code||e.message);}
+};
+$("#nSave").onclick=async()=>{
+  if(!isOwner())return;
+  const ch=$("#nCh").value.trim();
+  try{await DB.set("carouselSettings/notify",{slackChannel:ch,updatedAt:stamp(),updatedBy:USER_EMAIL},true);$("#nSaved").textContent=ch?`Saved: everything goes to ${ch}`:"Saved: each client's own channel";}
+  catch(err){$("#nSaved").textContent="Couldn't save: "+(err.message||err);}
 };
 $("#cCheck").onclick=async()=>{const u=$("#cOut").value.trim();if(!u.startsWith("http"))return($("#cOutR").textContent="Paths are checked when the first carousel uploads; links can be checked now.");await queue({type:"resolve_folder",client:S.client,url:u});$("#cOutR").textContent="Asked the studio Mac to check this link…";};
 
