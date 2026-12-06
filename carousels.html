@@ -35,11 +35,13 @@ a{color:inherit}
 .topprog .tpq{white-space:nowrap}
 /* contact sheet: every carousel of the video as text, to read before scrolling */
 details.contact{margin:0 0 14px}
-details.contact>summary{cursor:pointer;color:var(--mid);font-weight:600;padding:6px 0}
+details.contact>summary{cursor:pointer;font-size:19px;font-weight:700;letter-spacing:-.01em;padding:4px 0 6px}
 .cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px;margin-top:6px;align-items:start}
 .cs{text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;cursor:pointer;display:block;width:100%}
 .cs:hover{border-color:color-mix(in srgb,var(--yel) 50%,var(--line))}
 .cs.ap{border-color:color-mix(in srgb,var(--sage) 60%,transparent)}.cs.dc{opacity:.55}
+.cs .cst{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;align-items:start}
+.cs .cst img,.cs .cst .ph{width:96px;aspect-ratio:4/5;object-fit:cover;border-radius:8px;background:var(--card2);display:block}
 .cs .csh{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
 .cs .csh em{font-style:normal;font-weight:750;font-size:15px}
 .cs .css{font-size:12px;color:var(--mid);margin-top:2px}
@@ -150,7 +152,7 @@ mark{background:var(--yel);color:#141414;border-radius:4px;padding:0 3px}
 .trans time{display:block;font-size:11.5px;color:var(--faint)}
 details.miss{margin-top:16px}
 details.miss summary{cursor:pointer;color:var(--mid);font-weight:600;padding:8px 0}
-.mi{padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+.mi{padding:10px 0;border-top:1px solid var(--line);font-size:14px;scroll-margin-top:140px}
 .mi i{color:var(--amber);font-style:normal}
 /* frames */
 .frg{display:grid;grid-template-columns:200px minmax(0,1fr) 280px;gap:20px;align-items:start}
@@ -730,7 +732,10 @@ let rvPrev={},rvUnsubs={};
 function videoOptions(sel){
   const vs=S.videos.filter(v=>carsOf(v.id).length);
   if(S.wantVideo&&vs.some(v=>v.id===S.wantVideo)){S.video=S.wantVideo;S.wantVideo=null;}
-  if(vs.length&&(!S.video||!vs.some(v=>v.id===S.video)))S.video=vs[0].id;
+  if(vs.length&&(!S.video||!vs.some(v=>v.id===S.video))){
+    const waiting=vs.find(v=>v.status!=="archived"&&carsOf(v.id).some(c=>c.status==="review"));
+    S.video=(waiting||vs.find(v=>v.status!=="archived")||vs[0]).id;
+  }
   sel.innerHTML=vs.map(v=>`<option value="${esc(v.id)}"${v.id===S.video?" selected":""}>${esc(clientName(v.client))} · ${esc(videoTitle(v))}</option>`).join("");
 }
 $("#rvVideo").onchange=e=>{location.hash="review/"+encodeURIComponent(e.target.value);};
@@ -763,7 +768,7 @@ function renderReview(){
   if(S.wantEdit&&S.edit&&cs.some(c=>c.id===S.edit)){S.wantEdit=false;setTimeout(()=>{const el=$(`.car[data-id="${CSS.escape(S.edit)}"]`);if(el)el.scrollIntoView({block:"start"});},50);}
   drawSheet();
   $("#missWrap").hidden=!miss.length;$("#missSum").textContent=`${miss.length} didn't make it`;
-  $("#miss").innerHTML=miss.map(c=>`<div class="mi"><b>${esc(c.topic)}</b>${rating({...c,reason:""})}<i>${esc(((c.checks||{}).hard||[])[0]||c.reason||"Below the bar")}</i> <button class="btn ghost sm" data-rescue="${esc(c.id)}" style="margin-left:6px">Rescue</button></div>`).join("");
+  $("#miss").innerHTML=miss.map(c=>`<div class="mi" data-id="${esc(c.id)}"><b>${esc(c.topic)}</b>${rating({...c,reason:""})}<i>${esc(((c.checks||{}).hard||[])[0]||c.reason||"Below the bar")}</i> <button class="btn ghost sm" data-rescue="${esc(c.id)}" style="margin-left:6px">Rescue</button></div>`).join("");
   const ap=isApprover();
   $("#apAll").hidden=!ap;
   const cl=S.clients[v.client]||{},out=cl.output||{};
@@ -805,7 +810,7 @@ function drawSheet(){
       ${S.edit===c.id?editor(c,pv):""}
     </article>`;
   }).join("")||`<div class="empty">${v.status==="ready"?"No story in this video cleared the bar. Check the list below.":"Carousels appear here as the studio Mac finishes them."}</div>`;
-  drawContact(cs);
+  drawContact(cs,carsOf(v.id).filter(c=>c.status==="missed").sort((a,b)=>ORDER(a)-ORDER(b)));
   const a=cs.filter(c=>["approved","uploading","uploaded"].includes(c.status)).length;
   $("#apN").textContent=a?`${a} of ${cs.length} approved`:"";
   $("#apAll").disabled=!cs.some(c=>c.status==="review"&&passing(c));
@@ -814,18 +819,22 @@ function drawSheet(){
 /* Contact sheet: every carousel's lines as plain text, best first, to read the batch without scrolling.
    Tap one to jump to it. */
 const hlText=t=>esc(t||"").replace(/\{([^}]*)\}/g,"<mark>$1</mark>");
-function drawContact(cs){
-  $("#contactWrap").hidden=cs.length<2;
-  $("#contactSum").textContent=`Quick read · ${cs.length} carousels`;
+const pv0=c=>((rvPrev[c.id]||[])[0]||{}).img;
+function drawContact(cs,miss=[]){
+  $("#contactWrap").hidden=!cs.length&&!miss.length;
+  $("#contactSum").textContent=`Quick read · ${cs.length} carousel${cs.length===1?"":"s"}${miss.length?` · ${miss.length} below the bar`:""}`;
   const tone=v=>v>=8?"var(--sage)":v>=7?"var(--ink)":v>=6?"var(--amber)":"var(--red)";
-  const st=c=>KEEPERS.includes(c.status)?"Approved":c.status==="declined"?"Declined":c.status==="skipped"?"Skipped":c.status==="review"?(passing(c)?"Passes the checks":"Check the flags"):(c.status||"");
-  $("#contact").innerHTML=cs.map((c,i)=>{const t=(c.score||{}).total;
-    return `<button type="button" class="cs${KEEPERS.includes(c.status)?" ap":["declined","skipped"].includes(c.status)?" dc":""}" data-jump="${esc(c.id)}">
+  const st=c=>c.status==="missed"?"Below the bar: "+(((c.checks||{}).hard||[])[0]||c.reason||"score"):KEEPERS.includes(c.status)?"Approved":c.status==="declined"?"Declined":c.status==="skipped"?"Skipped":c.status==="review"?(passing(c)?"Passes the checks":"Check the flags"):(c.status||"");
+  $("#contact").innerHTML=[...cs,...miss].map((c,i)=>{const t=(c.score||{}).total;
+    return `<button type="button" class="cs${KEEPERS.includes(c.status)?" ap":["declined","skipped","missed"].includes(c.status)?" dc":""}" data-jump="${esc(c.id)}"${c.status==="missed"?" data-miss":""}>
+      <div class="cst">${pv0(c)?`<img src="${safeImg(pv0(c))}" alt="${esc(c.topic)}, slide 1" loading="lazy">`:`<span class="ph"></span>`}<div>
       <div class="csh"><b>${i+1}. ${esc(c.topic)}</b>${t!=null?`<em style="color:${tone(t)}">${Number(t).toFixed(1)}</em>`:""}</div>
-      <div class="css">${(c.slides||[]).length} slides · ${esc(st(c))}</div>
+      <div class="css">${(c.slides||[]).length} slides · ${esc(st(c))}</div></div></div>
       <ol>${(c.slides||[]).map(sl=>`<li><span>${hlText((sl.top||{}).text)}</span><span>${hlText((sl.bottom||{}).text)}</span></li>`).join("")}</ol></button>`;}).join("");
 }
-$("#contact").addEventListener("click",e=>{const b=e.target.closest("[data-jump]");if(!b)return;const el=$(`.car[data-id="${CSS.escape(b.dataset.jump)}"]`);if(el)el.scrollIntoView({behavior:"smooth",block:"start"});});
+$("#contact").addEventListener("click",e=>{const b=e.target.closest("[data-jump]");if(!b)return;
+  if(b.hasAttribute("data-miss"))$("#missWrap").open=true;      // stories below the bar live in "didn't make it"
+  const el=$(`.car[data-id="${CSS.escape(b.dataset.jump)}"], .mi[data-id="${CSS.escape(b.dataset.jump)}"]`);if(el)el.scrollIntoView({behavior:"smooth",block:"start"});});
 function rating(c){
   const sc=c.score||{};
   if(sc.total==null){
