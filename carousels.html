@@ -87,7 +87,11 @@ h2{font-size:19px;margin:0 0 10px;letter-spacing:-.01em}
 .ckb{flex:none;width:28px;height:28px;border-radius:8px;border:2px solid var(--faint);background:transparent;display:inline-grid;place-items:center;cursor:pointer;padding:0;color:transparent;font-size:16px;font-weight:800;line-height:1}
 .ckb:hover{border-color:var(--sage);color:var(--sage)}
 .ckb.on{background:var(--sage);border-color:var(--sage);color:var(--bg)}
-.ckb.fixed{cursor:default;opacity:.55}.chip.warn{color:var(--amber)}.chip.bad{color:var(--red)}
+.ckb.fixed{cursor:default;opacity:.55}
+.ckl{display:inline-flex;align-items:center;gap:8px;background:none;border:0;color:var(--ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer;padding:4px 2px}
+.ckl:hover .ckb{border-color:var(--sage);color:var(--sage)}
+.ckl.on .ckb{background:var(--sage);border-color:var(--sage);color:var(--bg)}
+.ckl:disabled{cursor:default;opacity:.6}.chip.warn{color:var(--amber)}.chip.bad{color:var(--red)}
 .note{font-size:12.5px;color:var(--faint);margin-top:14px}
 .muted{color:var(--mid)}.small{font-size:13.5px}
 .empty{color:var(--mid);padding:22px;text-align:center;background:var(--card);border-radius:18px}
@@ -321,7 +325,7 @@ pre.log{white-space:pre-wrap;font-size:12px;color:var(--mid);max-height:260px;ov
 <section class="screen" id="s-review">
   <div class="rhead">
     <div><h1 id="rvTitle">Review</h1><p class="sub" style="margin:0" id="rvSub"></p></div>
-    <div class="row"><select class="inp" id="rvVideo" style="max-width:300px" aria-label="Video"></select><span id="apN" class="muted small"></span><button class="btn go big" id="apAll">Approve all passing</button></div>
+    <div class="row"><select class="inp" id="rvVideo" style="max-width:300px" aria-label="Video"></select><span id="apN" class="muted small"></span><button type="button" class="ckl" id="rvDone" hidden><span class="ckb"><span>✓</span></span><span id="rvDoneTxt">Mark complete</span></button><button class="btn go big" id="apAll">Approve all passing</button></div>
   </div>
   <details class="contact" id="contactWrap" open hidden><summary id="contactSum">Quick read</summary><div class="cgrid" id="contact"></div></details>
   <div class="sheet" id="sheet"></div>
@@ -763,10 +767,13 @@ $("#jobs").onclick=async e=>{
   await doneClick(e);
 };
 $("#homeReview").onclick=doneClick;$("#homeDone").onclick=doneClick;
+/* Mark complete (Home checkbox or the Review header): moves a finished video to Completed; again moves it back. */
+async function toggleDone(id){const v=S.videos.find(x=>x.id===id);if(!v||!FIN(v))return;
+  await DB.update("carouselVideos/"+v.id,v.status==="complete"?{status:"ready",step:"",updatedAt:stamp()}:{status:"complete",step:"Marked complete by "+who1(USER_EMAIL),updatedAt:stamp()});}
 async function doneClick(e){
   const ar=e.target.closest("[data-arch]"),un=e.target.closest("[data-unarch]"),dl=e.target.closest("[data-delv]"),dn=e.target.closest("[data-done]");
   try{
-    if(dn){const v=S.videos.find(x=>x.id===dn.dataset.done);if(v)await DB.update("carouselVideos/"+v.id,v.status==="complete"?{status:"ready",step:"",updatedAt:stamp()}:{status:"complete",step:"Marked complete by "+who1(USER_EMAIL),updatedAt:stamp()});}
+    if(dn)await toggleDone(dn.dataset.done);
     if(ar)await DB.update("carouselVideos/"+ar.dataset.arch,{status:"archived",updatedAt:stamp()});
     if(un)await DB.update("carouselVideos/"+un.dataset.unarch,{status:"ready",updatedAt:stamp()});
     if(dl&&!dl.disabled&&isOwner()){
@@ -792,6 +799,7 @@ function videoOptions(sel){
   }
   sel.innerHTML=vs.map(v=>`<option value="${esc(v.id)}"${v.id===S.video?" selected":""}>${esc(clientName(v.client))} · ${esc(videoTitle(v))}</option>`).join("");
 }
+$("#rvDone").onclick=async()=>{try{await toggleDone(S.video);}catch(err){toast("Couldn't do that: "+(err.message||err));}};
 $("#rvVideo").onchange=e=>{location.hash="review/"+encodeURIComponent(e.target.value);};
 function flagsFor(c,slide,pos){
   const acc=((c.checks||{}).accuracy||[]).find(r=>r.slide===slide&&r.panel===pos);
@@ -831,6 +839,11 @@ function renderReview(){
   $("#miss").innerHTML=miss.map(c=>`<div class="mi" data-id="${esc(c.id)}"><b>${esc(c.topic)}</b>${rating({...c,reason:""})}<i>${esc(((c.checks||{}).hard||[])[0]||c.reason||"Below the bar")}</i> <button class="btn ghost sm" data-rescue="${esc(c.id)}" style="margin-left:6px">Rescue</button></div>`).join("");
   const ap=isApprover();
   $("#apAll").hidden=!ap;
+  const left=all.filter(c=>c.status==="review").length,rd=$("#rvDone");
+  rd.hidden=!FIN(v);rd.classList.toggle("on",v.status==="complete"||!left);rd.disabled=v.status!=="complete"&&!left;
+  $("#rvDoneTxt").textContent=v.status==="complete"?"Completed":left?"Mark complete":"All reviewed";
+  rd.setAttribute("aria-label",$("#rvDoneTxt").textContent);
+  rd.title=v.status==="complete"?`${v.step||"Marked complete"} ${when(v.updatedAt)}. Untick to move it back to Ready for review.`:left?`Moves this video to Completed on Home, with ${left} still unreviewed`:"Every carousel is approved or declined";
   const cl=S.clients[v.client]||{},out=cl.output||{};
   $("#rvNote").textContent=(ap?`Approving as ${USER_EMAIL}. `:`Only ${(S.access.approvers||[]).join(", ")} can approve. `)+(out.when==="manual"?"Approved carousels upload when someone presses Upload.":`Approving uploads to ${(out.folderPath||out.folder||"the client's folder").replace("{Month YYYY}",monthName())} and ${(cl.slack||{}).mode==="off"?"doesn't post to Slack for this client":`posts one Slack message per batch in ${slackChannelFor(v.client)||"(no channel set)"}`}.`)+(((S.slackQ||{})[v.client]||{}).error?` Last Slack message didn't go out: ${S.slackQ[v.client].error}. It tries again every few minutes.`:"");
   if(S.edit&&cs.some(c=>c.id===S.edit))loadTranscript(v);
