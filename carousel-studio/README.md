@@ -75,7 +75,13 @@ stills stacked per slide, one transcript line on each. Slides only: no captions 
 Look (text colour, highlight box/colour/none, font, size, lines, divider, last-slide line),
 Frame.io source folders, output folder (link, or path with `{Month YYYY}`), per-carousel folder,
 file naming and type, when to upload, Slack channel, rules, Whisper spellings. Nothing about
-cameras. Seeds for Josh Holyfield and Stephen Dunn are in `seed-clients.json`.
+cameras. Seeds for Josh Holyfield, Stephen Dunn and General are in `seed-clients.json`.
+
+General is for videos from any channel (say, a Modern Wisdom episode): Stephen's look with
+white text in Avenir Next Bold, no usual folder (paste a YouTube or Frame.io link), no Slack,
+and uploads only when someone presses Upload. `"general": true` makes the studio Mac skip its
+face memory, so every two-person video asks who the main speaker is (labelled Guest; the other
+is the Host). The runner adds any missing seeded client when it starts.
 
 ## Storage on the M3
 

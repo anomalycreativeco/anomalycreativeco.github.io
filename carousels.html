@@ -600,11 +600,13 @@ function renderStart(){
   $("#clientSel").innerHTML=keys.map(k=>`<option value="${esc(k)}"${k===S.client?" selected":""}>${esc(clientName(k))}</option>`).join("")||`<option value="">No clients yet</option>`;
   const c=S.clients[S.client]||{};
   const src=S.source[S.client];
-  $("#srcPath").textContent=src&&src.link?`Frame.io · ${src.linkPath||"pasted folder"} (pasted link). Refresh list goes back to the usual folders.`:(c.source||{}).paths?`Frame.io · ${(c.source.project||c.name)} / ${(c.source.paths||[]).map(p=>p.replace("{Month YYYY}",monthName())).join("  then  ")}`:"";
+  const noSrc=!((c.source||{}).paths||[]).length;
+  $("#srcPath").textContent=src&&src.link?`Frame.io · ${src.linkPath||"pasted folder"} (pasted link).${noSrc?"":" Refresh list goes back to the usual folders."}`:noSrc?`${clientName(S.client)} has no usual folder: paste a YouTube or Frame.io link below.`:(c.source||{}).paths?`Frame.io · ${(c.source.project||c.name)} / ${(c.source.paths||[]).map(p=>p.replace("{Month YYYY}",monthName())).join("  then  ")}`:"";
+  $("#srcRefresh").hidden=noSrc;
   const files=(src&&src.files)||[];
   const made=new Set(S.videos.map(v=>((v.source||{}).fileId)));
   $("#vids").innerHTML=files.length?files.map((f,i)=>`<label class="vid${pickedFile===f.fileId?" on":""}"><input type="radio" name="v" value="${esc(f.fileId)}" ${pickedFile===f.fileId?"checked":""}><span><b>${esc(f.name)}</b><small>${esc(f.folder||"")} · ${f.size?Math.round(f.size/1e6)+" MB · ":""}${esc(ago(Date.parse(f.created)))}</small></span><span class="chip${made.has(f.fileId)?" ok":""}">${made.has(f.fileId)?"Done before":i===0?"Newest":""}</span></label>`).join("")
-    :`<p class="muted small">${src&&src.link?"No videos directly inside that folder. Paste the folder the video is in, or the video's own link.":src?"No videos found in the source folders.":"The video list comes from the studio Mac. Press Refresh list."}</p>`;
+    :noSrc&&!(src&&src.link)?"":`<p class="muted small">${src&&src.link?"No videos directly inside that folder. Paste the folder the video is in, or the video's own link.":src?"No videos found in the source folders.":"The video list comes from the studio Mac. Press Refresh list."}</p>`;
   $("#localPath").hidden=!LOCAL;
   const lk=pasted();
   const ready=!!(pickedFile||(lk&&lk.kind!=="bad")||(LOCAL&&$("#localPath").value.trim()));
@@ -629,7 +631,7 @@ function renderStart(){
     const cs=carsOf(v.id),rev=cs.filter(c=>c.status==="review").length;
     let body="";
     if(v.status==="needs_client"){
-      body=`<p class="small muted" style="margin:6px 0 0">Found <b style="color:var(--ink)">${(v.cast||{}).people.length} people</b>. Tap the client; the other is the host, and slide 1 shows both.</p><div class="faces">${((v.cast||{}).people||[]).map((p,i)=>`<button class="face" data-v="${esc(v.id)}" data-p="${esc(p.id)}"><img src="${safeImg(p.thumb)}" alt="Person ${i+1}"><span>Person ${i+1}</span></button>`).join("")}</div>`;
+      body=`<p class="small muted" style="margin:6px 0 0">Found <b style="color:var(--ink)">${(v.cast||{}).people.length} people</b>. ${(S.clients[v.client]||{}).general?"Tap the main speaker (usually the guest); the other is the host":"Tap the client; the other is the host"}, and slide 1 shows both.</p><div class="faces">${((v.cast||{}).people||[]).map((p,i)=>`<button class="face" data-v="${esc(v.id)}" data-p="${esc(p.id)}"><img src="${safeImg(p.thumb)}" alt="Person ${i+1}"><span>Person ${i+1}</span></button>`).join("")}</div>`;
     }else if(FIN(v)){
       body=`<div class="row" style="margin-top:8px"><a class="btn ${rev?"go":"ghost"} sm" href="#review/${encodeURIComponent(v.id)}">${rev?`Review ${rev}`:"Open"}</a>${doneActions(v)}</div>`;
     }else if(v.status==="deleting"){

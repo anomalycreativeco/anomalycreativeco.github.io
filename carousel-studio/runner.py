@@ -508,6 +508,8 @@ class Runner:
         return {"people": people, "layout": data["layout"], "tiles": data.get("tiles")}
 
     def known_client_face(self, ccfg):
+        if ccfg.get("general"):   # a different person every video: always ask
+            return None
         f = os.path.join(DATA, "faces", re.sub(r"\W+", "_", ccfg["name"]) + ".json")
         if os.path.exists(f):
             import numpy as np
@@ -518,9 +520,9 @@ class Runner:
         """Kept only on this Mac: lets the next video of the same client skip the 'who is the client' tap."""
         cid = next((p["id"] for p in cast["people"] if p.get("role") == "client"), None)
         p = next((x for x in data["people"] if x["id"] == cid), None)
-        if p:
+        ccfg = self.client(client_key)
+        if p and not ccfg.get("general"):
             os.makedirs(os.path.join(DATA, "faces"), exist_ok=True)
-            ccfg = self.client(client_key)
             json.dump(p["centroid"], open(os.path.join(DATA, "faces", re.sub(r"\W+", "_", ccfg["name"]) + ".json"), "w"))
 
     def names(self, ccfg, cast):

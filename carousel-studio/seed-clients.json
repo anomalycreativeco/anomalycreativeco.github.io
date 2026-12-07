@@ -63,5 +63,37 @@
       "The patio videos have title cards and B-roll: every panel must show Stephen."
     ],
     "glossary": {}
+  },
+  "general": {
+    "name": "General",
+    "talent": "Guest",
+    "folder": "General",
+    "general": true,
+    "look": {
+      "text": "#FFFFFF",
+      "highlight": {"mode": "none", "color": "#F7C531"},
+      "font": "Avenir Next Bold",
+      "size": 52,
+      "lines": 2,
+      "divider": false,
+      "cta": "Follow for more"
+    },
+    "source": {
+      "project": "",
+      "paths": [],
+      "note": "No usual folder: paste a YouTube or Frame.io link."
+    },
+    "output": {
+      "folder": "",
+      "perCarousel": "topic",
+      "naming": "slug-nn",
+      "fileType": "png",
+      "when": "manual"
+    },
+    "slack": {"channel": "", "mode": "off"},
+    "rules": [
+      "A video from any channel, such as someone else's podcast episode. The person the carousel is about is labelled Guest; whoever interviews them is the Host."
+    ],
+    "glossary": {}
   }
 }
