@@ -76,6 +76,11 @@ match /carousels/{car} {
     allow read: if isStudio();
     allow write: if isCarouselOwner();
   }
+  // Download button: the studio Mac copies finished slides here for half an hour
+  match /download/{part} {
+    allow read: if isStudio();
+    allow write: if isCarouselOwner();
+  }
 }
 
 // What approvers decided, fed back to the story grader. Append-only.
@@ -93,7 +98,7 @@ match /carouselJobs/{job} {
   allow create: if isStudio()
     && request.resource.data.by == request.auth.token.email
     && request.resource.data.status == 'queued'
-    && request.resource.data.type in ['process', 'resume', 'render', 'rescue', 'grade', 'upload', 'list_source', 'resolve_folder', 'delete']
+    && request.resource.data.type in ['process', 'resume', 'render', 'rescue', 'grade', 'upload', 'list_source', 'resolve_folder', 'delete', 'download']
     && (request.resource.data.type != 'delete' || isCarouselOwner())
     && (request.resource.data.type != 'upload' || isApprover());
   allow update, delete: if isCarouselOwner();   // the studio Mac marks jobs running / done

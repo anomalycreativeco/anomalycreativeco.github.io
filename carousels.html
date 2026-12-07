@@ -214,6 +214,8 @@ details.miss summary{cursor:pointer;color:var(--mid);font-weight:600;padding:8px
 .th img{width:100%;height:100%;object-fit:cover}
 .th .fl{position:absolute;top:5px;right:5px;width:20px;height:20px;border-radius:50%;background:var(--amber);color:#141414;font-size:12px;font-weight:800;display:grid;place-items:center}
 .acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+.dlb{padding:0;width:34px;height:34px;display:inline-grid;place-items:center}
+.dlb svg{display:block}
 .dnote{display:none;margin-top:10px;gap:8px;flex-wrap:wrap;align-items:center}
 .car.dco .dnote{display:flex}
 .why{border:1px solid var(--line);background:var(--card2);border-radius:999px;padding:6px 12px;cursor:pointer;font-weight:600;font-size:13.5px;min-height:36px}
@@ -497,7 +499,7 @@ function loadFail(e){console.error(e);const l=$("#loadErr");l.textContent="Could
 
 /* ───────── state ───────── */
 const S={clients:{},videos:[],carousels:[],runner:null,storage:null,jobs:[],access:{approvers:[]},source:{},
-  client:null,video:null,edit:null,pick:null,selLine:null,decl:{},draft:{},faces:{},transcript:{},timing:{}};
+  client:null,video:null,edit:null,pick:null,selLine:null,decl:{},draft:{},dl:{},faces:{},transcript:{},timing:{}};
 const isOwner=()=>OWNERS.includes(USER_EMAIL);
 const isApprover=()=>isOwner()||(S.access.approvers||[]).map(x=>x.toLowerCase()).includes(USER_EMAIL);
 const thumbCols=n=>n<=7?Math.max(n,4):Math.ceil(n/Math.ceil(n/7));   // one row up to 7 slides, then even rows of at most 7
@@ -560,7 +562,7 @@ function renderMacPill(){
 }
 $("#macBtn").onclick=()=>{location.hash="mac";};
 /* What the studio Mac is doing right now, under the tabs on every screen. */
-const NOW_TXT={render:"Re-rendering",rescue:"Rendering",upload:"Uploading",grade:"Rating",list_source:"Listing videos",resolve_folder:"Finding the folder",delete:"Deleting"};
+const NOW_TXT={download:"Preparing a download",render:"Re-rendering",rescue:"Rendering",upload:"Uploading",grade:"Rating",list_source:"Listing videos",resolve_folder:"Finding the folder",delete:"Deleting"};
 function renderTopProg(){
   const el=$("#topProg"),r=S.runner,job=r&&Date.now()-ms(r.at)<90000?r.job:null;
   if(!job){el.hidden=true;el.innerHTML="";return;}
@@ -874,6 +876,66 @@ function renderReview(){
   $("#rvNote").textContent=(ap?`Approving as ${USER_EMAIL}. `:`Only ${(S.access.approvers||[]).join(", ")} can approve. `)+(out.when==="manual"?"Approved carousels upload when someone presses Upload.":`Approving uploads to ${(out.folderPath||out.folder||"the client's folder").replace("{Month YYYY}",monthName())} and ${(cl.slack||{}).mode==="off"?"doesn't post to Slack for this client":`posts one Slack message per batch in ${slackChannelFor(v.client)||"(no channel set)"}`}.`)+(((S.slackQ||{})[v.client]||{}).error?` Last Slack message didn't go out: ${S.slackQ[v.client].error}. It tries again every few minutes.`:"");
   if(S.edit&&cs.some(c=>c.id===S.edit))loadTranscript(v);
 }
+/* Download: the studio Mac copies the carousel's finished files (the same ones that go to Frame.io) into
+   Firestore for half an hour; this browser joins them into one zip and saves it to this computer's Downloads. */
+const DL_ICON=`<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const DL_OK=["review","approved","uploading","uploaded","declined","skipped"];
+function dlBtn(c){
+  if(!(c.files||[]).length||!DL_OK.includes(c.status))return "";
+  const d=S.dl[c.id],busy=d&&(d.st==="wait"||d.st==="get");
+  const msg=!d?"":d.st==="wait"?"Preparing…":d.st==="get"?"Downloading…":d.st==="done"?"Saved to Downloads":d.msg||"";
+  return `${msg?`<span class="small ${d.st==="err"?"err":"muted"}">${esc(msg)}</span>`:""}<button class="btn ghost sm dlb" data-dl="${esc(c.id)}" title="Download the slides" aria-label="Download the slides of ${esc(c.topic)}"${busy?" disabled":""}>${DL_ICON}</button>`;
+}
+function dlSet(cid,v){if(v)S.dl[cid]=v;else Reflect.deleteProperty(S.dl,cid);drawSheet();}
+async function startDl(c){
+  if(S.dl[c.id]&&["wait","get"].includes(S.dl[c.id].st))return;
+  dlSet(c.id,{st:"wait"});
+  let jid;
+  try{jid=await DB.add("carouselJobs",{type:"download",carouselId:c.id,status:"queued",by:USER_EMAIL,createdAt:stamp()});}
+  catch(e){dlSet(c.id,{st:"err",msg:"Couldn't ask the studio Mac: "+(e.message||e)});return;}
+  const un=DB.watchDoc("carouselJobs/"+jid,async j=>{
+    if(!j||!S.dl[c.id]||S.dl[c.id].st!=="wait")return;
+    if(j.status==="error"){un();dlSet(c.id,{st:"err",msg:j.error||"Download failed"});}
+    else if(j.status==="done"){un();await fetchDl(c,jid,j.result||{});}
+  });
+}
+async function fetchDl(c,jid,res){
+  dlSet(c.id,{st:"get"});
+  try{
+    const files=[],pad=(x,n)=>String(x).padStart(n,"0");
+    for(const [n,f] of (res.files||[]).entries()){
+      let b64="";
+      for(let k=0;k<f.parts;k++){const d=await DB.get(`carousels/${c.id}/download/${jid}_${pad(n,3)}_${pad(k,2)}`);if(!d)throw new Error("That download expired. Press it again.");b64+=d.data;}
+      const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+      files.push({name:f.name,data:u});
+    }
+    if(!files.length)throw new Error("No slides came back.");
+    const folder=String(res.folder||c.topic||"carousel").replace(/[\\/:*?"<>|]+/g," ").trim()||"carousel";
+    const a=document.createElement("a");a.href=URL.createObjectURL(zipStore(files.map(f=>({name:folder+"/"+f.name,data:f.data}))));
+    a.download=folder+".zip";document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},10000);
+    dlSet(c.id,{st:"done"});setTimeout(()=>{if(S.dl[c.id]&&S.dl[c.id].st==="done")dlSet(c.id,null);},6000);
+  }catch(e){dlSet(c.id,{st:"err",msg:e.message||String(e)});}
+}
+/* A plain zip (stored, not compressed: PNGs and JPEGs don't shrink anyway). */
+const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC_T[(c^u[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
+function zipStore(files){
+  const enc=new TextEncoder(),parts=[],cdir=[];let off=0;
+  const d=new Date(),dt=((d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1))&0xFFFF,dd=(((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate())&0xFFFF;
+  for(const f of files){
+    const nm=enc.encode(f.name),crc=crc32(f.data),sz=f.data.length;
+    const h=new DataView(new ArrayBuffer(30));
+    [[0,0x04034b50,4],[4,20,2],[6,0x0800,2],[8,0,2],[10,dt,2],[12,dd,2],[14,crc,4],[18,sz,4],[22,sz,4],[26,nm.length,2],[28,0,2]].forEach(([o,v,w])=>w===4?h.setUint32(o,v,true):h.setUint16(o,v,true));
+    parts.push(new Uint8Array(h.buffer),nm,f.data);
+    const c=new DataView(new ArrayBuffer(46));
+    [[0,0x02014b50,4],[4,20,2],[6,20,2],[8,0x0800,2],[10,0,2],[12,dt,2],[14,dd,2],[16,crc,4],[20,sz,4],[24,sz,4],[28,nm.length,2],[30,0,2],[32,0,2],[34,0,2],[36,0,2],[38,0,4],[42,off,4]].forEach(([o,v,w])=>w===4?c.setUint32(o,v,true):c.setUint16(o,v,true));
+    cdir.push(new Uint8Array(c.buffer),nm);
+    off+=30+nm.length+sz;
+  }
+  const csz=cdir.reduce((a,b)=>a+b.length,0),e=new DataView(new ArrayBuffer(22));
+  [[0,0x06054b50,4],[4,0,2],[6,0,2],[8,files.length,2],[10,files.length,2],[12,csz,4],[16,off,4],[20,0,2]].forEach(([o,v,w])=>w===4?e.setUint32(o,v,true):e.setUint16(o,v,true));
+  return new Blob([...parts,...cdir,new Uint8Array(e.buffer)],{type:"application/zip"});
+}
 function rowActions(c,ap){
   if(c.status==="approved")return `<span class="status" style="color:var(--sage)">Approved${c.error?` · <span class="err">${esc(c.error)}</span>`:" · uploading next"}</span>${ap?`<button class="btn ghost sm" data-undo="${esc(c.id)}">Undo</button>`:""}${ap&&(c.error||(S.clients[c.client]?.output||{}).when==="manual")?`<button class="btn sm" data-up="${esc(c.id)}">${c.error?"Retry upload":"Upload"}</button>`:""}`;
   if(c.status==="uploading")return `<span class="status" style="color:var(--amber)">Uploading</span>`;
@@ -903,7 +965,7 @@ function drawSheet(){
       faceBad.length?`<span class="chip warn">Slide ${faceBad[0].slide+1}: ${esc(faceBad[0].issue||faceBad[0].label||"face flagged")}</span>`:(ch.faces||[]).length?`<span class="chip ok">Faces calm, eyes open</span>`:""].join("");
     const d=S.decl[c.id]||{reasons:[]};
     return `<article class="car${["approved","uploading","uploaded"].includes(c.status)?" ap":["declined","skipped"].includes(c.status)?" dc":""}${d.open?" dco":""}" data-id="${esc(c.id)}">
-      <div class="ct"><div><p><b>${i+1}. ${esc(c.topic)}</b> <span class="muted small">${esc(c.thread&&c.thread!==c.topic?c.thread:"")}</span></p>${rating(c)}<div class="row" style="margin-top:8px">${chips}</div></div><div class="acts">${rowActions(c,ap)}</div></div>
+      <div class="ct"><div><p><b>${i+1}. ${esc(c.topic)}</b> <span class="muted small">${esc(c.thread&&c.thread!==c.topic?c.thread:"")}</span></p>${rating(c)}<div class="row" style="margin-top:8px">${chips}</div></div><div class="acts">${dlBtn(c)}${rowActions(c,ap)}</div></div>
       <div class="thumbs" style="--cols:${thumbCols(c.slideCount||c.slides.length)}">${Array.from({length:c.slideCount||c.slides.length},(_,n)=>`<button class="th" data-c="${esc(c.id)}" data-n="${n}">${pv[n]?`<img src="${safeImg(pv[n].img)}" alt="${esc(c.topic)}, slide ${n+1}" loading="lazy">`:""}${flagged.has(n)?`<span class="fl">!</span>`:""}</button>`).join("")}</div>
       <div class="dnote"><span class="small muted">Why? (optional, teaches the ranking)</span>${WHY.map(w=>`<button class="why${d.reasons.includes(w)?" on":""}" data-why="${esc(w)}">${esc(w)}</button>`).join("")}<input class="inp" style="flex:1;min-width:180px" placeholder="Anything else" data-note="${esc(c.id)}" value="${esc(d.note||"")}"><button class="btn go sm" data-decgo="${esc(c.id)}">Submit</button></div>
       ${S.edit===c.id?editor(c,pv):""}
@@ -1041,6 +1103,7 @@ $("#sheet").addEventListener("click",async e=>{
   else if(D.up){t.disabled=true;t.textContent="Asked the studio Mac";await queue({type:"upload",carouselId:c.id});}
   else if(D.rate){await queue({type:"grade",videoId:D.rate});$$(`[data-rate="${CSS.escape(D.rate)}"]`).forEach(b=>{b.textContent="Rating…";b.disabled=true;});}
   else if(D.save){await saveLines(D.save);}
+  else if(D.dl){await startDl(c);}
   else if(D.discard){dropDrafts(D.discard);drawSheet();}
   else if(D.face){const [n,p]=D.face.split("-");if(S.pick&&S.pick.c===c.id&&S.pick.n===+n&&S.pick.p===p){S.pick=null;drawSheet();}else{S.pick={c:c.id,n:+n,p};openFaces(c.id,D.face);}}
   else if(D.cand!=null){const x=S.faces[S.pick.c+"|"+S.pick.n+"-"+S.pick.p].cands[+D.cand];
@@ -1145,7 +1208,7 @@ $("#nSave").onclick=async()=>{
 $("#cCheck").onclick=async()=>{const u=$("#cOut").value.trim();if(!u.startsWith("http"))return($("#cOutR").textContent="Paths are checked when the first carousel uploads; links can be checked now.");await queue({type:"resolve_folder",client:S.client,url:u});$("#cOutR").textContent="Asked the studio Mac to check this link…";};
 
 /* ───────── STUDIO MAC ───────── */
-const JOB_TXT={process:"Make carousels",resume:"Continue after client tag",render:"Re-render",rescue:"Rescue story",upload:"Upload",list_source:"Refresh video list",resolve_folder:"Check folder link",delete:"Delete source"};
+const JOB_TXT={download:"Download slides",process:"Make carousels",resume:"Continue after client tag",render:"Re-render",rescue:"Rescue story",upload:"Upload",list_source:"Refresh video list",resolve_folder:"Check folder link",delete:"Delete source"};
 function renderMac(){
   renderMacPill();
   if(S.screen!=="mac")return;

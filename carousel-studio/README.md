@@ -10,7 +10,11 @@ stills stacked per slide, one transcript line on each. Slides only: no captions 
   videos leave the Review tab's video list; each video shows when it was added and by whom, and when the AI
   work finished (`doneAt` on the video). **Create** (pick a client and video), **Review** (added and
   AI-finished times under the title, then a contact sheet of every carousel's lines, then each one;
-  Edit opens its lines, face choices and scores in place; stories below the bar can be rescued),
+  Edit opens its lines, face choices and scores in place; stories below the bar can be rescued;
+  the download arrow on each carousel saves its finished files, the same ones that go to Frame.io,
+  as one zip to the Downloads folder of whichever computer pressed it: a `download` job that a
+  separate thread on the studio Mac answers right away, even mid-video, by copying the files into
+  `carousels/<id>/download/` in pieces, which it clears again after 30 minutes),
   **Archive** (archived videos: Open, Unarchive, Delete). Client settings are on the gear; the
   Studio Mac pill opens its panel (queue, storage, log). The current job's progress shows under
   the tabs on every screen. Archive is for anyone; Delete is owners only and refused once anything

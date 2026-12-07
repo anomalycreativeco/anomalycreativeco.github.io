@@ -271,6 +271,68 @@ class Runner:
                 log("heartbeat: %s" % e)
             time.sleep(5)
 
+    # ---------------------------------------------------------- downloads (their own lane)
+    def courier(self):
+        """Download buttons in the hub. Copying finished slides is light, so it runs beside the job line and
+        never waits behind a whole video. The copies leave Firestore again after DL_KEEP_MS."""
+        last_sweep = 0
+        while not self.stop:
+            try:
+                for jid, job in sorted(self.db.query("carouselJobs", "status", "queued"), key=lambda x: x[1].get("createdAt") or 0):
+                    if job.get("type") == "download":
+                        self.run_download(jid, job)
+                if time.time() - last_sweep > 300:
+                    last_sweep = time.time()
+                    self.sweep_downloads()
+            except Exception as e:  # noqa
+                log("downloads: %s" % e)
+            time.sleep(2)
+
+    def run_download(self, jid, job):
+        self.db.update("carouselJobs/" + jid, {"status": "running", "startedAt": stamp(), "mac": self.c["mac"]})
+        try:
+            res = self.job_download(jid, job)
+            self.db.update("carouselJobs/" + jid, {"status": "done", "finishedAt": stamp(), "result": res})
+        except Exception as e:  # noqa
+            log("download failed: %s" % e)
+            self.drop_download(jid, job.get("carouselId"))
+            self.db.update("carouselJobs/" + jid, {"status": "error", "finishedAt": stamp(), "error": plain_error(e)[:500]})
+
+    def job_download(self, jid, job):
+        """The carousel's rendered files, exactly as they upload to Frame.io, in pieces small enough for
+        Firestore documents: carousels/<id>/download/<job>_<file>_<piece>."""
+        import pipeline as P
+        cid = job["carouselId"]
+        c = self.db.get("carousels/" + cid) or {}
+        if c.get("status") in ("framing", "rendering"):
+            raise RuntimeError("Still rendering. Try again when it's done.")
+        files = [os.path.join(c.get("localDir") or "", f) for f in c.get("files") or []]
+        if not files or not all(os.path.exists(f) for f in files):
+            raise RuntimeError("The full-size slides aren't on the studio Mac any more.")
+        out = []
+        for n, f in enumerate(files):
+            b = base64.b64encode(open(f, "rb").read()).decode()
+            parts = [b[i:i + DL_PART] for i in range(0, len(b), DL_PART)] or [""]
+            for k, part in enumerate(parts):
+                self.db.set("carousels/%s/download/%s_%03d_%02d" % (cid, jid, n, k), {"job": jid, "data": part, "at": stamp()})
+            out.append({"name": os.path.basename(f), "parts": len(parts), "size": os.path.getsize(f)})
+        return {"files": out, "folder": P.topic_title(c.get("topic") or "carousel"), "hash": c.get("hash") or ""}
+
+    def drop_download(self, jid, cid):
+        if not cid:
+            return
+        for pid, _ in self.db.list("carousels/%s/download" % cid):
+            if pid.startswith(jid + "_"):
+                self.db.delete("carousels/%s/download/%s" % (cid, pid))
+
+    def sweep_downloads(self):
+        for jid, job in self.db.query("carouselJobs", "type", "download"):
+            if job.get("cleared") or job.get("status") not in ("done", "error"):
+                continue
+            if stamp() - (job.get("finishedAt") or 0) > DL_KEEP_MS:
+                self.drop_download(jid, job.get("carouselId"))
+                self.db.update("carouselJobs/" + jid, {"cleared": True})
+
     def loop(self):
         self.seed()
         try:
@@ -280,6 +342,7 @@ class Runner:
         threading.Thread(target=self.namer, daemon=True).start()
         self.heartbeat(True)
         threading.Thread(target=self.beater, daemon=True).start()
+        threading.Thread(target=self.courier, daemon=True).start()
         log("runner %s on %s, %s store, workdir %s" % (VERSION, self.c["mac"], self.mode, self.c["workdir"]))
         while not self.stop:
             try:
@@ -305,7 +368,7 @@ class Runner:
     def next_job(self):
         """One job at a time, never two. Quick jobs (re-renders, folder lists, uploads) go first; whole videos
         wait in line in the order the hub's Start screen shows (drag to reorder sets `order`; otherwise oldest first)."""
-        q = self.db.query("carouselJobs", "status", "queued")
+        q = [x for x in self.db.query("carouselJobs", "status", "queued") if x[1].get("type") not in LANE_JOBS]
         if not q:
             return None
         q.sort(key=job_sort_key)
@@ -1300,6 +1363,9 @@ def plain_error(e):
 
 
 HEAVY_JOBS = ("process", "resume")     # a whole video: download, transcribe, scan, draft, render
+LANE_JOBS = ("download",)              # handled by their own thread (courier), never by the job line
+DL_PART = 700_000                      # base64 characters per Firestore document (documents max out at 1 MB)
+DL_KEEP_MS = 30 * 60 * 1000            # downloaded slides leave Firestore after half an hour
 
 
 def job_sort_key(item):
