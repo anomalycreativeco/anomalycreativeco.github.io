@@ -22,7 +22,8 @@ stills stacked per slide, one transcript line on each. Slides only: no captions 
   **Leads** (owners, carousel approvers, and the hub's managers/admins) drag or arrow videos in
   Home → Up next to change the order, take a waiting video out with ✕ (the job becomes `cancelled`,
   the runner never starts it and clears the video's record and any downloaded source), and change
-  client settings. The studio-wide Slack channel and the approvers list stay owners only.
+  client settings. The studio-wide Slack channel and the approvers list (client settings →
+  Approvers, saved to `carouselSettings/access`) stay owners only.
 - **Runner:** `carousel-studio/runner.py` on the studio Mac (the M3). It works the
   `carouselJobs` queue in Firestore, so anyone can start a carousel from any computer.
 - **Engine:** `carousel-studio/engine/` (scan, faces, textcheck, stories, render, pipeline),
