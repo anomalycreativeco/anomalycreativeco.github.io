@@ -18,11 +18,15 @@ function isApprover() {
   return isCarouselOwner() || (isStudio()
     && request.auth.token.email in get(/databases/$(database)/documents/carouselSettings/access).data.approvers);
 }
+function isCarouselLead() {
+  // owners, approvers, and the hub's managers/admins (canEdit(): roles/{email}): run the queue, edit clients
+  return isApprover() || (isStudio() && canEdit());
+}
 
-// Client configs: everyone in the studio reads; only owners change the look, folders, Slack and rules.
+// Client configs: everyone in the studio reads; owners, approvers and managers/admins change the look, folders, Slack and rules.
 match /carouselClients/{client} {
   allow read: if isStudio();
-  allow write: if isCarouselOwner();
+  allow write: if isCarouselLead();   // owners, approvers, managers/admins
   match /meta/{doc} {
     allow read: if isStudio();
     allow write: if isCarouselOwner();   // the studio Mac
@@ -92,7 +96,7 @@ match /carouselLearning/{id} {
   allow update, delete: if false;
 }
 
-// The queue: anyone starts work; deleting a source video from the studio Mac is owners only.
+// The queue: anyone starts work; leads reorder or remove waiting videos; deleting a source video from the studio Mac is owners only.
 match /carouselJobs/{job} {
   allow read: if isStudio();
   allow create: if isStudio()
@@ -102,13 +106,15 @@ match /carouselJobs/{job} {
     && (request.resource.data.type != 'delete' || isCarouselOwner())
     && (request.resource.data.type != 'upload' || isApprover());
   allow update, delete: if isCarouselOwner();   // the studio Mac marks jobs running / done
-  // the Start screen's "Up next" list: hub managers and admins reorder videos still waiting in line
-  // (canEdit() is the hub's existing helper: roles/{email}.role is manager or admin; owners are admins)
-  allow update: if isStudio() && canEdit()
+  // the Home screen's "Up next" list: leads reorder videos still waiting in line, or take one out (cancelled)
+  allow update: if isCarouselLead()
     && resource.data.status == 'queued'
     && resource.data.type in ['process', 'resume']
-    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['order'])
-    && request.resource.data.order is number;
+    && ((request.resource.data.diff(resource.data).affectedKeys().hasOnly(['order'])
+          && request.resource.data.order is number)
+      || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledBy', 'cancelledAt'])
+          && request.resource.data.status == 'cancelled'
+          && request.resource.data.cancelledBy == request.auth.token.email));
 }
 
 // Studio Mac status, storage report and the Slack batch: written by the Mac.

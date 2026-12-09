@@ -237,7 +237,7 @@ class Runner:
         """Pasted links arrive as 'Frame.io video' / 'YouTube <id>'. Look up the real name right away (not
         when the video's turn comes), so the line on the Start screen is easy to read and sort."""
         for vid, v in self.db.list("carouselVideos"):
-            if v.get("named") or v.get("status") in FINISHED + ("error",):
+            if v.get("named") or v.get("status") in FINISHED + ("error", "cancelled"):
                 continue
             src = v.get("source") or {}
             title = None
@@ -350,6 +350,7 @@ class Runner:
                 # uploads are light: approved carousels go out between videos, not after the whole line
                 self.sweep_approved()
                 self.flush_slack()
+                self.periodic("cancelled", 15, self.clear_cancelled)
                 job = self.next_job()
                 if job:
                     self.run_job(*job)
@@ -372,9 +373,32 @@ class Runner:
         if not q:
             return None
         q.sort(key=job_sort_key)
-        jid, job = q[0]
-        self.db.update("carouselJobs/" + jid, {"status": "running", "startedAt": stamp(), "mac": self.c["mac"]})
-        return jid, job
+        for jid, job in q:
+            # look again right before starting: someone may have just removed it from the queue in the hub
+            cur = self.db.get("carouselJobs/" + jid) or {}
+            if cur.get("status") != "queued":
+                continue
+            self.db.update("carouselJobs/" + jid, {"status": "running", "startedAt": stamp(), "mac": self.c["mac"]})
+            return jid, cur
+        return None
+
+    def clear_cancelled(self):
+        """Videos someone removed from the queue in the hub (✕ in Up next): the job is 'cancelled' and the video
+        hidden. Clear the video's record and anything it left on this Mac. A video removed while waiting after the
+        client tag may already be downloaded; it never has carousels yet, and one that does is left alone."""
+        for jid, job in self.db.query("carouselJobs", "status", "cancelled"):
+            if job.get("cleared"):
+                continue
+            vid = job.get("videoId")
+            v = self.db.get("carouselVideos/" + vid) if vid else None
+            if v and v.get("status") == "cancelled" and not self.db.query("carousels", "videoId", vid):
+                for did, _ in self.db.list("carouselVideos/%s/transcript" % vid):
+                    self.db.delete("carouselVideos/%s/transcript/%s" % (vid, did))
+                if self.delete_source(vid, v, "removed from the queue by %s" % (job.get("cancelledBy") or "someone")):
+                    self.storage_report()
+                self.db.delete("carouselVideos/" + vid)
+                log("removed from the queue: %s (by %s)" % (v.get("title") or vid, job.get("cancelledBy")))
+            self.db.update("carouselJobs/" + jid, {"cleared": True})
 
     def run_job(self, jid, job):
         STATE["job"] = {"id": jid, "type": job.get("type"), "videoId": job.get("videoId"), "carouselId": job.get("carouselId")}

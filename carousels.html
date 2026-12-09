@@ -139,6 +139,7 @@ h2{font-size:19px;margin:0 0 10px;letter-spacing:-.01em}
 .qmv{display:flex;gap:2px}
 .qmv button{width:34px;height:34px;border:0;border-radius:8px;background:none;color:var(--mid);cursor:pointer;font-size:15px}
 .qmv button:hover:not(:disabled){background:var(--card)}.qmv button:disabled{opacity:.25;cursor:default}
+.qmv .qrm{margin-left:6px}.qmv .qrm:hover{color:var(--red,#e5484d)}
 .faces{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap}
 .face{width:122px;border-radius:14px;overflow:hidden;background:var(--card2);border:2px solid transparent;cursor:pointer;padding:0;text-align:left}
 .face.on{border-color:var(--yel)}
@@ -503,7 +504,10 @@ const S={clients:{},videos:[],carousels:[],runner:null,storage:null,jobs:[],acce
 const isOwner=()=>OWNERS.includes(USER_EMAIL);
 const isApprover=()=>isOwner()||(S.access.approvers||[]).map(x=>x.toLowerCase()).includes(USER_EMAIL);
 const thumbCols=n=>n<=7?Math.max(n,4):Math.ceil(n/Math.ceil(n/7));   // one row up to 7 slides, then even rows of at most 7
-const isManager=()=>isOwner()||["manager","admin"].includes(S.role);   // the hub's roles/{email}: reorders the line
+const isManager=()=>isOwner()||["manager","admin"].includes(S.role);   // the hub's roles/{email}
+/* leads: owners, hub managers/admins and carousel approvers. They reorder and remove videos waiting in line
+   and change client settings (the studio-wide Slack channel and the approvers list stay owners only). */
+const isLead=()=>isManager()||isApprover();
 const stamp=()=>Date.now();
 const DEFAULT_CLIENT="josh";      // Create opens on Josh Holyfield
 /* Where Slack messages go: one studio-wide channel for every hub tool (#api-notifications unless changed in
@@ -600,7 +604,7 @@ function pasted(){
   }
   return {kind:"bad",msg:"Paste a Frame.io or YouTube link."};
 }
-const STATUS_TXT={queued:"Queued",downloading:"Downloading",transcribing:"Transcribing",analysing:"Analysing",needs_client:"Needs you",drafting:"Finding stories",framing:"Picking frames",ready:"Ready",error:"Error",deleting:"Deleting",archived:"Archived"};
+const STATUS_TXT={queued:"Queued",downloading:"Downloading",transcribing:"Transcribing",analysing:"Analysing",needs_client:"Needs you",drafting:"Finding stories",framing:"Picking frames",ready:"Ready",error:"Error",deleting:"Deleting",archived:"Archived",cancelled:"Removed"};
 function renderStart(){
   if(S.screen!=="home"&&S.screen!=="create")return;     // draws both: Home's line and list, Create's picker
   const keys=Object.keys(S.clients).sort((a,b)=>clientName(a).localeCompare(clientName(b)));
@@ -629,7 +633,7 @@ function renderStart(){
   if(!qDrag)renderUpNext();
   const waiting=new Set(lineUp().map(j=>j.videoId));
   // in progress
-  const open=S.videos.filter(v=>!waiting.has(v.id)&&v.status!=="archived");
+  const open=S.videos.filter(v=>!waiting.has(v.id)&&v.status!=="archived"&&v.status!=="cancelled");
   const revN=v=>carsOf(v.id).filter(c=>c.status==="review").length;
   const working=open.filter(v=>!FIN(v));
   const toReview=open.filter(v=>v.status==="ready"&&revN(v));
@@ -716,9 +720,9 @@ function renderUpNext(){
   const q=lineUp(),run=runningVideo();
   if(!q.length){$("#upnext").innerHTML="";return;}
   const name=j=>{const v=S.videos.find(x=>x.id===j.videoId);return v?`${clientName(v.client)} · ${videoTitle(v)}`:j.videoId;};
-  const rv=run&&S.videos.find(x=>x.id===run.videoId),m=isManager();
-  $("#upnext").innerHTML=`<div class="upn"><h3>Up next · ${q.length} waiting</h3><p class="small muted" style="margin:0">The studio Mac works on one video at a time${rv?`; now: ${esc(clientName(rv.client))} · ${esc(videoTitle(rv))}`:""}. ${m?"Drag to change the order.":"Managers can change the order."}</p>
-    <div class="qlist" id="qlist">${q.map((j,i)=>`<div class="qrow" data-j="${esc(j.id)}">${m?`<button class="grip" type="button" aria-label="Drag to reorder" title="Drag to reorder">⋮⋮</button>`:"<span></span>"}<span class="qn">${i+1}</span><span><b>${esc(name(j))}</b><small>${j.type==="resume"?"Continues after the client tag · ":""}added ${esc(when(j.createdAt))} by ${esc(who1(j.by))}</small></span>${m?`<span class="qmv"><button type="button" data-mv="-1" aria-label="Move up"${i===0?" disabled":""}>↑</button><button type="button" data-mv="1" aria-label="Move down"${i===q.length-1?" disabled":""}>↓</button></span>`:"<span></span>"}</div>`).join("")}</div></div>`;
+  const rv=run&&S.videos.find(x=>x.id===run.videoId),m=isLead();
+  $("#upnext").innerHTML=`<div class="upn"><h3>Up next · ${q.length} waiting</h3><p class="small muted" style="margin:0">The studio Mac works on one video at a time${rv?`; now: ${esc(clientName(rv.client))} · ${esc(videoTitle(rv))}`:""}. ${m?"Drag to change the order; ✕ takes a video out of the line.":"Managers and approvers can change the order."}</p>
+    <div class="qlist" id="qlist">${q.map((j,i)=>`<div class="qrow" data-j="${esc(j.id)}">${m?`<button class="grip" type="button" aria-label="Drag to reorder" title="Drag to reorder">⋮⋮</button>`:"<span></span>"}<span class="qn">${i+1}</span><span><b>${esc(name(j))}</b><small>${j.type==="resume"?"Continues after the client tag · ":""}added ${esc(when(j.createdAt))} by ${esc(who1(j.by))}</small></span>${m?`<span class="qmv"><button type="button" data-mv="-1" aria-label="Move up"${i===0?" disabled":""}>↑</button><button type="button" data-mv="1" aria-label="Move down"${i===q.length-1?" disabled":""}>↓</button><button type="button" class="qrm" data-rm="1" aria-label="Remove from the queue" title="Remove from the queue">✕</button></span>`:"<span></span>"}</div>`).join("")}</div></div>`;
 }
 async function saveLine(ids){
   const q=lineUp(),byId=Object.fromEntries(q.map(j=>[j.id,j]));
@@ -729,10 +733,28 @@ async function saveLine(ids){
   try{for(const [id,n] of changed)await DB.update("carouselJobs/"+id,{order:n});}
   catch(e){
     before.forEach(([id,o])=>{byId[id].order=o;});renderStart();
-    toast("Couldn't change the order ("+(e.code||e.message)+"). Only managers can, and only once the updated rules are published.");
+    toast("Couldn't change the order ("+(e.code||e.message)+"). Only managers and approvers can, and only once the updated rules are published.");
+  }
+}
+/* ✕ on a row: the job is marked cancelled (the studio Mac never starts it) and the video leaves Home.
+   The studio Mac then clears the video's record. Only while it's still waiting, never once it's started. */
+async function removeQueued(jid){
+  const j=S.jobs.find(x=>x.id===jid);if(!j||j.status!=="queued")return;
+  const v=S.videos.find(x=>x.id===j.videoId);
+  if(!confirm(`Remove ${v?`"${clientName(v.client)} · ${videoTitle(v)}"`:"this video"} from the queue? The studio Mac won't make carousels from it. To make them later, start it again from Create.`))return;
+  const prevJ=j.status,prevV=v&&{status:v.status,step:v.step};
+  j.status="cancelled";if(v){v.status="cancelled";v.step="Removed from the queue";}renderStart();
+  try{
+    await DB.update("carouselJobs/"+jid,{status:"cancelled",cancelledBy:USER_EMAIL,cancelledAt:stamp()});
+    if(v)await DB.update("carouselVideos/"+v.id,{status:"cancelled",step:"Removed from the queue by "+who1(USER_EMAIL),updatedAt:stamp()});
+    toast("Removed from the queue.");
+  }catch(e){
+    j.status=prevJ;if(v)Object.assign(v,prevV);renderStart();
+    toast("Couldn't remove it ("+(e.code||e.message)+"). It may have just started, or the updated rules aren't published yet.");
   }
 }
 $("#upnext").addEventListener("click",e=>{
+  const rm=e.target.closest("[data-rm]");if(rm){removeQueued(rm.closest(".qrow").dataset.j);return;}
   const b=e.target.closest("[data-mv]");if(!b)return;
   const ids=lineUp().map(j=>j.id),id=b.closest(".qrow").dataset.j,i=ids.indexOf(id),k=i+Number(b.dataset.mv);
   if(i<0||k<0||k>=ids.length)return;
@@ -1150,7 +1172,7 @@ function renderClients(){
   const keys=Object.keys(S.clients).sort((a,b)=>clientName(a).localeCompare(clientName(b)));
   if(!keys.length)return;
   if(!S.clients[S.client])S.client=keys[0];
-  $("#cfgTabs").innerHTML=keys.map(k=>`<button class="cl${k===S.client?" on":""}" data-k="${esc(k)}">${esc(clientName(k))}</button>`).join("")+(isOwner()?`<button class="cl" id="cfgNew">New client</button>`:"");
+  $("#cfgTabs").innerHTML=keys.map(k=>`<button class="cl${k===S.client?" on":""}" data-k="${esc(k)}">${esc(clientName(k))}</button>`).join("")+(isLead()?`<button class="cl" id="cfgNew">New client</button>`:"");
   if(cfgDirty)return;
   const c=S.clients[S.client]||{},L=c.look||{},H=L.highlight||{},O=c.output||{},SL=c.slack||{},SR=c.source||{};
   $("#cfgName").textContent=c.name||"Client";
@@ -1161,8 +1183,10 @@ function renderClients(){
   $("#cPer").value=O.perCarousel||"topic";$("#cNaming").value=O.naming||"slug-nn";$("#cType").value=O.fileType||"png";$("#cWhen").value=O.when||"approve";
   $("#cCh").value=SL.channel||"";$("#cSl").value=SL.mode||"batch";
   $("#cRules").value=(c.rules||[]).join("\n");$("#cBio").value=c.bio||"";$("#cGloss").value=[...(c.terms||[]),...Object.entries(c.glossary||{}).map(([a,b])=>`${a} = ${b}`)].join("\n");
-  const ro=!isOwner();$$("#s-clients input,#s-clients select,#s-clients textarea").forEach(x=>x.disabled=ro);$("#cSave").hidden=ro;$("#cCheck").hidden=ro;$("#nSave").hidden=ro;
-  $("#cSaveMsg").textContent=ro?"Only owners can change client settings.":"";
+  const ro=!isLead();$$("#s-clients input,#s-clients select,#s-clients textarea").forEach(x=>x.disabled=ro);$("#cSave").hidden=ro;$("#cCheck").hidden=ro;
+  // the studio-wide Slack channel lives with the approvers list: owners only
+  $("#nCh").disabled=!isOwner();$("#nSave").hidden=!isOwner();
+  $("#cSaveMsg").textContent=ro?"Only owners, managers and approvers can change client settings.":"";
   preview();
 }
 function preview(){
