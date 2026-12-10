@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Anomaly · Employee Onboarding</title>
+<link rel="icon" href="logomark.png">
+<style>
+:root{--page:#E9E9E6;--card:#F6F6F4;--card2:#FFF;--ink:#16181A;--mid:#5D6165;--faint:#7C8084;--line:rgba(0,0,0,.09);
+  --green:#3C5C55;--green-t:rgba(143,179,172,.22);--red:#B34E36;--red-t:rgba(192,86,60,.13);--amber:#8F6A2C;--amber-t:rgba(185,138,62,.16);--grey-t:rgba(0,0,0,.06);
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif}
+[data-theme="dark"]{--page:#0C0D0E;--card:#161819;--card2:#1C1F20;--ink:#F2F3F3;--mid:#9BA1A5;--faint:#7F858A;--line:rgba(255,255,255,.09);
+  --green:#B9D4CE;--green-t:rgba(143,179,172,.16);--red:#E0785C;--red-t:rgba(224,120,92,.15);--amber:#D6A758;--amber-t:rgba(214,167,88,.15);--grey-t:rgba(255,255,255,.08);color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--page);color:var(--ink);font:13.5px/1.45 var(--sans);-webkit-font-smoothing:antialiased;min-height:100vh}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{background:var(--card2);border:1px solid var(--line);border-radius:9px;padding:7px 9px;width:100%;min-width:0}
+input[type=file]{padding:5px 7px;font-size:12px}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--green);outline-offset:0}
+textarea{min-height:64px;resize:vertical}
+.lbl{font:9.5px var(--mono);letter-spacing:.13em;text-transform:uppercase;color:var(--faint)}
+.top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 16px}
+.top h1{font-size:19px;font-weight:600;letter-spacing:-.01em;margin:0}
+.top .sp{flex:1}
+.hub{padding:0 14px 14px;display:grid;grid-template-columns:220px minmax(0,1fr) 320px;gap:12px;align-items:start}
+.hc{background:var(--card);border-radius:18px;padding:14px;min-width:0}
+.cl{all:unset;display:grid;gap:1px;width:100%;box-sizing:border-box;padding:7px 9px;border-radius:9px;cursor:pointer}
+.cl[aria-pressed="true"]{background:var(--card2);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.cl b{font-weight:600}.cl small{color:var(--faint);font-size:11.5px}
+.cl:focus-visible,.mini:focus-visible{outline:2px solid var(--green);outline-offset:1px}
+.mini{all:unset;cursor:pointer;padding:6px 10px;border-radius:9px;background:var(--card2);font-size:12px;box-shadow:0 1px 2px rgba(0,0,0,.07);white-space:nowrap}
+.mini.pri{background:var(--ink);color:var(--page)}
+.mini.big{padding:9px 14px;font-size:13px;font-weight:600}
+.mini.del{color:var(--red)}
+.mini[aria-disabled="true"]{opacity:.45;cursor:not-allowed}
+.acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+h2{margin:2px 0 10px;font-size:19px;font-weight:600;letter-spacing:-.01em}
+h3{margin:0;font-size:15px;font-weight:600}
+.fg{display:grid;gap:10px}
+.f{display:grid;gap:4px;min-width:0;align-content:start}.f label{font-size:12px;color:var(--mid)}.f small{font-size:11.5px;color:var(--faint)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.docs{display:grid;gap:6px;margin-top:4px}
+.doc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:6px 12px;align-items:center;padding:9px 10px;border-radius:12px;background:var(--card2)}
+.doc b{font-weight:600}.doc .m{font-size:11.5px;color:var(--faint)}
+.doc .r{font-size:12px;color:var(--mid);overflow-wrap:anywhere}
+.doc .r a{color:inherit}
+.pill{font-size:11px;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.pill.ok{background:var(--green-t);color:var(--green)}.pill.miss{background:var(--amber-t);color:var(--amber)}
+.warn{font-size:12px;color:var(--amber);background:var(--amber-t);padding:7px 9px;border-radius:9px;margin:0}
+.good{font-size:12px;color:var(--green);background:var(--green-t);padding:7px 9px;border-radius:9px;margin:0}
+.err{color:var(--red);font-size:12.5px;margin:0}
+.empty{color:var(--mid);margin:4px 0}
+.sent{display:grid;gap:8px}
+.entry{background:var(--card2);border-radius:12px;padding:9px 10px;font-size:12.5px}
+.entry .when{font-weight:600}.entry .who{color:var(--faint);font-size:11.5px}
+.entry ul{margin:6px 0 0;padding-left:16px;color:var(--mid)}
+.gate{position:fixed;inset:0;background:var(--page);display:grid;place-items:center;z-index:50;padding:16px}
+.gate>div{background:var(--card);border-radius:18px;padding:26px;max-width:380px;width:100%;display:grid;gap:12px;text-align:center}
+.gate h2{margin:0}
+.gate .mini{justify-self:center}
+dialog{border:0;border-radius:18px;background:var(--card);color:var(--ink);padding:18px;width:min(680px,calc(100vw - 24px));max-height:calc(100vh - 24px)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.srow{display:grid;grid-template-columns:minmax(0,1.3fr) 150px minmax(0,1.6fr) auto;gap:6px;align-items:start;padding:8px;border-radius:12px;background:var(--card2)}
+.srow .x{display:flex;gap:3px}
+.srow textarea{min-height:34px;font-size:12px}
+.srow .note{grid-column:1/-1}
+.preview{white-space:pre-wrap;background:var(--card2);border-radius:12px;padding:12px;font-size:13px;max-height:45vh;overflow:auto;overflow-wrap:anywhere}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 10px;font-size:12.5px;margin:0}
+.kv dt{color:var(--faint)}.kv dd{margin:0;overflow-wrap:anywhere}
+@media(max-width:1100px){.hub{grid-template-columns:minmax(0,1fr)}.doc,.srow{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div class="gate" id="gate"><div>
+  <h2 id="gateTitle">Employee Onboarding</h2>
+  <p id="gateMsg" style="margin:0;color:var(--mid)">Sign in with your Anomaly Google account.</p>
+  <button class="mini pri" id="gGoogle">Sign in with Google</button>
+  <button class="mini" id="gOut" hidden>Sign out</button>
+</div></div>
+
+<div id="app" hidden>
+  <div class="top">
+    <h1>Employee Onboarding</h1>
+    <span class="sp"></span>
+    <button class="mini" id="btnSettings">Email and documents</button>
+    <button class="mini" id="themeBtn">Theme</button>
+  </div>
+  <p class="err" id="loadErr" hidden style="margin:0 16px 10px"></p>
+  <div class="hub">
+    <div class="hc">
+      <div class="lbl" style="margin-bottom:8px">New hires</div>
+      <div id="hlist"></div>
+      <button class="mini" id="btnNew" style="margin-top:10px">Add new hire</button>
+    </div>
+    <div class="hc" id="main"></div>
+    <div class="hc">
+      <div class="lbl" style="margin-bottom:8px">Sent</div>
+      <div class="sent" id="log"></div>
+    </div>
+  </div>
+</div>
+
+<dialog id="setDlg"><form method="dialog" class="fg" onsubmit="return false">
+  <h3>Onboarding email and documents</h3>
+  <div class="two">
+    <div class="f"><label for="sSubject">Subject</label><input id="sSubject" maxlength="150"></div>
+    <div class="f"><label for="sCc">CC (optional)</label><input id="sCc" maxlength="300" placeholder="e.g. Susan's email"><small>Separate more than one with commas.</small></div>
+  </div>
+  <div class="f"><label for="sBody">Email text</label><textarea id="sBody" style="min-height:220px"></textarea>
+    <small>Fills in: {first} first name, {name} full name, {role}, {start} start date, {documents} the document list.</small></div>
+  <div class="lbl" style="margin-top:4px">Documents, in the order they're listed</div>
+  <div class="fg" id="sDocs" style="gap:6px"></div>
+  <div class="acts"><button class="mini" id="sAdd" type="button">Add document</button><button class="mini" id="sReset" type="button">Reset to defaults</button></div>
+  <p class="err" id="sErr" hidden></p>
+  <div class="acts"><button class="mini pri" id="sSave" type="button">Save</button><button class="mini" id="sCancel" type="button">Cancel</button></div>
+</form></dialog>
+
+<dialog id="sendDlg"><form method="dialog" class="fg" onsubmit="return false">
+  <h3>Send this email?</h3>
+  <dl class="kv" id="cHead"></dl>
+  <div class="preview" id="cBody"></div>
+  <div id="cWarn"></div>
+  <p class="err" id="cErr" hidden></p>
+  <div class="acts"><button class="mini pri big" id="cSend" type="button">Send now</button><button class="mini" id="cCancel" type="button">Cancel</button><span class="lbl" id="cStatus"></span></div>
+</form></dialog>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithPopup,reauthenticateWithPopup,GoogleAuthProvider,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,getDoc,setDoc,updateDoc,deleteDoc,collection,onSnapshot,arrayUnion} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const app=initializeApp({apiKey:"AIzaSyDqSNiF9EP_rV2rDRo1lf7IFqrKVPQ6tgw",authDomain:"anomaly-post-pipeline.firebaseapp.com",projectId:"anomaly-post-pipeline",appId:"1:657647176747:web:cee710794e2b04a3572e6e"});
+const auth=getAuth(app), db=getFirestore(app);
+const OWNERS=["daniel@anomalycreativestudio.com","info@anomalycreativestudio.com"];
+const GMAIL_SCOPE="https://www.googleapis.com/auth/gmail.send";
+const MAX_BYTES=24*1024*1024;
+const $=s=>document.querySelector(s);
+const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const okEmail=v=>/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(String(v||"").trim());
+const okUrl=v=>/^https:\/\/\S+$/i.test(String(v||"").trim());
+const uid=()=>(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random()).replace(/-/g,"").slice(0,16);
+
+/* Document modes. attach: picked from the computer on this page at send time, never stored.
+   link: one link for everyone, set in settings. hirelink: a link pasted for each hire. */
+const MODES={attach:"Attach file at send",link:"Same link for everyone",hirelink:"Link per hire"};
+const DEFAULT_SETTINGS={
+  subject:"Welcome to Anomaly, {first}",
+  cc:"",
+  body:`Hi {first},
+
+Welcome to Anomaly! We're really glad you're joining us as our {role}, starting {start}.
+
+Here's everything you need before your first day:
+
+{documents}
+
+Start with the welcome packet. It covers how we work, when you get paid, health coverage and who to ask about what.
+
+The W-4, NC-4, I-9 and direct deposit form are for payroll. Susan handles our payroll and will be in touch about getting them back. The I-9 needs your ID documents, so have those ready for your first week.
+
+If anything is unclear, just reply here or text me.
+
+See you soon,
+Daniel`,
+  docs:[
+    {id:"packet",name:"Employee Welcome Packet",mode:"attach",url:"",note:"Per person. Built by build_welcome_packet.py."},
+    {id:"offer",name:"Signed offer letter",mode:"attach",url:"",note:"Per person."},
+    {id:"agreement",name:"Employee Agreement",mode:"attach",url:"",note:"Per person."},
+    {id:"qsehra",name:"Health coverage (QSEHRA) one-pager",mode:"attach",url:"",note:"Same for everyone. Switch to a shared Drive link once it's on Drive."},
+    {id:"w4",name:"W-4 (federal tax withholding)",mode:"link",url:"https://www.irs.gov/pub/irs-pdf/fw4.pdf",note:"Official IRS form, always the current year."},
+    {id:"nc4",name:"NC-4 (NC state tax withholding)",mode:"link",url:"https://www.ncdor.gov/documents/employees-withholding-allowance-certificate-nc-4",note:"Official NC Department of Revenue form."},
+    {id:"i9",name:"I-9 (employment eligibility)",mode:"link",url:"https://www.uscis.gov/sites/default/files/document/forms/i-9.pdf",note:"Official USCIS form."},
+    {id:"dd",name:"Direct deposit form",mode:"attach",url:"",note:"Susan's form. Switch to a link once it's on Drive."}
+  ]
+};
+
+let USER=null,MYEMAIL="",SETTINGS=null,HIRES=[],sel=null,draft=null;
+const FILES={};          // FILES[hireId][docId] = File, in memory only
+let gmailToken=null,gmailExp=0;
+
+/* ── theme ── */
+const root=document.documentElement;
+function setTheme(t){if(t==="dark")root.setAttribute("data-theme","dark");else root.removeAttribute("data-theme");try{localStorage.setItem("hub-theme",t);}catch(e){}}
+try{setTheme(localStorage.getItem("hub-theme")||"light");}catch(e){}
+$("#themeBtn").onclick=()=>setTheme(root.getAttribute("data-theme")==="dark"?"light":"dark");
+
+/* ── gate: owners only. The Firestore rules enforce the same. ── */
+$("#gGoogle").onclick=async()=>{try{await signInWithPopup(auth,new GoogleAuthProvider());}catch(e){$("#gateMsg").textContent="Sign-in failed: "+(e.code||e.message);}};
+$("#gOut").onclick=()=>signOut(auth);
+let started=false;
+onAuthStateChanged(auth,u=>{
+  if(!u){$("#gate").hidden=false;$("#app").hidden=true;$("#gGoogle").hidden=false;$("#gOut").hidden=true;return;}
+  USER=u;MYEMAIL=(u.email||"").toLowerCase();
+  if(!OWNERS.includes(MYEMAIL)){$("#gateTitle").textContent="Restricted";$("#gGoogle").hidden=true;$("#gOut").hidden=false;$("#gateMsg").textContent="Signed in as "+MYEMAIL+". Employee onboarding is for owners only.";return;}
+  $("#gate").hidden=true;$("#app").hidden=false;
+  if(!started){started=true;start();}
+});
+
+function loadFail(e){console.error(e);const l=$("#loadErr");l.textContent="Couldn't load onboarding ("+(e.code||e.message)+"). If this says permission-denied, the onboarding Firestore rules aren't live yet.";l.hidden=false;}
+function start(){
+  onSnapshot(doc(db,"onboardingConfig","settings"),d=>{SETTINGS=d.exists()?{...DEFAULT_SETTINGS,...d.data()}:structuredClone(DEFAULT_SETTINGS);render();},e=>{SETTINGS=structuredClone(DEFAULT_SETTINGS);loadFail(e);render();});
+  onSnapshot(collection(db,"onboardingHires"),s=>{
+    HIRES=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+    if(sel&&!HIRES.find(h=>h.id===sel)&&sel!=="new")sel=null;
+    if(!sel&&HIRES.length)sel=HIRES[0].id;
+    render();
+  },loadFail);
+}
+
+/* ── helpers ── */
+const hireOf=id=>HIRES.find(h=>h.id===id);
+const firstOf=n=>String(n||"").trim().split(/\s+/)[0]||"";
+function fmtStart(v){
+  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(v||"");if(!m)return "";
+  return new Date(+m[1],+m[2]-1,+m[3]).toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric"});
+}
+const fmtWhen=t=>new Date(t).toLocaleString("en-US",{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"});
+const kb=n=>n>1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB";
+/* What each document will be for this hire: {doc, how:"attached"|"linked"|null, file?, url?} */
+function plan(h){
+  const files=FILES[h.id]||{}, links=h.links||{};
+  return (SETTINGS.docs||[]).map(d=>{
+    if(d.mode==="attach")return files[d.id]?{doc:d,how:"attached",file:files[d.id]}:{doc:d,how:null};
+    const url=d.mode==="link"?d.url:links[d.id];
+    return okUrl(url)?{doc:d,how:"linked",url:url.trim()}:{doc:d,how:null};
+  });
+}
+function fill(t,h,items){
+  const list=items.filter(i=>i.how).map(i=>i.how==="attached"?`- ${i.doc.name} (attached)`:`- ${i.doc.name}: ${i.url}`).join("\n");
+  return String(t||"").replace(/\{first\}/g,firstOf(h.name)).replace(/\{name\}/g,String(h.name||"").trim())
+    .replace(/\{role\}/g,String(h.role||"").trim()).replace(/\{start\}/g,fmtStart(h.start)||"soon").replace(/\{documents\}/g,list);
+}
+
+/* ── render ── */
+function render(){
+  if(!SETTINGS)return;
+  $("#hlist").innerHTML=HIRES.length?HIRES.map(h=>`<button class="cl" data-id="${esc(h.id)}" aria-pressed="${h.id===sel}"><b>${esc(h.name||"Unnamed")}</b><small>${esc(h.role||"")}${(h.log||[]).length?" · sent":""}</small></button>`).join(""):`<p class="empty">No hires yet.</p>`;
+  document.querySelectorAll("#hlist .cl").forEach(b=>b.onclick=()=>{sel=b.dataset.id;draft=null;render();});
+  renderMain();renderLog();
+}
+function renderLog(){
+  const h=hireOf(sel), L=h?(h.log||[]).slice().reverse():[];
+  $("#log").innerHTML=L.length?L.map(e=>`<div class="entry"><div class="when">${esc(fmtWhen(e.at))}</div><div class="who">To ${esc(e.to)}${e.cc?" · cc "+esc(e.cc):""} · by ${esc(String(e.by||"").split("@")[0])}</div>
+    <ul>${(e.docs||[]).map(d=>`<li>${esc(d.name)}: ${d.how==="attached"?"attached"+(d.file?" ("+esc(d.file)+")":""):`<a href="${esc(d.url)}" target="_blank" rel="noopener">linked</a>`}</li>`).join("")}</ul>
+    ${(e.skipped||[]).length?`<div class="who" style="margin-top:4px">Not included: ${esc(e.skipped.join(", "))}</div>`:""}</div>`).join(""):`<p class="empty">${h?"Nothing sent to "+esc(firstOf(h.name)||"this hire")+" yet.":"Pick a hire to see what was sent."}</p>`;
+}
+function renderMain(){
+  const m=$("#main");
+  const isNew=sel==="new", h=isNew?(draft||{name:"",email:"",role:"",start:""}):hireOf(sel);
+  if(!h){m.innerHTML=`<p class="empty">Add a new hire to send their onboarding documents.</p>`;return;}
+  const cur=draft&&draft.id===h.id?draft:h;
+  m.innerHTML=`
+    <div class="lbl">${isNew?"New hire":"Hire"}</div><h2>${esc(cur.name||"New hire")}</h2>
+    <div class="fg">
+      <div class="two">
+        <div class="f"><label for="hName">Full name</label><input id="hName" maxlength="80" value="${esc(cur.name)}"></div>
+        <div class="f"><label for="hEmail">Personal email</label><input id="hEmail" type="email" maxlength="120" value="${esc(cur.email)}"><small>They don't have a company email yet.</small></div>
+        <div class="f"><label for="hRole">Role</label><input id="hRole" maxlength="80" value="${esc(cur.role)}"></div>
+        <div class="f"><label for="hStart">Start date</label><input id="hStart" type="date" value="${esc(cur.start)}"></div>
+      </div>
+      <div class="acts"><button class="mini pri" id="hSave">${isNew?"Add hire":"Save changes"}</button>${isNew?`<button class="mini" id="hCancel">Cancel</button>`:`<button class="mini del" id="hDel">Remove hire</button>`}<span class="lbl" id="hMsg"></span></div>
+      <p class="err" id="hErr" hidden></p>
+    </div>
+    ${isNew?"":`<div style="margin-top:18px"><div class="lbl">Documents</div><div class="docs" id="docs"></div></div>
+    <div class="acts" style="margin-top:14px"><button class="mini pri big" id="btnSend">Send onboarding email</button><span id="sendNote" style="font-size:12px;color:var(--mid)"></span></div>`}`;
+  const read=()=>({id:h.id,name:$("#hName").value.trim(),email:$("#hEmail").value.trim().toLowerCase(),role:$("#hRole").value.trim(),start:$("#hStart").value});
+  ["#hName","#hEmail","#hRole","#hStart"].forEach(s=>$(s).oninput=()=>{draft=read();});
+  $("#hSave").onclick=()=>saveHire(read(),isNew);
+  if(isNew){$("#hCancel").onclick=()=>{sel=HIRES[0]?HIRES[0].id:null;draft=null;render();};return;}
+  $("#hDel").onclick=async()=>{if(!confirm(`Remove ${h.name||"this hire"} and their sent log from the hub? Emails already sent stay in your Gmail.`))return;
+    try{await deleteDoc(doc(db,"onboardingHires",h.id));delete FILES[h.id];sel=null;draft=null;}catch(e){showErr("#hErr",e);}};
+  renderDocs(h);
+}
+function renderDocs(h){
+  const items=plan(h);
+  $("#docs").innerHTML=items.map(i=>{
+    const d=i.doc, st=i.how?`<span class="pill ok">${i.how==="attached"?"Attached":"Linked"}</span>`:`<span class="pill miss">${d.mode==="attach"?"Pick file":"Needs link"}</span>`;
+    let right="";
+    if(d.mode==="attach")right=`<input type="file" data-doc="${esc(d.id)}" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg" aria-label="File for ${esc(d.name)}">${i.file?`<div class="m">${esc(i.file.name)} · ${kb(i.file.size)}</div>`:""}`;
+    else if(d.mode==="hirelink")right=`<input data-link="${esc(d.id)}" placeholder="https://drive.google.com/..." value="${esc((h.links||{})[d.id]||"")}" aria-label="Link for ${esc(d.name)}">`;
+    else right=d.url?`<span class="r"><a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.url.replace(/^https:\/\//,"").slice(0,60))}</a></span>`:`<span class="r">No link set. Add one in Email and documents.</span>`;
+    return `<div class="doc"><div><b>${esc(d.name)}</b> ${st}<div class="m">${esc(MODES[d.mode]||"")}${d.note?" · "+esc(d.note):""}</div></div><div>${right}</div></div>`;
+  }).join("")||`<p class="empty">No documents set up. Add them in Email and documents.</p>`;
+  document.querySelectorAll("#docs input[type=file]").forEach(inp=>inp.onchange=()=>{const f=inp.files[0];if(!f)return;(FILES[h.id]=FILES[h.id]||{})[inp.dataset.doc]=f;renderDocs(h);updateSendNote(h);});
+  document.querySelectorAll("#docs input[data-link]").forEach(inp=>inp.onchange=async()=>{
+    const v=inp.value.trim();if(v&&!okUrl(v)){alert("Links need to start with https://");return;}
+    try{await updateDoc(doc(db,"onboardingHires",h.id),{["links."+inp.dataset.link]:v});}catch(e){alert("Couldn't save the link: "+(e.code||e.message));}
+  });
+  $("#btnSend").onclick=()=>openSend(h);
+  updateSendNote(h);
+}
+function updateSendNote(h){
+  const items=plan(h), miss=items.filter(i=>!i.how).length, n=items.length-miss;
+  const bad=!okEmail(h.email)||!h.name;
+  $("#btnSend").setAttribute("aria-disabled",String(bad||!n));
+  $("#sendNote").textContent=bad?"Add a name and personal email first.":`${n} of ${items.length} documents ready${miss?". The rest will be left out.":"."}`;
+}
+function showErr(sel,e){const el=$(sel);el.textContent=typeof e==="string"?e:"Error: "+(e.code||e.message);el.hidden=false;}
+
+async function saveHire(v,isNew){
+  $("#hErr").hidden=true;
+  if(!v.name)return showErr("#hErr","Add their name.");
+  if(!okEmail(v.email))return showErr("#hErr","That email doesn't look right.");
+  try{
+    if(isNew){const id=uid();await setDoc(doc(db,"onboardingHires",id),{name:v.name,email:v.email,role:v.role,start:v.start,links:{},log:[],createdAt:Date.now(),createdBy:MYEMAIL});sel=id;}
+    else await updateDoc(doc(db,"onboardingHires",v.id),{name:v.name,email:v.email,role:v.role,start:v.start,updatedAt:Date.now()});
+    draft=null;const m=$("#hMsg");if(m)m.textContent="Saved";
+  }catch(e){showErr("#hErr",e);}
+}
+$("#btnNew").onclick=()=>{sel="new";draft={name:"",email:"",role:"",start:""};render();$("#hName").focus();};
+
+/* ── send ── */
+let pending=null;
+function openSend(h){
+  if($("#btnSend").getAttribute("aria-disabled")==="true")return;
+  if(draft&&draft.id===h.id&&(draft.name!==h.name||draft.email!==h.email||draft.role!==h.role||draft.start!==h.start)){alert("Save the hire's details first.");return;}
+  const items=plan(h), use=items.filter(i=>i.how), miss=items.filter(i=>!i.how);
+  const size=use.filter(i=>i.file).reduce((a,i)=>a+i.file.size,0);
+  const subject=fill(SETTINGS.subject,h,items), body=fill(SETTINGS.body,h,items), cc=String(SETTINGS.cc||"").trim();
+  pending={h,items,use,miss,subject,body,cc};
+  $("#cHead").innerHTML=`<dt>From</dt><dd>${esc(MYEMAIL)} (your Gmail)</dd><dt>To</dt><dd>${esc(h.email)}</dd>${cc?`<dt>CC</dt><dd>${esc(cc)}</dd>`:""}<dt>Subject</dt><dd>${esc(subject)}</dd>
+    <dt>Attached</dt><dd>${use.filter(i=>i.file).map(i=>esc(i.file.name)).join(", ")||"Nothing"}${size?" · "+kb(size):""}</dd>`;
+  $("#cBody").textContent=body;
+  let w="";
+  if(miss.length)w+=`<p class="warn">Not included: ${esc(miss.map(i=>i.doc.name).join(", "))}.</p>`;
+  if(size>MAX_BYTES)w+=`<p class="warn">Attachments add up to ${kb(size)}. Gmail's limit is about 25 MB. Use links for the big ones.</p>`;
+  if((h.log||[]).length)w+=`<p class="warn">You already sent onboarding to ${esc(firstOf(h.name))} on ${esc(fmtWhen(h.log[h.log.length-1].at))}. This sends it again.</p>`;
+  $("#cWarn").innerHTML=w;$("#cErr").hidden=true;$("#cStatus").textContent="";
+  $("#cSend").setAttribute("aria-disabled",String(size>MAX_BYTES));
+  $("#sendDlg").showModal();
+}
+$("#cCancel").onclick=()=>{$("#sendDlg").close();pending=null;};
+$("#cSend").onclick=async()=>{
+  if(!pending||$("#cSend").getAttribute("aria-disabled")==="true")return;
+  const p=pending, btn=$("#cSend");btn.setAttribute("aria-disabled","true");$("#cErr").hidden=true;
+  try{
+    $("#cStatus").textContent="Building email";
+    const raw=await buildMime(p);
+    $("#cStatus").textContent="Sending";
+    const res=await gmailSend(raw);
+    $("#cStatus").textContent="Saving to the log";
+    const entry={at:Date.now(),by:MYEMAIL,to:p.h.email,cc:p.cc,subject:p.subject,gmailId:res.id||"",
+      docs:p.use.map(i=>i.how==="attached"?{name:i.doc.name,how:"attached",file:i.file.name}:{name:i.doc.name,how:"linked",url:i.url}),
+      skipped:p.miss.map(i=>i.doc.name)};
+    try{await updateDoc(doc(db,"onboardingHires",p.h.id),{log:arrayUnion(entry)});}
+    catch(e){showErr("#cErr","The email was sent, but the log didn't save ("+(e.code||e.message)+").");btn.removeAttribute("aria-disabled");return;}
+    $("#sendDlg").close();pending=null;
+  }catch(e){console.error(e);showErr("#cErr",e.message||String(e));$("#cStatus").textContent="";}
+  btn.setAttribute("aria-disabled","false");
+};
+
+/* Gmail access: Google asks once per session for permission to send as the signed-in owner. */
+async function getGmailToken(force){
+  if(!force&&gmailToken&&Date.now()<gmailExp)return gmailToken;
+  const prov=new GoogleAuthProvider();prov.addScope(GMAIL_SCOPE);prov.setCustomParameters({login_hint:MYEMAIL});
+  let r;
+  try{r=await reauthenticateWithPopup(auth.currentUser,prov);}
+  catch(e){if(e.code==="auth/user-mismatch")throw new Error("Pick "+MYEMAIL+" in the Google window. The email sends from the account signed in here.");
+    if(e.code==="auth/popup-blocked")throw new Error("The browser blocked Google's window. Allow pop-ups for this page and try again.");
+    if(e.code==="auth/popup-closed-by-user"||e.code==="auth/cancelled-popup-request")throw new Error("Google's window was closed before you allowed sending.");
+    throw e;}
+  const c=GoogleAuthProvider.credentialFromResult(r);
+  if(!c||!c.accessToken)throw new Error("Google didn't return Gmail access. Try again.");
+  gmailToken=c.accessToken;gmailExp=Date.now()+50*60*1000;return gmailToken;
+}
+async function gmailSend(raw,retry){
+  const tok=await getGmailToken(retry);
+  const r=await fetch("https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media",{method:"POST",headers:{Authorization:"Bearer "+tok,"Content-Type":"message/rfc822"},body:raw});
+  if(r.status===401&&!retry){gmailToken=null;return gmailSend(raw,true);}
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){
+    const msg=(j.error&&j.error.message)||r.statusText;
+    if(r.status===403&&/has not been used|is disabled|accessNotConfigured/i.test(msg))throw new Error("The Gmail API isn't turned on for the hub's Google Cloud project yet. Nothing was sent. ("+msg+")");
+    if(r.status===403&&/insufficient/i.test(msg)){gmailToken=null;throw new Error("Google didn't grant permission to send. Press Send again and tick the Gmail box. Nothing was sent.");}
+    throw new Error("Gmail said no ("+r.status+"): "+msg+". Nothing was sent.");
+  }
+  return j;
+}
+
+/* ── MIME ── */
+const b64utf8=s=>{const b=new TextEncoder().encode(s);let bin="";for(let i=0;i<b.length;i+=0x8000)bin+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(bin);};
+const wrap=s=>s.replace(/.{1,76}/g,"$&\r\n");
+const hdr=s=>/^[\x20-\x7e]*$/.test(s)?s:"=?UTF-8?B?"+b64utf8(s)+"?=";
+const fileB64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(",")[1]||"");r.onerror=()=>no(new Error("Couldn't read "+f.name));r.readAsDataURL(f);});
+const safeName=n=>String(n).replace(/["\\\r\n]/g,"_");
+async function buildMime(p){
+  const B="anomaly_"+uid(), CRLF="\r\n";
+  const clean=s=>String(s).replace(/[\r\n]/g," ");
+  let m=`To: ${clean(p.h.email)}${CRLF}`;
+  if(p.cc)m+=`Cc: ${clean(p.cc)}${CRLF}`;
+  m+=`Subject: ${hdr(clean(p.subject))}${CRLF}MIME-Version: 1.0${CRLF}Content-Type: multipart/mixed; boundary="${B}"${CRLF}${CRLF}`;
+  m+=`--${B}${CRLF}Content-Type: text/plain; charset="UTF-8"${CRLF}Content-Transfer-Encoding: base64${CRLF}${CRLF}${wrap(b64utf8(p.body.replace(/\r?\n/g,"\r\n")))}`;
+  for(const i of p.use.filter(i=>i.file)){
+    const name=safeName(i.file.name), type=i.file.type||"application/octet-stream";
+    m+=`--${B}${CRLF}Content-Type: ${type}; name="${hdr(name)}"${CRLF}Content-Disposition: attachment; filename="${hdr(name)}"${CRLF}Content-Transfer-Encoding: base64${CRLF}${CRLF}${wrap(await fileB64(i.file))}`;
+  }
+  return m+`--${B}--${CRLF}`;
+}
+
+/* ── settings ── */
+let sDocs=[];
+function openSettings(){
+  $("#sSubject").value=SETTINGS.subject||"";$("#sCc").value=SETTINGS.cc||"";$("#sBody").value=SETTINGS.body||"";
+  sDocs=structuredClone(SETTINGS.docs||[]);$("#sErr").hidden=true;drawSDocs();$("#setDlg").showModal();
+}
+function drawSDocs(){
+  $("#sDocs").innerHTML=sDocs.map((d,i)=>`<div class="srow" data-i="${i}">
+    <input data-k="name" value="${esc(d.name)}" placeholder="Document name" aria-label="Document name">
+    <select data-k="mode" aria-label="How it's sent">${Object.entries(MODES).map(([k,v])=>`<option value="${k}"${d.mode===k?" selected":""}>${v}</option>`).join("")}</select>
+    <input data-k="url" value="${esc(d.url||"")}" placeholder="${d.mode==="link"?"https://":"Not used for this one"}" ${d.mode==="link"?"":"disabled"} aria-label="Link">
+    <div class="x"><button class="mini" type="button" data-mv="-1" aria-label="Move up">↑</button><button class="mini" type="button" data-mv="1" aria-label="Move down">↓</button><button class="mini del" type="button" data-rm aria-label="Remove">✕</button></div>
+    <input class="note" data-k="note" value="${esc(d.note||"")}" placeholder="Note for you (not in the email)" aria-label="Note"></div>`).join("");
+  document.querySelectorAll("#sDocs .srow").forEach(row=>{
+    const i=+row.dataset.i;
+    row.querySelectorAll("[data-k]").forEach(el=>el.oninput=el.onchange=()=>{sDocs[i][el.dataset.k]=el.value;if(el.dataset.k==="mode")drawSDocs();});
+    row.querySelectorAll("[data-mv]").forEach(b=>b.onclick=()=>{const j=i+ +b.dataset.mv;if(j<0||j>=sDocs.length)return;[sDocs[i],sDocs[j]]=[sDocs[j],sDocs[i]];drawSDocs();});
+    row.querySelector("[data-rm]").onclick=()=>{sDocs.splice(i,1);drawSDocs();};
+  });
+}
+$("#btnSettings").onclick=openSettings;
+$("#sAdd").onclick=()=>{sDocs.push({id:uid(),name:"",mode:"attach",url:"",note:""});drawSDocs();};
+$("#sReset").onclick=()=>{if(!confirm("Put the default email text and document list back? Your changes here are lost when you save."))return;
+  const d=structuredClone(DEFAULT_SETTINGS);$("#sSubject").value=d.subject;$("#sCc").value=d.cc;$("#sBody").value=d.body;sDocs=d.docs;drawSDocs();};
+$("#sCancel").onclick=()=>$("#setDlg").close();
+$("#sSave").onclick=async()=>{
+  $("#sErr").hidden=true;
+  const cc=$("#sCc").value.trim();
+  if(cc&&!cc.split(",").every(e=>okEmail(e)))return showErr("#sErr","Check the CC addresses.");
+  const docs=sDocs.map(d=>({id:d.id||uid(),name:String(d.name||"").trim(),mode:MODES[d.mode]?d.mode:"attach",url:String(d.url||"").trim(),note:String(d.note||"").trim()}));
+  if(docs.some(d=>!d.name))return showErr("#sErr","Every document needs a name.");
+  const bad=docs.find(d=>d.mode==="link"&&d.url&&!okUrl(d.url));
+  if(bad)return showErr("#sErr",`The link for ${bad.name} needs to start with https://`);
+  try{await setDoc(doc(db,"onboardingConfig","settings"),{subject:$("#sSubject").value.trim(),cc,body:$("#sBody").value,docs,updatedBy:MYEMAIL,updatedAt:Date.now()});$("#setDlg").close();}
+  catch(e){showErr("#sErr",e);}
+};
+</script>
+</body>
+</html>

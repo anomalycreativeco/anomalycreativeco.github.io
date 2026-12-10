@@ -1,0 +1,13 @@
+// ---- Employee Onboarding (team-onboarding.html) ----
+// Paste inside `match /databases/{database}/documents { ... }`, above the final catch-all.
+// Hire names and personal emails: owners only. Documents themselves are never stored;
+// files are attached from the owner's computer at send time.
+match /onboardingConfig/{doc} {
+  allow read, write: if isOwner();
+}
+match /onboardingHires/{hire} {
+  allow read, delete: if isOwner();
+  allow create, update: if isOwner()
+    && request.resource.data.email is string
+    && request.resource.data.name is string;
+}

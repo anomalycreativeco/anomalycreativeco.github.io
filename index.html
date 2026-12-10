@@ -379,7 +379,7 @@ const auth=getAuth(app), db=getFirestore(app);
 const AUTH_USER={get getIdToken(){return auth.currentUser?(()=>auth.currentUser.getIdToken()):null;}};
 
 /* Bump on every deploy. GitHub Pages caches at the edge for ~10 minutes. */
-const APP_VERSION="3.1.0", APP_BUILD="2026-12-04";
+const APP_VERSION="3.2.0", APP_BUILD="2026-12-10";
 
 const esc=v=>String(v==null?"":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const cap=s=>{s=String(s||"").trim();return s?s.charAt(0).toUpperCase()+s.slice(1):"";};
@@ -403,6 +403,7 @@ const PLATFORMS={
   iganalytics:{name:"Instagram Analytics (client post views, likes, comments)",def:"owners"},
   automations:{name:"Client Automations (Claude control panel)",def:"owners"},
   tickets:{name:"Website Tickets (client requests funnel)",def:"owners"},
+  hires:{name:"Employee Onboarding (send new hires their documents)",def:"owners"},
   ares:{name:"Ares Digital (company switch)",def:"owners"},
   social:{name:"Social Stats (weekly views · IG / TikTok / YT)",def:"everyone"}
 };
@@ -422,6 +423,7 @@ const STUDIO=[
 ];
 const BUSINESS=[
   {key:"tickets",name:"Website Tickets",short:"Tickets",url:"tickets.html"},
+  {key:"hires",name:"Employee Onboarding",short:"New Hires",url:"team-onboarding.html"},
   {key:"automations",name:"Client Automations",short:"Automations",url:"automations.html"},
   {key:"analytics",name:"Analytics Dashboard",short:"Analytics",url:"analytics.html"},
   {key:"financials",name:"Financials",short:"Financials",url:"financials.html"},
@@ -434,7 +436,7 @@ const DOCK=[
   {cat:"Post",keys:["pipeline","josh","mls","carousels","captionwriter"]},
   {cat:"Planning",keys:["brief","rchplanner","ufplanner","renewplanner"]},
   {cat:"Clients",keys:["onboarding","relmap","tickets","iganalytics"]},
-  {cat:"Business",keys:["automations","analytics","financials","ares"]}
+  {cat:"Business",keys:["hires","automations","analytics","financials","ares"]}
 ];
 const ALLAPPS=[...STUDIO,...BUSINESS,ARES];
 const appOf=k=>ALLAPPS.find(a=>a.key===k);
