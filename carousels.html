@@ -254,6 +254,9 @@ details.miss summary{cursor:pointer;color:var(--mid);font-weight:600;padding:8px
 .edit .ed[contenteditable=false]{border-color:transparent;background:none;cursor:default;padding:2px 0}
 .edit .ed.chg{border-color:var(--yel)}
 .ehint{font-size:13px;color:var(--mid);margin:0 0 10px}
+.fnew{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:12px;color:var(--yel)}
+.fnew img{width:38px;height:38px;object-fit:cover;border-radius:6px;border:1px solid var(--yel)}
+.lnk{background:none;border:0;padding:0;color:var(--mid);text-decoration:underline;cursor:pointer;font:inherit}
 .esave{position:sticky;bottom:0;z-index:2;background:var(--card);margin:10px 0 -14px;padding:10px 0 14px;border-top:1px solid var(--line);align-items:center}
 @media(max-width:900px){.edit{grid-template-columns:minmax(0,1fr)}.etrans{position:static;max-height:300px}}
 @media(max-width:600px){.eslide{grid-template-columns:56px minmax(0,1fr);gap:10px}.eslide>img,.eslide>div.ph{width:56px}.epan{grid-template-columns:minmax(0,1fr)}.epan>.btn{justify-self:start}}
@@ -504,7 +507,7 @@ function loadFail(e){console.error(e);const l=$("#loadErr");l.textContent="Could
 
 /* ───────── state ───────── */
 const S={clients:{},videos:[],carousels:[],runner:null,storage:null,jobs:[],access:{approvers:[]},source:{},
-  client:null,video:null,edit:null,pick:null,selLine:null,decl:{},draft:{},dl:{},faces:{},transcript:{},timing:{}};
+  client:null,video:null,edit:null,pick:null,selLine:null,decl:{},draft:{},fdraft:{},dl:{},faces:{},transcript:{},timing:{}};
 const isOwner=()=>OWNERS.includes(USER_EMAIL);
 const isApprover=()=>isOwner()||(S.access.approvers||[]).map(x=>x.toLowerCase()).includes(USER_EMAIL);
 const thumbCols=n=>n<=7?Math.max(n,4):Math.ceil(n/Math.ceil(n/7));   // one row up to 7 slides, then even rows of at most 7
@@ -1039,20 +1042,21 @@ function editor(c,pv){
   const rows=c.slides.map((s,n)=>`<div class="eslide">${pv[n]?`<img src="${safeImg(pv[n].img)}" alt="Slide ${n+1}">`:`<div class="ph"></div>`}<div>
     ${["top","bottom"].map(pos=>{const p=s[pos];const sel=S.selLine&&S.selLine.c===c.id&&S.selLine.n===n&&S.selLine.p===pos;
       const pick=S.pick&&S.pick.c===c.id&&S.pick.n===n&&S.pick.p===pos;
-      const dk=`${c.id}|${n}-${pos}`,dr=S.draft[dk];
-      return `<div class="epan${sel?" sel":""}"><div><small>Slide ${n+1} ${pos}${p.speaker&&p.speaker!=="main"?` · ${esc(p.speaker)}`:""}</small><span class="ed${dr!=null?" chg":""}" contenteditable="${locked?"false":"plaintext-only"}" role="textbox" aria-label="Slide ${n+1} ${pos} words" data-c="${esc(c.id)}" data-n="${n}" data-p="${pos}">${esc(dr??p.text)}</span>${flagsFor(c,n,pos)}</div>
-      ${p.image||locked?"":`<button class="btn ghost sm" data-face="${n}-${pos}">${pick?"Close faces":"Change face"}</button>`}
+      const dk=`${c.id}|${n}-${pos}`,dr=S.draft[dk],fd=S.fdraft[dk];
+      return `<div class="epan${sel?" sel":""}"><div><small>Slide ${n+1} ${pos}${p.speaker&&p.speaker!=="main"?` · ${esc(p.speaker)}`:""}</small><span class="ed${dr!=null?" chg":""}" contenteditable="${locked?"false":"plaintext-only"}" role="textbox" aria-label="Slide ${n+1} ${pos} words" data-c="${esc(c.id)}" data-n="${n}" data-p="${pos}">${esc(dr??p.text)}</span>${flagsFor(c,n,pos)}${fd?`<span class="fnew">${fd.img?`<img src="${safeImg(fd.img)}" alt="">`:""}New face picked (${esc(fd.face_label||"frame "+fd.frame+"s")}), not rendered yet <button class="lnk" type="button" data-funpick="${n}-${pos}">Keep the old one</button></span>`:""}</div>
+      ${p.image||locked?"":`<button class="btn ghost sm" data-face="${n}-${pos}">${pick?"Close faces":fd?"Pick again":"Change face"}</button>`}
       ${pick?`<div class="fpick">${facePicker(c,p)}</div>`:""}</div>`;}).join("")}</div></div>`).join("");
-  const nd=draftsOf(c.id).length;
-  return `<div class="edit"><div>${locked?"":`<p class="ehint">Click any line to change its words, then Save. Wrap 1 to 3 words in {braces} to highlight them. Changing words keeps the same face; Change face picks a new one.</p>`}${rows}
-    <div class="row esave"><button class="btn go sm" data-save="${esc(c.id)}"${nd?"":" hidden"}>Save ${nd>1?nd+" lines":"line"} and re-render</button><button class="btn ghost sm" data-discard="${esc(c.id)}"${nd?"":" hidden"}>Discard changes</button><span class="small muted" data-savehint="${esc(c.id)}">${nd?"Not saved yet. ⌘/Ctrl+Enter saves.":""}</span><span style="flex:1"></span><button class="btn ghost sm" data-skip="${esc(c.id)}">Skip this story</button></div></div>
+  const nd=pendingOf(c.id);
+  return `<div class="edit"><div>${locked?"":`<p class="ehint">Change as many lines and faces as you like, on any slides, then press Re-render once. Wrap 1 to 3 words in {braces} to highlight them. Changing words keeps the same face; Change face picks a new one.</p>`}${rows}
+    <div class="row esave"><button class="btn go sm" data-save="${esc(c.id)}"${nd?"":" hidden"}>${saveTxt(nd)}</button><button class="btn ghost sm" data-discard="${esc(c.id)}"${nd?"":" hidden"}>Discard changes</button><span class="small muted" data-savehint="${esc(c.id)}">${nd?HINT_TXT:""}</span><span style="flex:1"></span><button class="btn ghost sm" data-skip="${esc(c.id)}">Skip this story</button></div></div>
     <aside class="etrans"><b>Transcript</b><p class="small" style="color:var(--faint);margin:4px 0 8px">Click a line on the left, select words here, then Use selection.</p><div class="row" style="margin-bottom:8px"><button class="btn sm" id="useSel" disabled>Use selection</button><span class="small muted" id="selHint"></span></div><div id="transBody"></div></aside></div>`;
 }
 function facePicker(c,p){
   const d=S.faces[S.pick.c+"|"+S.pick.n+"-"+S.pick.p];
   if(d===undefined)return `<p class="small muted">Loading faces…</p>`;
   if(!d||!d.cands)return `<p class="small muted">${c.imported?"Imported carousels have no face choices yet. Rescue isn't needed: use Change face after the studio Mac re-renders it.":"No face choices kept for this panel."}</p>`;
-  return `<div class="cands">${d.cands.map((x,i)=>`<button class="cand${x.ok?"":" bad"}${Math.abs(x.t-(p.frame??-99))<0.05?" pin":""}" data-cand="${i}"><img src="${safeImg(x.img)}" alt="${esc(x.label)} at ${x.t}s"><span class="pinb">Pinned</span><span class="lab">${esc(x.label)}</span></button>`).join("")}</div>`;
+  const fd=S.fdraft[S.pick.c+"|"+S.pick.n+"-"+S.pick.p],cur=fd?fd.frame:p.frame;
+  return `<div class="cands">${d.cands.map((x,i)=>`<button class="cand${x.ok?"":" bad"}${Math.abs(x.t-(cur??-99))<0.05?" pin":""}" data-cand="${i}"><img src="${safeImg(x.img)}" alt="${esc(x.label)} at ${x.t}s"><span class="pinb">Pinned</span><span class="lab">${esc(x.label)}</span></button>`).join("")}</div>`;
 }
 async function loadTranscript(v){
   if(S.transcript.id===v.id)return;
@@ -1081,24 +1085,33 @@ async function openFaces(cid,key){
 /* Typed words live in S.draft until saved, so the page redrawing (the studio Mac updates jobs and videos
    every few seconds) never wipes them. Only lines picked from the transcript get a new frame; a word change
    keeps the face that's there. */
+/* Picked faces wait in S.fdraft the same way, so several words and faces across the slides go to the studio
+   Mac as one re-render. */
 const draftsOf=id=>Object.keys(S.draft).filter(k=>k.startsWith(id+"|"));
-const dropDrafts=id=>{for(const k of draftsOf(id))Reflect.deleteProperty(S.draft,k);};
+const fdraftsOf=id=>Object.keys(S.fdraft).filter(k=>k.startsWith(id+"|"));
+const pendingOf=id=>draftsOf(id).length+fdraftsOf(id).length;
+const dropDrafts=id=>{for(const k of draftsOf(id))Reflect.deleteProperty(S.draft,k);for(const k of fdraftsOf(id))Reflect.deleteProperty(S.fdraft,k);};
+const saveTxt=n=>`Re-render with ${n} change${n===1?"":"s"}`;
+const HINT_TXT="Not rendered yet. ⌘/Ctrl+Enter re-renders.";
 const cleanLine=t=>String(t||"").replace(/\s+/g," ").trim();
 function noteDraft(ed){
   const c=S.carousels.find(x=>x.id===ed.dataset.c);if(!c)return;const k=`${c.id}|${ed.dataset.n}-${ed.dataset.p}`;
   const t=cleanLine(ed.textContent),orig=((c.slides[+ed.dataset.n]||{})[ed.dataset.p]||{}).text;
   if(t===cleanLine(orig))Reflect.deleteProperty(S.draft,k);else S.draft[k]=ed.textContent;
   ed.classList.toggle("chg",k in S.draft);
-  const card=ed.closest(".car"),nd=draftsOf(c.id).length;if(!card)return;
+  const card=ed.closest(".car"),nd=pendingOf(c.id);if(!card)return;
   const sv=card.querySelector("[data-save]"),ds=card.querySelector("[data-discard]"),h=card.querySelector("[data-savehint]");
-  if(sv){sv.hidden=!nd;sv.textContent=`Save ${nd>1?nd+" lines":"line"} and re-render`;}if(ds)ds.hidden=!nd;if(h)h.textContent=nd?"Not saved yet. ⌘/Ctrl+Enter saves.":"";
+  if(sv){sv.hidden=!nd;sv.textContent=saveTxt(nd);}if(ds)ds.hidden=!nd;if(h)h.textContent=nd?HINT_TXT:"";
 }
 async function saveLines(id){
   const c=S.carousels.find(x=>x.id===id);const slides=JSON.parse(JSON.stringify(c.slides));const changed=[],reframe=[];
   for(const k of draftsOf(id)){const key=k.slice(id.length+1),n=+key.split("-")[0],p=key.split("-")[1],t=cleanLine(S.draft[k]);
     if(!t||!slides[n])continue;
     const hint=S.timing&&S.timing[key];
-    if(t!==slides[n][p].text){slides[n][p].text=t;changed.push(key);if(hint&&hint.c===id){slides[n][p].start=hint.s;slides[n][p].end=hint.e;reframe.push(key);}}}
+    // a line picked from the transcript gets a fresh frame, unless a face was picked for it by hand
+    if(t!==slides[n][p].text){slides[n][p].text=t;changed.push(key);if(hint&&hint.c===id){slides[n][p].start=hint.s;slides[n][p].end=hint.e;if(!S.fdraft[k])reframe.push(key);}}}
+  for(const k of fdraftsOf(id)){const key=k.slice(id.length+1),n=+key.split("-")[0],p=key.split("-")[1];if(!slides[n])continue;
+    const {img,...f}=S.fdraft[k];Object.assign(slides[n][p],f);changed.push(key);}
   dropDrafts(id);
   if(!changed.length){drawSheet();return;}
   S.timing={};document.activeElement&&document.activeElement.blur&&document.activeElement.blur();
@@ -1115,7 +1128,7 @@ $("#sheet").addEventListener("click",async e=>{
   if(ed){S.selLine={c:ed.dataset.c,n:+ed.dataset.n,p:ed.dataset.p};$$(".epan.sel").forEach(x=>x.classList.remove("sel"));ed.closest(".epan").classList.add("sel");const u=$("#useSel");if(u){u.disabled=!String(window.getSelection()||"").trim();$("#selHint").textContent=`Replacing slide ${S.selLine.n+1} ${S.selLine.p}`;}return;}
   const t=e.target.closest("button");if(!t)return;const D=t.dataset;
   const card=t.closest(".car");const c=card&&S.carousels.find(x=>x.id===card.dataset.id);
-  if(D.ap){if(draftsOf(c.id).length&&!confirm("This carousel has word changes you haven't saved. Approve it as it is, without them?"))return;await approve(c);}
+  if(D.ap){if(pendingOf(c.id)&&!confirm("This carousel has changes that aren't rendered yet. Approve it as it is, without them?"))return;await approve(c);}
   else if(D.edit){S.edit=S.edit===c.id?null:c.id;S.pick=null;S.selLine=null;drawSheet();if(S.edit)loadTranscript(S.videos.find(x=>x.id===c.videoId));}
   else if(D.dec){S.decl[c.id]={...(S.decl[c.id]||{reasons:[]}),open:!(S.decl[c.id]||{}).open};drawSheet();}
   else if(D.why){const d=S.decl[c.id];d.reasons.includes(D.why)?d.reasons.splice(d.reasons.indexOf(D.why),1):d.reasons.push(D.why);drawSheet();}
@@ -1132,9 +1145,13 @@ $("#sheet").addEventListener("click",async e=>{
   else if(D.dl){await startDl(c);}
   else if(D.discard){dropDrafts(D.discard);drawSheet();}
   else if(D.face){const [n,p]=D.face.split("-");if(S.pick&&S.pick.c===c.id&&S.pick.n===+n&&S.pick.p===p){S.pick=null;drawSheet();}else{S.pick={c:c.id,n:+n,p};openFaces(c.id,D.face);}}
-  else if(D.cand!=null){const x=S.faces[S.pick.c+"|"+S.pick.n+"-"+S.pick.p].cands[+D.cand];
-    const slides=JSON.parse(JSON.stringify(c.slides));Object.assign(slides[S.pick.n][S.pick.p],{frame:x.t,box:x.box,person:x.person,angle:x.angle,face_ok:x.ok,face_label:x.label});
-    S.pick=null;await DB.update("carousels/"+c.id,{slides,status:"rendering",approved:null,updatedAt:stamp()});await queue({type:"render",carouselId:c.id,reframe:null});}
+  else if(D.cand!=null){const k=S.pick.c+"|"+S.pick.n+"-"+S.pick.p,x=S.faces[k].cands[+D.cand];
+    const cur=((c.slides[S.pick.n]||{})[S.pick.p]||{}).frame;
+    // held until Re-render, with the rest of the changes; picking the face that's already there clears it
+    if(cur!=null&&Math.abs(x.t-cur)<0.05)Reflect.deleteProperty(S.fdraft,k);
+    else S.fdraft[k]={frame:x.t,box:x.box,person:x.person,angle:x.angle,face_ok:x.ok,face_label:x.label,img:x.img};
+    S.pick=null;drawSheet();}
+  else if(D.funpick){Reflect.deleteProperty(S.fdraft,c.id+"|"+D.funpick);drawSheet();}
   else if(t.id==="useSel"){useSelection();}
   else if(t.classList.contains("th"))openLb(D.c,+D.n);
 });
