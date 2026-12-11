@@ -420,7 +420,7 @@ async function saveHire(v,isNew){
   if(!v.name)return showErr("#hErr","Add their name.");
   if(!okEmail(v.email))return showErr("#hErr","That email doesn't look right.");
   if(v.workEmail&&!okEmail(v.workEmail))return showErr("#hErr","The company email doesn't look right.");
-  if(v.salary&&!money(v.salary))return showErr("#hErr","Salary should be a number, like 79000.");
+  if(v.salary&&!money(v.salary))return showErr("#hErr","Salary should be a number, like 60000.");
   try{
     const f={name:v.name,legal:v.legal,email:v.email,workEmail:v.workEmail,role:v.role,start:v.start,salary:v.salary,schedule:v.schedule};
     if(isNew){const id=uid();await setDoc(doc(db,"onboardingHires",id),{...f,links:{},log:[],tasks:{},createdAt:Date.now(),createdBy:MYEMAIL});sel=id;}
