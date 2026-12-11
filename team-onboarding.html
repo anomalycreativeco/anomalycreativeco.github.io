@@ -110,7 +110,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <div class="f"><label for="sCc">CC (optional)</label><input id="sCc" maxlength="300" placeholder="e.g. Susan's email"><small>Separate more than one with commas.</small></div>
   </div>
   <div class="f"><label for="sBody">Email text</label><textarea id="sBody" style="min-height:220px"></textarea>
-    <small>Fills in: {first} first name, {name} full name, {role}, {start} start date, {documents} the document list.</small></div>
+    <small>"Attach file from the hub" uses blank forms kept in the hub's onboarding-forms folder (public, so nothing personal). Fills in: {first} first name, {name} full name, {role}, {start} start date, {documents} the document list.</small></div>
   <div class="lbl" style="margin-top:4px">Documents, in the order they're listed</div>
   <div class="fg" id="sDocs" style="gap:6px"></div>
   <div class="acts"><button class="mini" id="sAdd" type="button">Add document</button><button class="mini" id="sReset" type="button">Reset to defaults</button></div>
@@ -144,36 +144,52 @@ const okUrl=v=>/^https:\/\/\S+$/i.test(String(v||"").trim());
 const uid=()=>(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random()).replace(/-/g,"").slice(0,16);
 
 /* Document modes. attach: picked from the computer on this page at send time, never stored.
+   hubfile: a blank form kept in this site (onboarding-forms/), attached automatically. The repo is
+   public, so only blank forms with nothing personal go there.
    link: one link for everyone, set in settings. hirelink: a link pasted for each hire. */
-const MODES={attach:"Attach file at send",link:"Same link for everyone",hirelink:"Link per hire"};
+const MODES={attach:"Attach file at send",hubfile:"Attach file from the hub",link:"Same link for everyone",hirelink:"Link per hire"};
+const okHubPath=v=>/^onboarding-forms\/[^\/\\]+\.pdf$/i.test(String(v||"").trim())&&!/\.\./.test(v);
+const HUBFILES={};       // path -> File, fetched from this site when the send preview opens
+async function loadHubFiles(){
+  const paths=(SETTINGS.docs||[]).filter(d=>d.mode==="hubfile"&&okHubPath(d.url)).map(d=>d.url.trim());
+  await Promise.all(paths.filter(u=>!HUBFILES[u]).map(async u=>{
+    try{const r=await fetch(u.split("/").map(encodeURIComponent).join("/"),{cache:"no-cache"});if(!r.ok)return;
+      HUBFILES[u]=new File([await r.blob()],u.split("/").pop(),{type:"application/pdf"});}catch(e){console.warn(e);}
+  }));
+}
 const DEFAULT_SETTINGS={
-  subject:"Welcome to Anomaly, {first}",
-  cc:"",
+  subject:"Welcome to the Anomaly team, {first}!",
+  cc:"Susan@smcaccountingandtax.com",
   body:`Hi {first},
 
-Welcome to Anomaly! We're really glad you're joining us as our {role}, starting {start}.
+Welcome to the team! We're thrilled to have you on board as our {role}, starting {start}.
 
-Here's everything you need before your first day:
+To get your onboarding started, here are your documents:
 
 {documents}
 
 Start with the welcome packet. It covers how we work, when you get paid, health coverage and who to ask about what.
 
-The W-4, NC-4, I-9 and direct deposit form are for payroll. Susan handles our payroll and will be in touch about getting them back. The I-9 needs your ID documents, so have those ready for your first week.
+When you have a chance, please fill out the W-4, NC-4, I-9 and direct deposit form and send them back using "reply all" so Susan, who handles our payroll, gets them too. For the I-9 you'll also need to show your ID documents within your first three days. If any questions come up as you go through them, just let me know and we can hop on a quick call.
 
-If anything is unclear, just reply here or text me.
+We can't wait to get you started. Welcome aboard!
 
-See you soon,
-Daniel`,
+Best,
+
+Daniel Pan
+Founder & Creative Director
+Anomaly Creative & Co.
+p: (919) 602-8025
+w: www.anomalycreativestudio.com`,
   docs:[
     {id:"packet",name:"Employee Welcome Packet",mode:"attach",url:"",note:"Per person. Built by build_welcome_packet.py."},
     {id:"offer",name:"Signed offer letter",mode:"attach",url:"",note:"Per person."},
     {id:"agreement",name:"Employee Agreement",mode:"attach",url:"",note:"Per person."},
     {id:"qsehra",name:"Health coverage (QSEHRA) one-pager",mode:"attach",url:"",note:"Same for everyone. Switch to a shared Drive link once it's on Drive."},
-    {id:"w4",name:"W-4 (federal tax withholding)",mode:"link",url:"https://www.irs.gov/pub/irs-pdf/fw4.pdf",note:"Official IRS form, always the current year."},
-    {id:"nc4",name:"NC-4 (NC state tax withholding)",mode:"link",url:"https://www.ncdor.gov/documents/employees-withholding-allowance-certificate-nc-4",note:"Official NC Department of Revenue form."},
-    {id:"i9",name:"I-9 (employment eligibility)",mode:"link",url:"https://www.uscis.gov/sites/default/files/document/forms/i-9.pdf",note:"Official USCIS form."},
-    {id:"dd",name:"Direct deposit form",mode:"attach",url:"",note:"Susan's form. Switch to a link once it's on Drive."}
+    {id:"w4",name:"Form W-4 (federal tax withholding)",mode:"hubfile",url:"onboarding-forms/Form W-4 (2026).pdf",note:"2026 IRS form. Swap in the new one each January (irs.gov/pub/irs-pdf/fw4.pdf)."},
+    {id:"nc4",name:"Form NC-4 (state tax withholding)",mode:"hubfile",url:"onboarding-forms/Form NC-4.pdf",note:"NC Department of Revenue form."},
+    {id:"i9",name:"Form I-9 (employment eligibility verification)",mode:"hubfile",url:"onboarding-forms/Form I-9.pdf",note:"Current USCIS form."},
+    {id:"dd",name:"Direct Deposit Authorization",mode:"hubfile",url:"onboarding-forms/Direct Deposit Authorization.pdf",note:"Susan's form, blank."}
   ]
 };
 
@@ -224,12 +240,13 @@ function plan(h){
   const files=FILES[h.id]||{}, links=h.links||{};
   return (SETTINGS.docs||[]).map(d=>{
     if(d.mode==="attach")return files[d.id]?{doc:d,how:"attached",file:files[d.id]}:{doc:d,how:null};
+    if(d.mode==="hubfile"){const f=HUBFILES[String(d.url||"").trim()];return f?{doc:d,how:"attached",file:f}:{doc:d,how:okHubPath(d.url)?"hub":null};}
     const url=d.mode==="link"?d.url:links[d.id];
     return okUrl(url)?{doc:d,how:"linked",url:url.trim()}:{doc:d,how:null};
   });
 }
 function fill(t,h,items){
-  const list=items.filter(i=>i.how).map(i=>i.how==="attached"?`- ${i.doc.name} (attached)`:`- ${i.doc.name}: ${i.url}`).join("\n");
+  const list=items.filter(i=>i.how).map(i=>i.how==="attached"||i.how==="hub"?`- ${i.doc.name} (attached)`:`- ${i.doc.name}: ${i.url}`).join("\n");
   return String(t||"").replace(/\{first\}/g,firstOf(h.name)).replace(/\{name\}/g,String(h.name||"").trim())
     .replace(/\{role\}/g,String(h.role||"").trim()).replace(/\{start\}/g,fmtStart(h.start)||"soon").replace(/\{documents\}/g,list);
 }
@@ -277,9 +294,10 @@ function renderMain(){
 function renderDocs(h){
   const items=plan(h);
   $("#docs").innerHTML=items.map(i=>{
-    const d=i.doc, st=i.how?`<span class="pill ok">${i.how==="attached"?"Attached":"Linked"}</span>`:`<span class="pill miss">${d.mode==="attach"?"Pick file":"Needs link"}</span>`;
+    const d=i.doc, st=i.how?`<span class="pill ok">${i.how==="linked"?"Linked":"Attached"}</span>`:`<span class="pill miss">${d.mode==="attach"?"Pick file":"Needs link"}</span>`;
     let right="";
     if(d.mode==="attach")right=`<input type="file" data-doc="${esc(d.id)}" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg" aria-label="File for ${esc(d.name)}">${i.file?`<div class="m">${esc(i.file.name)} · ${kb(i.file.size)}</div>`:""}`;
+    else if(d.mode==="hubfile")right=`<span class="r">${okHubPath(d.url)?`Attached automatically · <a href="${esc(d.url.split("/").map(encodeURIComponent).join("/"))}" target="_blank" rel="noopener">${esc(d.url.split("/").pop())}</a>`:"No file set. Fix it in Email and documents."}</span>`;
     else if(d.mode==="hirelink")right=`<input data-link="${esc(d.id)}" placeholder="https://drive.google.com/..." value="${esc((h.links||{})[d.id]||"")}" aria-label="Link for ${esc(d.name)}">`;
     else right=d.url?`<span class="r"><a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.url.replace(/^https:\/\//,"").slice(0,60))}</a></span>`:`<span class="r">No link set. Add one in Email and documents.</span>`;
     return `<div class="doc"><div><b>${esc(d.name)}</b> ${st}<div class="m">${esc(MODES[d.mode]||"")}${d.note?" · "+esc(d.note):""}</div></div><div>${right}</div></div>`;
@@ -307,21 +325,23 @@ async function saveHire(v,isNew){
   try{
     if(isNew){const id=uid();await setDoc(doc(db,"onboardingHires",id),{name:v.name,email:v.email,role:v.role,start:v.start,links:{},log:[],createdAt:Date.now(),createdBy:MYEMAIL});sel=id;}
     else await updateDoc(doc(db,"onboardingHires",v.id),{name:v.name,email:v.email,role:v.role,start:v.start,updatedAt:Date.now()});
-    draft=null;const m=$("#hMsg");if(m)m.textContent="Saved";
+    draft=null;render();const m=$("#hMsg");if(m)m.textContent="Saved";
   }catch(e){showErr("#hErr",e);}
 }
 $("#btnNew").onclick=()=>{sel="new";draft={name:"",email:"",role:"",start:""};render();$("#hName").focus();};
 
 /* ── send ── */
 let pending=null;
-function openSend(h){
+async function openSend(h){
   if($("#btnSend").getAttribute("aria-disabled")==="true")return;
+  await loadHubFiles();
   if(draft&&draft.id===h.id&&(draft.name!==h.name||draft.email!==h.email||draft.role!==h.role||draft.start!==h.start)){alert("Save the hire's details first.");return;}
-  const items=plan(h), use=items.filter(i=>i.how), miss=items.filter(i=>!i.how);
+  const items=plan(h).map(i=>i.how==="hub"?{...i,how:null}:i); // a hub form that didn't load is left out, never listed as attached
+  const use=items.filter(i=>i.how), miss=items.filter(i=>!i.how);
   const size=use.filter(i=>i.file).reduce((a,i)=>a+i.file.size,0);
   const subject=fill(SETTINGS.subject,h,items), body=fill(SETTINGS.body,h,items), cc=String(SETTINGS.cc||"").trim();
   pending={h,items,use,miss,subject,body,cc};
-  $("#cHead").innerHTML=`<dt>From</dt><dd>${esc(MYEMAIL)} (your Gmail)</dd><dt>To</dt><dd>${esc(h.email)}</dd>${cc?`<dt>CC</dt><dd>${esc(cc)}</dd>`:""}<dt>Subject</dt><dd>${esc(subject)}</dd>
+  $("#cHead").innerHTML=`<dt>From</dt><dd>${esc(MYEMAIL)} (your Gmail)</dd><dt>To</dt><dd>${esc(h.email)}</dd><dt><label for="cCc">CC</label></dt><dd><input id="cCc" value="${esc(cc)}" placeholder="Nobody" style="padding:4px 7px"></dd><dt>Subject</dt><dd>${esc(subject)}</dd>
     <dt>Attached</dt><dd>${use.filter(i=>i.file).map(i=>esc(i.file.name)).join(", ")||"Nothing"}${size?" · "+kb(size):""}</dd>`;
   $("#cBody").textContent=body;
   let w="";
@@ -335,7 +355,10 @@ function openSend(h){
 $("#cCancel").onclick=()=>{$("#sendDlg").close();pending=null;};
 $("#cSend").onclick=async()=>{
   if(!pending||$("#cSend").getAttribute("aria-disabled")==="true")return;
-  const p=pending, btn=$("#cSend");btn.setAttribute("aria-disabled","true");$("#cErr").hidden=true;
+  const p=pending, btn=$("#cSend");$("#cErr").hidden=true;
+  p.cc=$("#cCc").value.trim();
+  if(p.cc&&!p.cc.split(",").every(e=>okEmail(e)))return showErr("#cErr","Check the CC address.");
+  btn.setAttribute("aria-disabled","true");
   try{
     $("#cStatus").textContent="Building email";
     const raw=await buildMime(p);
@@ -410,7 +433,7 @@ function drawSDocs(){
   $("#sDocs").innerHTML=sDocs.map((d,i)=>`<div class="srow" data-i="${i}">
     <input data-k="name" value="${esc(d.name)}" placeholder="Document name" aria-label="Document name">
     <select data-k="mode" aria-label="How it's sent">${Object.entries(MODES).map(([k,v])=>`<option value="${k}"${d.mode===k?" selected":""}>${v}</option>`).join("")}</select>
-    <input data-k="url" value="${esc(d.url||"")}" placeholder="${d.mode==="link"?"https://":"Not used for this one"}" ${d.mode==="link"?"":"disabled"} aria-label="Link">
+    <input data-k="url" value="${esc(d.url||"")}" placeholder="${d.mode==="link"?"https://":d.mode==="hubfile"?"onboarding-forms/File name.pdf":"Not used for this one"}" ${d.mode==="link"||d.mode==="hubfile"?"":"disabled"} aria-label="${d.mode==="hubfile"?"File in the hub":"Link"}">
     <div class="x"><button class="mini" type="button" data-mv="-1" aria-label="Move up">↑</button><button class="mini" type="button" data-mv="1" aria-label="Move down">↓</button><button class="mini del" type="button" data-rm aria-label="Remove">✕</button></div>
     <input class="note" data-k="note" value="${esc(d.note||"")}" placeholder="Note for you (not in the email)" aria-label="Note"></div>`).join("");
   document.querySelectorAll("#sDocs .srow").forEach(row=>{
@@ -433,6 +456,8 @@ $("#sSave").onclick=async()=>{
   if(docs.some(d=>!d.name))return showErr("#sErr","Every document needs a name.");
   const bad=docs.find(d=>d.mode==="link"&&d.url&&!okUrl(d.url));
   if(bad)return showErr("#sErr",`The link for ${bad.name} needs to start with https://`);
+  const badHub=docs.find(d=>d.mode==="hubfile"&&!okHubPath(d.url));
+  if(badHub)return showErr("#sErr",`${badHub.name} needs a file in the hub's onboarding-forms folder, like onboarding-forms/Form W-4 (2026).pdf. New files are added there by a code change.`);
   try{await setDoc(doc(db,"onboardingConfig","settings"),{subject:$("#sSubject").value.trim(),cc,body:$("#sBody").value,docs,updatedBy:MYEMAIL,updatedAt:Date.now()});$("#setDlg").close();}
   catch(e){showErr("#sErr",e);}
 };
