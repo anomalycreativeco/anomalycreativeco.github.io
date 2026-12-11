@@ -343,7 +343,7 @@ async function openSend(h){
   pending={h,items,use,miss,subject,body,cc};
   $("#cHead").innerHTML=`<dt>From</dt><dd>${esc(MYEMAIL)} (your Gmail)</dd><dt>To</dt><dd>${esc(h.email)}</dd><dt><label for="cCc">CC</label></dt><dd><input id="cCc" value="${esc(cc)}" placeholder="Nobody" style="padding:4px 7px"></dd><dt>Subject</dt><dd>${esc(subject)}</dd>
     <dt>Attached</dt><dd>${use.filter(i=>i.file).map(i=>esc(i.file.name)).join(", ")||"Nothing"}${size?" · "+kb(size):""}</dd>`;
-  $("#cBody").srcdoc=htmlEmail(pending,LOGO_PATH);
+  $("#cBody").srcdoc=htmlEmail(pending,{logo:LOGO_PATH,hero:HERO_PATH});
   let w="";
   if(miss.length)w+=`<p class="warn">Not included: ${esc(miss.map(i=>i.doc.name).join(", "))}.</p>`;
   if(size>MAX_BYTES)w+=`<p class="warn">Attachments add up to ${kb(size)}. Gmail's limit is about 25 MB. Use links for the big ones.</p>`;
@@ -415,46 +415,62 @@ async function gmailSend(raw,retry){
    lines is styled as the signature. Tables and inline styles, so Gmail, Outlook and Apple Mail agree.
    The logo travels inside the email (cid:), so it shows before the hub is live. */
 const LOGO_PATH="email/anomaly-logo-white.png", LOGO_CID="anomaly-logo";
-let LOGO_FILE=null;
-async function loadLogo(){
-  if(LOGO_FILE)return LOGO_FILE;
-  try{const r=await fetch(LOGO_PATH);if(r.ok)LOGO_FILE=new File([await r.blob()],"anomaly-logo.png",{type:"image/png"});}catch(e){console.warn(e);}
-  return LOGO_FILE;
+const HERO_PATH="email/onboarding-hero.jpg", HERO_CID="anomaly-hero";
+const IMGS={};
+async function loadImg(path,name,type){
+  if(IMGS[path])return IMGS[path];
+  try{const r=await fetch(path);if(r.ok)IMGS[path]=new File([await r.blob()],name,{type});}catch(e){console.warn(e);}
+  return IMGS[path]||null;
 }
-const linkify=t=>t.replace(/https:\/\/[^\s<]+/g,u=>`<a href="${u}" style="color:#3F6159;text-decoration:underline">${u.replace(/^https:\/\//,"")}</a>`);
-function htmlEmail(p,logoSrc){
-  const SERIF="'Playfair Display',Georgia,'Times New Roman',serif", SANS="'Helvetica Neue',Helvetica,Arial,sans-serif";
+const linkify=t=>t.replace(/https:\/\/[^\s<]+/g,u=>`<a href="${u}" style="color:#4E7068;font-weight:bold;text-decoration:none">${u.replace(/^https:\/\//,"")}</a>`);
+/* Layout follows the Currin "Backyard Letter" newsletter, in Anomaly colors: header band with the
+   logo, full-width photo, title band, white letter, tinted documents box with accent bars, dark
+   closing band, footer. */
+function htmlEmail(p,src){
+  const SANS="'Helvetica Neue',Helvetica,Arial,sans-serif", INK="#011412", BODY="#3d3d3d", SAGE="#91ABA5", DEEP="#4E7068", TINT="#EEF2F1", BAND="#0B0D0D";
+  const P=t=>`<p style="margin:0 0 18px 0;font-family:${SANS};font-size:16px;line-height:1.65;color:${BODY}">${t}</p>`;
   const paras=String(SETTINGS.body||"").replace(/\r\n/g,"\n").split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean);
-  const docRows=p.use.map(i=>`<tr><td style="padding:11px 0;border-top:1px solid #D5DEDC;font:15px/1.4 ${SANS};color:#011412">${esc(i.doc.name)}</td>
-      <td align="right" style="padding:11px 0;border-top:1px solid #D5DEDC;font:13px/1.4 ${SANS};color:#3F6159;white-space:nowrap">${i.how==="attached"?"Attached":`<a href="${esc(i.url)}" style="color:#3F6159;font-weight:bold;text-decoration:underline">Open</a>`}</td></tr>`).join("");
-  const docsBox=`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#EEF3F2;border-radius:10px;margin:6px 0 22px">
-      <tr><td style="padding:20px 22px 12px">
-        <div style="font:20px/1.3 ${SERIF};color:#011412;margin:0 0 8px">Your documents</div>
+  const month=new Date().toLocaleDateString("en-US",{month:"long",year:"numeric"});
+  const docRows=p.use.map((i,n)=>`<tr><td style="padding:${n?18:0}px 0 0 0">
+      <table role="presentation" cellpadding="0" cellspacing="0"><tr><td width="28" height="3" style="background:${SAGE};font-size:0;line-height:0">&nbsp;</td></tr></table>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        <td style="padding:9px 0 0 0;font-family:${SANS};font-size:16px;font-weight:bold;color:#222222">${esc(i.doc.name)}</td>
+        <td align="right" style="padding:9px 0 0 12px;font-family:${SANS};font-size:12px;letter-spacing:1px;text-transform:uppercase;color:${DEEP};white-space:nowrap">${i.how==="attached"?"Attached":`<a href="${esc(i.url)}" style="color:${DEEP};font-weight:bold;text-decoration:none">Open &rarr;</a>`}</td>
+      </tr></table></td></tr>`).join("");
+  const docsBox=`</td></tr><tr><td class="px" style="padding:6px 40px 26px 40px">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${TINT}"><tr><td style="padding:28px 30px 30px 30px">
+        <p style="margin:0 0 20px 0;font-family:${SANS};font-size:22px;font-weight:bold;color:${INK}">Your documents</p>
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${docRows}</table>
-      </td></tr></table>`;
+      </td></tr></table></td></tr><tr><td class="px" style="padding:6px 40px 10px 40px">`;
   const last=paras.length-1;
   const body=paras.map((t,i)=>{
     if(t.includes("{documents}"))return docsBox;
-    const txt=fill(t,p.h,p.items);
-    const lines=txt.split("\n");
-    if(i===0)return `<h1 style="margin:0 0 18px;font:400 30px/1.25 ${SERIF};color:#011412">${esc(txt)}</h1>`;
+    const lines=fill(t,p.h,p.items).split("\n");
     if(i===last&&lines.length>1&&lines.every(l=>l.length<60))
-      return `<p style="margin:26px 0 0;font:15px/1.5 ${SANS};color:#011412"><strong style="font-weight:600">${esc(lines[0])}</strong><br><span style="color:#5D6C7B;font-size:13px;line-height:1.6">${lines.slice(1).map(l=>linkify(esc(l))).join("<br>")}</span></p>`;
-    return `<p style="margin:0 0 16px;font:16px/1.6 ${SANS};color:#22302E">${lines.map(l=>linkify(esc(l))).join("<br>")}</p>`;
-  }).join("\n");
-  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light"><title>${esc(p.subject)}</title>
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500&display=swap" rel="stylesheet"></head>
-<body style="margin:0;padding:0;background:#F1F1EF">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F1F1EF"><tr><td align="center" style="padding:28px 12px">
-  <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#FFFFFF;border-radius:14px;overflow:hidden">
-    <tr><td style="background:#000000;padding:26px 36px"><img src="${logoSrc}" width="150" alt="Anomaly Creative &amp; Co." style="display:block;width:150px;height:auto;border:0"></td></tr>
-    <tr><td style="padding:38px 36px 34px">${body}</td></tr>
-    <tr><td style="background:#000000;padding:22px 36px;font:13px/1.5 ${SANS};color:#B5C6C2">
-      <em style="font-family:${SERIF};font-size:15px;color:#FAFAFA">Build a brand the algorithm can't ignore.</em><br>
-      <a href="https://www.anomalycreativestudio.com" style="color:#91ABA5;text-decoration:none">anomalycreativestudio.com</a></td></tr>
-  </table>
-</td></tr></table></body></html>`;
+      return `<p style="margin:26px 0 8px 0;font-family:${SANS};font-size:16px;line-height:1.5;color:#222222"><strong>${esc(lines[0])}</strong><br><span style="font-size:13px;line-height:1.7;color:#6b6b6b">${lines.slice(1).map(l=>linkify(esc(l))).join("<br>")}</span></p>`;
+    return P(lines.map(l=>linkify(esc(l))).join("<br>"));
+  }).join("");
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><title>${esc(p.subject)}</title>
+<style>body{margin:0;padding:0;background:#ECEBE8;-webkit-text-size-adjust:100%}table{border-collapse:collapse}
+@media only screen and (max-width:620px){.px{padding-left:22px!important;padding-right:22px!important}h1{font-size:27px!important}}</style></head>
+<body style="margin:0;padding:0;background:#ECEBE8">
+<span style="display:none!important;visibility:hidden;opacity:0;height:0;width:0;overflow:hidden;font-size:1px;color:#ECEBE8">Your onboarding documents and what to do before day one.</span>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ECEBE8"><tr><td align="center" style="padding:20px 10px 40px 10px">
+<table role="presentation" width="640" cellpadding="0" cellspacing="0" style="width:100%;max-width:640px;background:#FFFFFF">
+  <tr><td align="center" class="px" style="background:#000000;padding:32px 40px 0 40px"><a href="https://www.anomalycreativestudio.com" target="_blank"><img src="${src.logo}" width="190" alt="Anomaly Creative &amp; Co." style="display:block;width:190px;max-width:60%;height:auto;border:0;margin:0 auto"></a></td></tr>
+  <tr><td align="center" class="px" style="background:#000000;padding:16px 40px 22px 40px;font-family:${SANS};font-size:11px;letter-spacing:2.5px;text-transform:uppercase;color:${SAGE}">New Team Member &nbsp;&middot;&nbsp; ${esc(month)}</td></tr>
+  <tr><td style="padding:0"><img src="${src.hero}" width="640" alt="The Anomaly crew in studio hoodies with cameras" style="display:block;width:100%;max-width:640px;height:auto;border:0"></td></tr>
+  <tr><td class="px" style="background:${BAND};padding:30px 40px 32px 40px">
+    <p style="margin:0 0 10px 0;font-family:${SANS};font-size:12px;letter-spacing:2px;text-transform:uppercase;font-weight:bold;color:${SAGE}">Onboarding</p>
+    <h1 style="margin:0;font-family:${SANS};font-size:34px;line-height:1.15;font-weight:bold;color:#FFFFFF;letter-spacing:-0.3px">${esc(p.subject)}</h1></td></tr>
+  <tr><td class="px" style="padding:28px 40px 10px 40px">${body}</td></tr>
+  <tr><td align="center" class="px" style="background:${BAND};padding:30px 40px 32px 40px;font-family:${SANS};font-size:16px;line-height:1.6;color:#FFFFFF">Questions before day one? Just reply to this email.</td></tr>
+  <tr><td align="center" class="px" style="background:#000000;padding:30px 40px 30px 40px">
+    <img src="${src.logo}" width="130" alt="Anomaly Creative &amp; Co." style="display:block;width:130px;height:auto;border:0;margin:0 auto 14px auto">
+    <p style="margin:0;font-family:${SANS};font-size:12px;line-height:1.7;color:#B5C6C2">Build a brand the algorithm can&rsquo;t ignore.<br>
+    <a href="https://www.anomalycreativestudio.com" style="color:${SAGE};text-decoration:none;letter-spacing:1.5px;text-transform:uppercase;font-size:11px;font-weight:bold">anomalycreativestudio.com</a></p></td></tr>
+</table></td></tr></table></body></html>`;
 }
 
 /* ── MIME ── */
@@ -470,14 +486,18 @@ async function buildMime(p){
   if(p.cc)m+=`Cc: ${clean(p.cc)}${CRLF}`;
   m+=`Subject: ${hdr(clean(p.subject))}${CRLF}MIME-Version: 1.0${CRLF}Content-Type: multipart/mixed; boundary="${B}"${CRLF}${CRLF}`;
   /* mixed[ related[ alternative[text, html], logo ], attachments... ] */
-  const R=B+"_rel", A=B+"_alt", logo=await loadLogo();
-  const html=htmlEmail(p,logo?"cid:"+LOGO_CID:"https://anomalycreativeco.github.io/"+LOGO_PATH);
+  const R=B+"_rel", A=B+"_alt";
+  const logo=await loadImg(LOGO_PATH,"anomaly-logo.png","image/png"), hero=await loadImg(HERO_PATH,"anomaly-team.jpg","image/jpeg");
+  const SITE="https://anomalycreativeco.github.io/";
+  const html=htmlEmail(p,{logo:logo?"cid:"+LOGO_CID:SITE+LOGO_PATH,hero:hero?"cid:"+HERO_CID:SITE+HERO_PATH});
   m+=`--${B}${CRLF}Content-Type: multipart/related; boundary="${R}"${CRLF}${CRLF}`;
   m+=`--${R}${CRLF}Content-Type: multipart/alternative; boundary="${A}"${CRLF}${CRLF}`;
   m+=`--${A}${CRLF}Content-Type: text/plain; charset="UTF-8"${CRLF}Content-Transfer-Encoding: base64${CRLF}${CRLF}${wrap(b64utf8(p.body.replace(/\r?\n/g,"\r\n")))}`;
   m+=`--${A}${CRLF}Content-Type: text/html; charset="UTF-8"${CRLF}Content-Transfer-Encoding: base64${CRLF}${CRLF}${wrap(b64utf8(html))}`;
   m+=`--${A}--${CRLF}`;
-  if(logo)m+=`--${R}${CRLF}Content-Type: image/png; name="anomaly-logo.png"${CRLF}Content-ID: <${LOGO_CID}>${CRLF}Content-Disposition: inline; filename="anomaly-logo.png"${CRLF}Content-Transfer-Encoding: base64${CRLF}${CRLF}${wrap(await fileB64(logo))}`;
+  for(const [f,cid] of [[logo,LOGO_CID],[hero,HERO_CID]]){
+    if(f)m+=`--${R}${CRLF}Content-Type: ${f.type}; name="${f.name}"${CRLF}Content-ID: <${cid}>${CRLF}Content-Disposition: inline; filename="${f.name}"${CRLF}Content-Transfer-Encoding: base64${CRLF}${CRLF}${wrap(await fileB64(f))}`;
+  }
   m+=`--${R}--${CRLF}`;
   for(const i of p.use.filter(i=>i.file)){
     const name=safeName(i.file.name), type=i.file.type||"application/octet-stream";
