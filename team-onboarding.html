@@ -506,13 +506,26 @@ async function lockedRoot(tok){
     await setDoc(doc(db,"onboardingConfig","settings"),{driveRoot:root},{merge:true});
     SETTINGS.driveRoot=root;
   }
-  const chk=()=>gapi(DRV+"/"+root.id+"?fields=inheritedPermissionsDisabled,permissions(type,role,emailAddress)&supportsAllDrives=true",{},tok);
+  /* Drive keeps listing the parent's sharing after the lock, flagged inherited. With
+     inheritedPermissionsDisabled those entries grant nothing (Drive shows the folder as Restricted),
+     so only link or domain access set on the folder itself counts as open. */
+  const chk=async()=>{
+    const f=await gapi(DRV+"/"+root.id+"?fields=inheritedPermissionsDisabled&supportsAllDrives=true",{},tok);
+    const p=await gapi(DRV+"/"+root.id+"/permissions?supportsAllDrives=true&fields=permissions(type,role,emailAddress,permissionDetails(inherited))",{},tok);
+    return {inheritedPermissionsDisabled:!!f.inheritedPermissionsDisabled,permissions:p.permissions||[]};
+  };
   let m=await chk();
   if(!m.inheritedPermissionsDisabled){
     await gapi(DRV+"/"+root.id+"?supportsAllDrives=true",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({inheritedPermissionsDisabled:true})},tok);
+  }
+  // Drive applies the lock a moment after the PATCH, so re-read a few times before deciding.
+  const onlyInherited=x=>(x.permissionDetails||[]).length>0&&x.permissionDetails.every(d=>d.inherited);
+  const openOf=m=>m.permissions.filter(x=>(x.type==="anyone"||x.type==="domain")&&!(m.inheritedPermissionsDisabled&&onlyInherited(x)));
+  for(let i=0;i<6&&(!m.inheritedPermissionsDisabled||openOf(m).length);i++){
+    await new Promise(r=>setTimeout(r,1500));
     m=await chk();
   }
-  const open=(m.permissions||[]).filter(x=>x.type==="anyone"||x.type==="domain");
+  const open=openOf(m);
   if(!m.inheritedPermissionsDisabled||open.length)
     throw new Error("Couldn't lock the Team Onboarding folder in Drive, so nothing was saved. Open it in Drive and set General access to Restricted, then try again.");
   return root;
@@ -546,6 +559,7 @@ async function checkReplies(h,say){
       if(seen.has(key))continue;
       const disp=((part.headers||[]).find(x=>/^content-disposition$/i.test(x.name))||{}).value||"";
       if(/^image\//.test(part.mimeType||"")&&(/inline/i.test(disp)||(part.body.size||0)<15000)){seen.add(key);continue;} // signature logos
+      if(/^(anomaly-logo\.png|anomaly-team\.jpg)$/i.test(part.filename)){seen.add(key);continue;} // our own email's logo and photo, quoted back in the reply
       if(!locked){folder=await hireFolder({...h,driveFolder:folder},tok);locked=true;}
       say("Saving "+part.filename);
       const att=await gapi(GM+"/"+m.id+"/attachments/"+part.body.attachmentId,{},tok);
