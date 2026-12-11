@@ -54,7 +54,24 @@ h3{margin:0;font-size:15px;font-weight:600}
 .err{color:var(--red);font-size:12.5px;margin:0}
 .empty{color:var(--mid);margin:4px 0}
 .sent{display:grid;gap:8px}
+.sentbtn{all:unset;box-sizing:border-box;display:flex;justify-content:space-between;align-items:center;width:100%;cursor:pointer;padding:2px 0 8px}
+.sentbtn:focus-visible{outline:2px solid var(--green);outline-offset:2px;border-radius:6px}
+.sentbtn .chev{color:var(--faint);font-size:12px;transition:transform .15s}
+.sentbtn[aria-expanded="false"] .chev{transform:rotate(-90deg)}
+.sentbtn[aria-expanded="false"]{padding-bottom:0}
+.back{display:grid;gap:6px;margin-top:4px}
+.brow{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:9px 10px;border-radius:12px;background:var(--card2)}
+.brow .tick{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-size:11px;background:var(--grey-t);color:var(--faint)}
+.brow .tick.on{background:var(--green-t);color:var(--green)}
+.brow b{font-weight:600}.brow .m{font-size:11.5px;color:var(--faint);overflow-wrap:anywhere}.brow .m a{color:inherit}
+.brow select{width:auto;font-size:12px;padding:4px 6px}
+.bk{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--mid);grid-column:1/-1}.bk input{width:auto}
 .entry{background:var(--card2);border-radius:12px;padding:9px 10px;font-size:12.5px}
+.entry summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.entry summary::-webkit-details-marker{display:none}
+.entry summary::after{content:"\25BE";color:var(--faint);font-size:11px;transition:transform .15s}
+.entry:not([open]) summary::after{transform:rotate(-90deg)}
+.entry summary:focus-visible{outline:2px solid var(--green);outline-offset:2px;border-radius:6px}
 .entry .when{font-weight:600}.entry .who{color:var(--faint);font-size:11.5px}
 .entry ul{margin:6px 0 0;padding-left:16px;color:var(--mid)}
 .gate{position:fixed;inset:0;background:var(--page);display:grid;place-items:center;z-index:50;padding:16px}
@@ -97,7 +114,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     </div>
     <div class="hc" id="main"></div>
     <div class="hc">
-      <div class="lbl" style="margin-bottom:8px">Sent</div>
+      <button class="sentbtn" id="sentToggle" aria-expanded="true" aria-controls="log"><span class="lbl">Sent <span id="sentCount"></span></span><span class="chev" aria-hidden="true">&#9662;</span></button>
       <div class="sent" id="log"></div>
     </div>
   </div>
@@ -181,12 +198,12 @@ Founder & Creative Director`,
   docs:[
     {id:"packet",name:"Employee Welcome Packet",mode:"attach",url:"",note:"Per person. Built by build_welcome_packet.py."},
     {id:"offer",name:"Signed offer letter",mode:"attach",url:"",note:"Per person."},
-    {id:"agreement",name:"Employee Agreement",mode:"attach",url:"",note:"Per person."},
+    {id:"agreement",name:"Employee Agreement",mode:"attach",url:"",note:"Per person.",back:true},
     {id:"qsehra",name:"Health coverage (QSEHRA) one-pager",mode:"attach",url:"",note:"Same for everyone. Switch to a shared Drive link once it's on Drive."},
-    {id:"w4",name:"Form W-4 (federal tax withholding)",mode:"hubfile",url:"onboarding-forms/Form W-4 (2026).pdf",note:"2026 IRS form. Swap in the new one each January (irs.gov/pub/irs-pdf/fw4.pdf)."},
-    {id:"nc4",name:"Form NC-4 (state tax withholding)",mode:"hubfile",url:"onboarding-forms/Form NC-4.pdf",note:"NC Department of Revenue form."},
-    {id:"i9",name:"Form I-9 (employment eligibility verification)",mode:"hubfile",url:"onboarding-forms/Form I-9.pdf",note:"Current USCIS form."},
-    {id:"dd",name:"Direct Deposit Authorization",mode:"hubfile",url:"onboarding-forms/Direct Deposit Authorization.pdf",note:"Susan's form, blank."}
+    {id:"w4",name:"Form W-4 (federal tax withholding)",mode:"hubfile",url:"onboarding-forms/Form W-4 (2026).pdf",note:"2026 IRS form. Swap in the new one each January (irs.gov/pub/irs-pdf/fw4.pdf).",back:true},
+    {id:"nc4",name:"Form NC-4 (state tax withholding)",mode:"hubfile",url:"onboarding-forms/Form NC-4.pdf",note:"NC Department of Revenue form.",back:true},
+    {id:"i9",name:"Form I-9 (employment eligibility verification)",mode:"hubfile",url:"onboarding-forms/Form I-9.pdf",note:"Current USCIS form.",back:true},
+    {id:"dd",name:"Direct Deposit Authorization",mode:"hubfile",url:"onboarding-forms/Direct Deposit Authorization.pdf",note:"Susan's form, blank.",back:true}
   ]
 };
 
@@ -251,15 +268,24 @@ function fill(t,h,items){
 /* ── render ── */
 function render(){
   if(!SETTINGS)return;
-  $("#hlist").innerHTML=HIRES.length?HIRES.map(h=>`<button class="cl" data-id="${esc(h.id)}" aria-pressed="${h.id===sel}"><b>${esc(h.name||"Unnamed")}</b><small>${esc(h.role||"")}${(h.log||[]).length?" · sent":""}</small></button>`).join(""):`<p class="empty">No hires yet.</p>`;
+  $("#hlist").innerHTML=HIRES.length?HIRES.map(h=>`<button class="cl" data-id="${esc(h.id)}" aria-pressed="${h.id===sel}"><b>${esc(h.name||"Unnamed")}</b><small>${esc(h.role||"")}${(h.log||[]).length?" · "+backCount(h):""}</small></button>`).join(""):`<p class="empty">No hires yet.</p>`;
   document.querySelectorAll("#hlist .cl").forEach(b=>b.onclick=()=>{sel=b.dataset.id;draft=null;render();});
   renderMain();renderLog();
 }
+/* Sent panel: the whole list folds away (remembered on this computer); each send folds on its own,
+   newest open. Open/closed survives re-renders from live updates. */
+const openEntries=new Set(), closedEntries=new Set();
+function setSentOpen(o){$("#sentToggle").setAttribute("aria-expanded",String(o));$("#log").hidden=!o;try{localStorage.setItem("onb-sent-open",o?"1":"0");}catch(e){}}
+$("#sentToggle").onclick=()=>setSentOpen($("#sentToggle").getAttribute("aria-expanded")!=="true");
+try{setSentOpen(localStorage.getItem("onb-sent-open")!=="0");}catch(e){}
+$("#log").addEventListener("toggle",ev=>{const d=ev.target,at=+d.dataset.at;if(!at)return;
+  if(d.open){openEntries.add(at);closedEntries.delete(at);}else{closedEntries.add(at);openEntries.delete(at);}},true);
 function renderLog(){
   const h=hireOf(sel), L=h?(h.log||[]).slice().reverse():[];
-  $("#log").innerHTML=L.length?L.map(e=>`<div class="entry"><div class="when">${esc(fmtWhen(e.at))}</div><div class="who">To ${esc(e.to)}${e.cc?" · cc "+esc(e.cc):""} · by ${esc(String(e.by||"").split("@")[0])}</div>
+  $("#sentCount").textContent=L.length?"· "+L.length:"";
+  $("#log").innerHTML=L.length?L.map((e,n)=>`<details class="entry"${n===0&&!closedEntries.has(e.at)||openEntries.has(e.at)?" open":""} data-at="${e.at}"><summary><span class="when">${esc(fmtWhen(e.at))}</span></summary><div class="who">To ${esc(e.to)}${e.cc?" · cc "+esc(e.cc):""} · by ${esc(String(e.by||"").split("@")[0])}</div>
     <ul>${(e.docs||[]).map(d=>`<li>${esc(d.name)}: ${d.how==="attached"?"attached"+(d.file?" ("+esc(d.file)+")":""):`<a href="${esc(d.url)}" target="_blank" rel="noopener">linked</a>`}</li>`).join("")}</ul>
-    ${(e.skipped||[]).length?`<div class="who" style="margin-top:4px">Not included: ${esc(e.skipped.join(", "))}</div>`:""}</div>`).join(""):`<p class="empty">${h?"Nothing sent to "+esc(firstOf(h.name)||"this hire")+" yet.":"Pick a hire to see what was sent."}</p>`;
+    ${(e.skipped||[]).length?`<div class="who" style="margin-top:4px">Not included: ${esc(e.skipped.join(", "))}</div>`:""}</details>`).join(""):`<p class="empty">${h?"Nothing sent to "+esc(firstOf(h.name)||"this hire")+" yet.":"Pick a hire to see what was sent."}</p>`;
 }
 function renderMain(){
   const m=$("#main");
@@ -279,14 +305,17 @@ function renderMain(){
       <p class="err" id="hErr" hidden></p>
     </div>
     ${isNew?"":`<div style="margin-top:18px"><div class="lbl">Documents</div><div class="docs" id="docs"></div></div>
-    <div class="acts" style="margin-top:14px"><button class="mini pri big" id="btnSend">Send onboarding email</button><span id="sendNote" style="font-size:12px;color:var(--mid)"></span></div>`}`;
+    <div class="acts" style="margin-top:14px"><button class="mini pri big" id="btnSend">Send onboarding email</button><span id="sendNote" style="font-size:12px;color:var(--mid)"></span></div>
+    <div style="margin-top:24px"><div class="lbl">Forms coming back</div><div class="back" id="back"></div>
+      <div class="acts" style="margin-top:10px"><button class="mini" id="btnCheck">Check for replies</button><span id="checkNote" style="font-size:12px;color:var(--mid)"></span></div>
+      <p class="err" id="checkErr" hidden></p></div>`}`;
   const read=()=>({id:h.id,name:$("#hName").value.trim(),email:$("#hEmail").value.trim().toLowerCase(),role:$("#hRole").value.trim(),start:$("#hStart").value});
   ["#hName","#hEmail","#hRole","#hStart"].forEach(s=>$(s).oninput=()=>{draft=read();});
   $("#hSave").onclick=()=>saveHire(read(),isNew);
   if(isNew){$("#hCancel").onclick=()=>{sel=HIRES[0]?HIRES[0].id:null;draft=null;render();};return;}
   $("#hDel").onclick=async()=>{if(!confirm(`Remove ${h.name||"this hire"} and their sent log from the hub? Emails already sent stay in your Gmail.`))return;
     try{await deleteDoc(doc(db,"onboardingHires",h.id));delete FILES[h.id];sel=null;draft=null;}catch(e){showErr("#hErr",e);}};
-  renderDocs(h);
+  renderDocs(h);renderBack(h);
 }
 function renderDocs(h){
   const items=plan(h);
@@ -406,6 +435,145 @@ async function gmailSend(raw,retry){
   return j;
 }
 
+/* ── Forms coming back ──
+   "Check for replies" reads the hire's replies in the owner's Gmail, saves every attachment to a
+   private Drive folder (Anomaly Onboarding/<name>, made by the hub, so drive.file is enough) and
+   ticks off the forms it recognizes by file name. Only file names, Drive links and ticks are kept in
+   Firestore: the forms themselves hold Social Security and bank numbers and live only in Gmail and
+   Drive. Anything it can't place shows under the list to be assigned by hand. */
+const BACK_DEFAULT=new Set(["agreement","w4","nc4","i9","dd"]);
+const comesBack=d=>d.back===undefined?BACK_DEFAULT.has(d.id):!!d.back;
+const backs=()=>(SETTINGS.docs||[]).filter(comesBack);
+const backCount=h=>{const R=h.returned||{},b=backs();return `${b.filter(d=>R[d.id]).length}/${b.length} back`;};
+const MATCH={w4:/(^|[^a-z])f?w[\s\-_]?4(?!\d)/i,nc4:/nc[\s\-_]?4/i,i9:/(^|[^a-z0-9])i[\s\-_]?9(?!\d)/i,
+  dd:/deposit|direct[\s\-_]?dep|voided|(^|[^a-z])(ach|dd)([^a-z]|$)/i,agreement:/agreement|contract/i,offer:/offer/i};
+function classify(name){
+  const list=backs(), n=String(name||"");
+  for(const d of list){const re=MATCH[d.id];if(re&&re.test(n))return d.id;}
+  for(const d of list){if(MATCH[d.id])continue;const w=d.name.toLowerCase().split(/[^a-z0-9]+/).filter(x=>x.length>3);if(w.some(x=>n.toLowerCase().includes(x)))return d.id;}
+  return "";
+}
+const READ_SCOPES=["https://www.googleapis.com/auth/gmail.readonly","https://www.googleapis.com/auth/drive.file"];
+let readTok=null,readExp=0;
+async function getReadToken(force){
+  if(!force&&readTok&&Date.now()<readExp)return readTok;
+  const prov=new GoogleAuthProvider();READ_SCOPES.forEach(x=>prov.addScope(x));prov.setCustomParameters({login_hint:MYEMAIL});
+  let r;
+  try{r=await reauthenticateWithPopup(auth.currentUser,prov);}
+  catch(e){if(e.code==="auth/user-mismatch")throw new Error("Pick "+MYEMAIL+" in the Google window.");
+    if(e.code==="auth/popup-blocked")throw new Error("The browser blocked Google's window. Allow pop-ups for this page and try again.");
+    if(e.code==="auth/popup-closed-by-user"||e.code==="auth/cancelled-popup-request")throw new Error("Google's window was closed before you allowed access.");
+    throw e;}
+  const c=GoogleAuthProvider.credentialFromResult(r);
+  if(!c||!c.accessToken)throw new Error("Google didn't return access. Try again.");
+  readTok=c.accessToken;readExp=Date.now()+50*60*1000;return readTok;
+}
+async function gapi(url,opt,tok){
+  let r;
+  try{r=await fetch(url,{...(opt||{}),headers:{Authorization:"Bearer "+tok,...((opt||{}).headers||{})}});}
+  catch(e){throw new Error("Couldn't reach Google ("+e.message+"). Check the internet connection.");}
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){
+    const msg=(j.error&&j.error.message)||r.statusText;
+    if(r.status===401){readTok=null;throw new Error("Google access ran out. Press Check for replies again.");}
+    if(r.status===403&&/has not been used|is disabled|accessNotConfigured/i.test(msg))
+      throw new Error(`The ${/drive/i.test(url)?"Google Drive API":"Gmail API"} isn't turned on for the hub's Google Cloud project (anomaly-post-pipeline) yet. Turn it on as info@, wait a few minutes, then try again.`);
+    if(r.status===403&&/insufficient/i.test(msg)){readTok=null;throw new Error("Google didn't grant access to read Gmail and save to Drive. Press Check for replies again and tick both boxes.");}
+    throw new Error(`Google said no (${r.status}): ${msg}`);
+  }
+  return j;
+}
+const GM="https://gmail.googleapis.com/gmail/v1/users/me/messages", DRV="https://www.googleapis.com/drive/v3/files";
+function b64urlBlob(d,type){const bin=atob(String(d).replace(/-/g,"+").replace(/_/g,"/"));const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Blob([u],{type:type||"application/octet-stream"});}
+function partsOf(p,out=[]){if(!p)return out;out.push(p);(p.parts||[]).forEach(x=>partsOf(x,out));return out;}
+async function makeFolder(name,parent,tok){
+  return gapi(DRV+"?fields=id,webViewLink",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({name,mimeType:"application/vnd.google-apps.folder",...(parent?{parents:[parent]}:{})})},tok);
+}
+async function folderOk(id,tok){if(!id)return false;try{const f=await gapi(DRV+"/"+encodeURIComponent(id)+"?fields=id,trashed",{},tok);return !f.trashed;}catch(e){return false;}}
+async function hireFolder(h,tok){
+  if(h.driveFolder&&await folderOk(h.driveFolder.id,tok))return h.driveFolder;
+  let root=SETTINGS.driveRoot;
+  if(!root||!await folderOk(root.id,tok)){
+    const f=await makeFolder("Anomaly Onboarding",null,tok);root={id:f.id,link:f.webViewLink};
+    await setDoc(doc(db,"onboardingConfig","settings"),{driveRoot:root},{merge:true});
+  }
+  const f=await makeFolder(String(h.name||"New hire").trim(),root.id,tok);
+  return {id:f.id,link:f.webViewLink};
+}
+async function driveUpload(blob,name,parent,tok){
+  const B="anomaly_"+uid(), meta=JSON.stringify({name,parents:[parent]});
+  const body=new Blob([`--${B}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${B}\r\nContent-Type: ${blob.type||"application/octet-stream"}\r\n\r\n`,blob,`\r\n--${B}--`]);
+  return gapi("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink",{method:"POST",headers:{"Content-Type":`multipart/related; boundary=${B}`},body},tok);
+}
+async function checkReplies(h,say){
+  const sends=h.log||[];
+  if(!sends.length)throw new Error("Send the onboarding email first.");
+  const tok=await getReadToken();
+  const since=Math.floor(Math.min(...sends.map(e=>e.at))/1000)-60, mine=new Set(sends.map(e=>e.gmailId));
+  say("Looking for replies");
+  const list=await gapi(GM+"?maxResults=50&q="+encodeURIComponent(`from:${h.email} has:attachment after:${since}`),{},tok);
+  const msgs=(list.messages||[]).filter(m=>!mine.has(m.id));
+  const seen=new Set(h.imported||[]), returned={...(h.returned||{})}, others=[...(h.others||[])];
+  let folder=h.driveFolder||null, added=0;
+  for(const m of msgs){
+    const full=await gapi(GM+"/"+m.id+"?format=full",{},tok);
+    for(const part of partsOf(full.payload)){
+      if(!part.filename||!part.body||!part.body.attachmentId)continue;
+      const key=m.id+":"+part.filename;
+      if(seen.has(key))continue;
+      const disp=((part.headers||[]).find(x=>/^content-disposition$/i.test(x.name))||{}).value||"";
+      if(/^image\//.test(part.mimeType||"")&&(/inline/i.test(disp)||(part.body.size||0)<15000)){seen.add(key);continue;} // signature logos
+      if(!folder||!(await folderOk(folder.id,tok)))folder=await hireFolder({...h,driveFolder:folder},tok);
+      say("Saving "+part.filename);
+      const att=await gapi(GM+"/"+m.id+"/attachments/"+part.body.attachmentId,{},tok);
+      const id=classify(part.filename), d=id?backs().find(x=>x.id===id):null;
+      const ext=(part.filename.match(/\.[a-z0-9]{1,5}$/i)||[""])[0];
+      const f=await driveUpload(b64urlBlob(att.data,part.mimeType),d?`${String(h.name).trim()} - ${d.name}${ext}`:part.filename,folder.id,tok);
+      const rec={file:part.filename,driveId:f.id,link:f.webViewLink||"",at:+full.internalDate||Date.now(),msgId:m.id};
+      if(id){if(returned[id])others.push(returned[id]);returned[id]=rec;}else others.push(rec);
+      seen.add(key);added++;
+    }
+  }
+  await updateDoc(doc(db,"onboardingHires",h.id),{returned,others,imported:[...seen],driveFolder:folder,checkedAt:Date.now(),checkedBy:MYEMAIL});
+  return {added,replies:msgs.length};
+}
+const lastCheck={};
+function renderBack(h){
+  const R=h.returned||{}, O=h.others||[], list=backs(), sent=(h.log||[]).length>0;
+  const fmtD=t=>new Date(t).toLocaleDateString("en-US",{month:"short",day:"numeric"});
+  const rows=list.map(d=>{const x=R[d.id];
+    return `<div class="brow"><span class="tick${x?" on":""}" aria-hidden="true">${x?"&#10003;":""}</span>
+      <div><b>${esc(d.name)}</b><div class="m">${x?(x.manual?`Marked received ${fmtD(x.at)}`:`Back ${fmtD(x.at)} · ${x.link?`<a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(x.file)}</a>`:esc(x.file)}`):"Waiting"}</div></div>
+      <button class="mini" data-manual="${esc(d.id)}">${x?(x.manual?"Undo":"Clear"):"Mark received"}</button></div>`;}).join("");
+  const opts=`<option value="">This is…</option>`+list.map(d=>`<option value="${esc(d.id)}">${esc(d.name)}</option>`).join("");
+  const other=O.map((x,i)=>`<div class="brow"><span class="tick" aria-hidden="true">?</span>
+      <div><b>${esc(x.file)}</b><div class="m">Back ${fmtD(x.at)}${x.link?` · <a href="${esc(x.link)}" target="_blank" rel="noopener">Open in Drive</a>`:""}</div></div>
+      <select data-assign="${i}" aria-label="Which form is ${esc(x.file)}">${opts}</select></div>`).join("");
+  $("#back").innerHTML=(rows||`<p class="empty">No forms marked to come back. Tick them in Email and documents.</p>`)+
+    (other?`<div class="lbl" style="margin-top:8px">Other files they sent</div>`+other:"")+
+    (h.driveFolder&&h.driveFolder.link?`<div class="m" style="font-size:12px;margin-top:4px"><a href="${esc(h.driveFolder.link)}" target="_blank" rel="noopener" style="color:var(--green)">Open ${esc(firstOf(h.name))}'s Drive folder</a></div>`:"");
+  const save=(returned,others)=>updateDoc(doc(db,"onboardingHires",h.id),{returned,others}).catch(e=>showErr("#checkErr",e));
+  document.querySelectorAll("#back [data-manual]").forEach(b=>b.onclick=()=>{
+    const id=b.dataset.manual, Rn={...R}, On=[...O];
+    if(Rn[id]){if(!Rn[id].manual)On.push(Rn[id]);delete Rn[id];}else Rn[id]={manual:true,at:Date.now(),by:MYEMAIL,file:""};
+    save(Rn,On);});
+  document.querySelectorAll("#back [data-assign]").forEach(sl=>sl.onchange=()=>{
+    if(!sl.value)return;const i=+sl.dataset.assign, Rn={...R}, On=[...O], x=On.splice(i,1)[0];
+    if(Rn[sl.value]&&!Rn[sl.value].manual)On.push(Rn[sl.value]);Rn[sl.value]=x;save(Rn,On);});
+  $("#checkNote").textContent=lastCheck[h.id]?lastCheck[h.id]:!sent?"Available after the onboarding email goes out.":h.checkedAt?`Last checked ${fmtWhen(h.checkedAt)}.`:"Reads their replies in your Gmail and saves the forms to Drive.";
+  $("#btnCheck").setAttribute("aria-disabled",String(!sent));
+  $("#btnCheck").onclick=async()=>{
+    if(!sent||$("#btnCheck").getAttribute("aria-disabled")==="true")return;
+    $("#checkErr").hidden=true;$("#btnCheck").setAttribute("aria-disabled","true");
+    try{const res=await checkReplies(h,t=>{$("#checkNote").textContent=t+"…";});
+      lastCheck[h.id]=res.added?`Saved ${res.added} file${res.added>1?"s":""} to Drive.`:res.replies?"No new files in their replies.":"No replies with attachments yet.";
+      $("#checkNote").textContent=res.added?`Saved ${res.added} file${res.added>1?"s":""} to Drive.`:res.replies?"No new files in their replies.":"No replies with attachments yet.";}
+    catch(e){console.error(e);showErr("#checkErr",e.message||String(e));$("#checkNote").textContent="";}
+    $("#btnCheck").setAttribute("aria-disabled","false");
+  };
+}
+
 /* ── HTML email ──
    Built from the same text template as the plain version: blank lines split paragraphs, the
    paragraph holding {documents} becomes the documents box, and a last paragraph of several short
@@ -513,11 +681,13 @@ function drawSDocs(){
     <select data-k="mode" aria-label="How it's sent">${Object.entries(MODES).map(([k,v])=>`<option value="${k}"${d.mode===k?" selected":""}>${v}</option>`).join("")}</select>
     <input data-k="url" value="${esc(d.url||"")}" placeholder="${d.mode==="link"?"https://":d.mode==="hubfile"?"onboarding-forms/File name.pdf":"Not used for this one"}" ${d.mode==="link"||d.mode==="hubfile"?"":"disabled"} aria-label="${d.mode==="hubfile"?"File in the hub":"Link"}">
     <div class="x"><button class="mini" type="button" data-mv="-1" aria-label="Move up">↑</button><button class="mini" type="button" data-mv="1" aria-label="Move down">↓</button><button class="mini del" type="button" data-rm aria-label="Remove">✕</button></div>
-    <input class="note" data-k="note" value="${esc(d.note||"")}" placeholder="Note for you (not in the email)" aria-label="Note"></div>`).join("");
+    <input class="note" data-k="note" value="${esc(d.note||"")}" placeholder="Note for you (not in the email)" aria-label="Note">
+    <label class="bk"><input type="checkbox" data-back ${comesBack(d)?"checked":""}> Comes back filled in (track it and save it to Drive)</label></div>`).join("");
   document.querySelectorAll("#sDocs .srow").forEach(row=>{
     const i=+row.dataset.i;
     row.querySelectorAll("[data-k]").forEach(el=>el.oninput=el.onchange=()=>{sDocs[i][el.dataset.k]=el.value;if(el.dataset.k==="mode")drawSDocs();});
     row.querySelectorAll("[data-mv]").forEach(b=>b.onclick=()=>{const j=i+ +b.dataset.mv;if(j<0||j>=sDocs.length)return;[sDocs[i],sDocs[j]]=[sDocs[j],sDocs[i]];drawSDocs();});
+    row.querySelector("[data-back]").onchange=e=>{sDocs[i].back=e.target.checked;};
     row.querySelector("[data-rm]").onclick=()=>{sDocs.splice(i,1);drawSDocs();};
   });
 }
@@ -530,13 +700,13 @@ $("#sSave").onclick=async()=>{
   $("#sErr").hidden=true;
   const cc=$("#sCc").value.trim();
   if(cc&&!cc.split(",").every(e=>okEmail(e)))return showErr("#sErr","Check the CC addresses.");
-  const docs=sDocs.map(d=>({id:d.id||uid(),name:String(d.name||"").trim(),mode:MODES[d.mode]?d.mode:"attach",url:String(d.url||"").trim(),note:String(d.note||"").trim()}));
+  const docs=sDocs.map(d=>({id:d.id||uid(),name:String(d.name||"").trim(),mode:MODES[d.mode]?d.mode:"attach",url:String(d.url||"").trim(),note:String(d.note||"").trim(),back:comesBack(d)}));
   if(docs.some(d=>!d.name))return showErr("#sErr","Every document needs a name.");
   const bad=docs.find(d=>d.mode==="link"&&d.url&&!okUrl(d.url));
   if(bad)return showErr("#sErr",`The link for ${bad.name} needs to start with https://`);
   const badHub=docs.find(d=>d.mode==="hubfile"&&!okHubPath(d.url));
   if(badHub)return showErr("#sErr",`${badHub.name} needs a file in the hub's onboarding-forms folder, like onboarding-forms/Form W-4 (2026).pdf. New files are added there by a code change.`);
-  try{await setDoc(doc(db,"onboardingConfig","settings"),{subject:$("#sSubject").value.trim(),cc,body:$("#sBody").value,docs,updatedBy:MYEMAIL,updatedAt:Date.now()});$("#setDlg").close();}
+  try{await setDoc(doc(db,"onboardingConfig","settings"),{subject:$("#sSubject").value.trim(),cc,body:$("#sBody").value,docs,driveRoot:SETTINGS.driveRoot||null,updatedBy:MYEMAIL,updatedAt:Date.now()});$("#setDlg").close();}
   catch(e){showErr("#sErr",e);}
 };
 </script>
