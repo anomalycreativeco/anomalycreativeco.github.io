@@ -129,6 +129,14 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <div class="f"><label for="sBody">Email text</label><textarea id="sBody" style="min-height:220px"></textarea>
     <small>"Attach file from the hub" uses blank forms kept in the hub's onboarding-forms folder (public, so nothing personal). Fills in: {first} first name, {name} full name, {role}, {start} start date, {documents} the document list.</small></div>
   <div class="f"><label for="sDrive">Drive folder for forms that come back</label><input id="sDrive" placeholder="Paste the folder's Drive link"><small>The hub makes a locked "Team Onboarding" folder inside it, with one folder per hire. Kept in these private settings, never in the hub's public code.</small></div>
+  <div class="two">
+    <div class="f"><label for="sPayTo">Payroll email goes to</label><input id="sPayTo" maxlength="300"><small>Your payroll person. Separate more than one with commas.</small></div>
+    <div class="f"><label for="sPaySubject">Payroll email subject</label><input id="sPaySubject" maxlength="150"></div>
+  </div>
+  <div class="f"><label for="sPayBody">Payroll email text</label><textarea id="sPayBody" style="min-height:180px"></textarea>
+    <small>Plain text. Fills in: {name} preferred name, {legal} legal name, {first}, {role}, {start}, {salary}, {schedule}, {email} personal email, {company_email}.</small></div>
+  <div class="f"><label for="sTasks">Setup checklist</label><textarea id="sTasks" style="min-height:180px"></textarea>
+    <small>One step per line. Each hire gets their own copy to tick off. Renaming a step clears its tick.</small></div>
   <div class="lbl" style="margin-top:4px">Documents, in the order they're listed</div>
   <div class="fg" id="sDocs" style="gap:6px"></div>
   <div class="acts"><button class="mini" id="sAdd" type="button">Add document</button><button class="mini" id="sReset" type="button">Reset to defaults</button></div>
@@ -196,6 +204,26 @@ Best,
 
 Daniel Pan
 Founder & Creative Director`,
+  payTo:"Susan@smcaccountingandtax.com",
+  paySubject:"New hire for payroll: {name}, starting {start}",
+  payBody:`Hi Susan,
+
+We have a new hire starting soon. Here are the details for payroll:
+
+Legal name: {legal}
+Goes by: {name}
+Role: {role}
+Start date: {start}
+Salary: {salary} a year
+Pay schedule: {schedule}
+Personal email: {email}
+Company email: {company_email}
+
+{first} will send the W-4, NC-4, I-9 and direct deposit form back to both of us. Let me know if you need anything else to get them set up.
+
+Thanks,
+Daniel`,
+  tasks:["Add to Take Command (legal name, hire date)","Create Google Workspace account","Add to company and shoot calendars","Set up 1-on-1s with Daniel","Schedule training sessions","Slack","1Password","Adobe Creative Cloud","Claude team plan","Webflow","Semrush","Meta Business Suite","Frame.io","Higgsfield","QuickBooks Payroll"],
   docs:[
     {id:"packet",name:"Employee Welcome Packet",mode:"attach",url:"",note:"Per person. Built by build_welcome_packet.py."},
     {id:"offer",name:"Signed offer letter",mode:"attach",url:"",note:"Per person."},
@@ -266,10 +294,24 @@ function fill(t,h,items){
     .replace(/\{role\}/g,String(h.role||"").trim()).replace(/\{start\}/g,fmtStart(h.start)||"soon").replace(/\{documents\}/g,list);
 }
 
+const money=v=>{const n=Number(String(v||"").replace(/[^\d.]/g,""));return n?"$"+n.toLocaleString("en-US",{maximumFractionDigits:2}):"";};
+const SCHEDULE_DEFAULT="Semi-monthly, paid on the 1st and 15th";
+function fillPay(t,h){
+  const legal=String(h.legal||"").trim()||String(h.name||"").trim();
+  return String(t||"").replace(/\{legal\}/g,legal).replace(/\{salary\}/g,money(h.salary)||"(not set)")
+    .replace(/\{schedule\}/g,String(h.schedule||"").trim()||SCHEDULE_DEFAULT)
+    .replace(/\{email\}/g,String(h.email||"").trim()).replace(/\{company_email\}/g,String(h.workEmail||"").trim()||"not set up yet")
+    .replace(/\{first\}/g,firstOf(h.name)).replace(/\{name\}/g,String(h.name||"").trim())
+    .replace(/\{role\}/g,String(h.role||"").trim()).replace(/\{start\}/g,fmtStart(h.start)||"(not set)");
+}
+const taskKey=t=>String(t).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)||"step";
+const tasksOf=()=>(SETTINGS.tasks||[]).map(t=>String(t).trim()).filter(Boolean);
+const taskCount=h=>{const d=h.tasks||{},L=tasksOf();return L.length?L.filter(t=>d[taskKey(t)]).length+"/"+L.length+" setup":"";};
+
 /* ── render ── */
 function render(){
   if(!SETTINGS)return;
-  $("#hlist").innerHTML=HIRES.length?HIRES.map(h=>`<button class="cl" data-id="${esc(h.id)}" aria-pressed="${h.id===sel}"><b>${esc(h.name||"Unnamed")}</b><small>${esc(h.role||"")}${(h.log||[]).length?" · "+backCount(h):""}</small></button>`).join(""):`<p class="empty">No hires yet.</p>`;
+  $("#hlist").innerHTML=HIRES.length?HIRES.map(h=>`<button class="cl" data-id="${esc(h.id)}" aria-pressed="${h.id===sel}"><b>${esc(h.name||"Unnamed")}</b><small>${esc(h.role||"")}${(h.log||[]).length?" · "+backCount(h):""}${taskCount(h)?" · "+taskCount(h):""}</small></button>`).join(""):`<p class="empty">No hires yet.</p>`;
   document.querySelectorAll("#hlist .cl").forEach(b=>b.onclick=()=>{sel=b.dataset.id;draft=null;render();});
   renderMain();renderLog();
 }
@@ -282,41 +324,69 @@ try{setSentOpen(localStorage.getItem("onb-sent-open")!=="0");}catch(e){}
 $("#log").addEventListener("toggle",ev=>{const d=ev.target,at=+d.dataset.at;if(!at)return;
   if(d.open){openEntries.add(at);closedEntries.delete(at);}else{closedEntries.add(at);openEntries.delete(at);}},true);
 function renderLog(){
-  const h=hireOf(sel), L=h?(h.log||[]).slice().reverse():[];
+  const h=hireOf(sel), L=h?[...(h.log||[]),...(h.payLog||[]).map(e=>({...e,payroll:true}))].sort((a,b)=>b.at-a.at):[];
   $("#sentCount").textContent=L.length?"· "+L.length:"";
-  $("#log").innerHTML=L.length?L.map((e,n)=>`<details class="entry"${n===0&&!closedEntries.has(e.at)||openEntries.has(e.at)?" open":""} data-at="${e.at}"><summary><span class="when">${esc(fmtWhen(e.at))}</span></summary><div class="who">To ${esc(e.to)}${e.cc?" · cc "+esc(e.cc):""} · by ${esc(String(e.by||"").split("@")[0])}</div>
+  $("#log").innerHTML=L.length?L.map((e,n)=>`<details class="entry"${n===0&&!closedEntries.has(e.at)||openEntries.has(e.at)?" open":""} data-at="${e.at}"><summary><span class="when">${e.payroll?"Payroll email · ":""}${esc(fmtWhen(e.at))}</span></summary><div class="who">To ${esc(e.to)}${e.cc?" · cc "+esc(e.cc):""} · by ${esc(String(e.by||"").split("@")[0])}</div>
     <ul>${(e.docs||[]).map(d=>`<li>${esc(d.name)}: ${d.how==="attached"?"attached"+(d.file?" ("+esc(d.file)+")":""):`<a href="${esc(d.url)}" target="_blank" rel="noopener">linked</a>`}</li>`).join("")}</ul>
     ${(e.skipped||[]).length?`<div class="who" style="margin-top:4px">Not included: ${esc(e.skipped.join(", "))}</div>`:""}</details>`).join(""):`<p class="empty">${h?"Nothing sent to "+esc(firstOf(h.name)||"this hire")+" yet.":"Pick a hire to see what was sent."}</p>`;
 }
 function renderMain(){
   const m=$("#main");
-  const isNew=sel==="new", h=isNew?(draft||{name:"",email:"",role:"",start:""}):hireOf(sel);
+  const isNew=sel==="new", h=isNew?(draft||{name:"",legal:"",email:"",role:"",start:"",salary:"",schedule:"",workEmail:""}):hireOf(sel);
   if(!h){m.innerHTML=`<p class="empty">Add a new hire to send their onboarding documents.</p>`;return;}
   const cur=draft&&draft.id===h.id?draft:h;
   m.innerHTML=`
     <div class="lbl">${isNew?"New hire":"Hire"}</div><h2>${esc(cur.name||"New hire")}</h2>
     <div class="fg">
       <div class="two">
-        <div class="f"><label for="hName">Full name</label><input id="hName" maxlength="80" value="${esc(cur.name)}"></div>
-        <div class="f"><label for="hEmail">Personal email</label><input id="hEmail" type="email" maxlength="120" value="${esc(cur.email)}"><small>They don't have a company email yet.</small></div>
+        <div class="f"><label for="hName">Name they go by</label><input id="hName" maxlength="80" value="${esc(cur.name)}"><small>Used in their emails.</small></div>
+        <div class="f"><label for="hLegal">Legal name</label><input id="hLegal" maxlength="120" value="${esc(cur.legal||"")}"><small>As on their ID. Payroll, W-2 and Take Command use this.</small></div>
+        <div class="f"><label for="hEmail">Personal email</label><input id="hEmail" type="email" maxlength="120" value="${esc(cur.email)}"><small>Onboarding goes here.</small></div>
+        <div class="f"><label for="hWork">Company email</label><input id="hWork" type="email" maxlength="120" value="${esc(cur.workEmail||"")}"><small>Once their Workspace account exists.</small></div>
         <div class="f"><label for="hRole">Role</label><input id="hRole" maxlength="80" value="${esc(cur.role)}"></div>
         <div class="f"><label for="hStart">Start date</label><input id="hStart" type="date" value="${esc(cur.start)}"></div>
+        <div class="f"><label for="hSalary">Annual salary</label><input id="hSalary" inputmode="decimal" maxlength="20" value="${esc(cur.salary||"")}"><small>Only goes in the payroll email.</small></div>
+        <div class="f"><label for="hSched">Pay schedule</label><input id="hSched" maxlength="80" placeholder="${SCHEDULE_DEFAULT}" value="${esc(cur.schedule||"")}"></div>
       </div>
       <div class="acts"><button class="mini pri" id="hSave">${isNew?"Add hire":"Save changes"}</button>${isNew?`<button class="mini" id="hCancel">Cancel</button>`:`<button class="mini del" id="hDel">Remove hire</button>`}<span class="lbl" id="hMsg"></span></div>
       <p class="err" id="hErr" hidden></p>
     </div>
     ${isNew?"":`<div style="margin-top:18px"><div class="lbl">Documents</div><div class="docs" id="docs"></div></div>
     <div class="acts" style="margin-top:14px"><button class="mini pri big" id="btnSend">Send onboarding email</button><span id="sendNote" style="font-size:12px;color:var(--mid)"></span></div>
+    <div style="margin-top:24px"><div class="lbl">Payroll</div>
+      <div class="acts" style="margin-top:6px"><button class="mini pri" id="btnPay">Email payroll details</button><span id="payNote" style="font-size:12px;color:var(--mid)"></span></div></div>
+    <div style="margin-top:24px"><div class="lbl">Setup checklist <span id="taskCount"></span></div><div class="back" id="tasks"></div></div>
     <div style="margin-top:24px"><div class="lbl">Forms coming back</div><div class="back" id="back"></div>
       <div class="acts" style="margin-top:10px"><button class="mini" id="btnCheck">Check for replies</button><span id="checkNote" style="font-size:12px;color:var(--mid)"></span></div>
       <p class="err" id="checkErr" hidden></p></div>`}`;
-  const read=()=>({id:h.id,name:$("#hName").value.trim(),email:$("#hEmail").value.trim().toLowerCase(),role:$("#hRole").value.trim(),start:$("#hStart").value});
-  ["#hName","#hEmail","#hRole","#hStart"].forEach(s=>$(s).oninput=()=>{draft=read();});
+  const read=()=>({id:h.id,name:$("#hName").value.trim(),legal:$("#hLegal").value.trim(),email:$("#hEmail").value.trim().toLowerCase(),workEmail:$("#hWork").value.trim().toLowerCase(),
+    role:$("#hRole").value.trim(),start:$("#hStart").value,salary:$("#hSalary").value.trim(),schedule:$("#hSched").value.trim()});
+  ["#hName","#hLegal","#hEmail","#hWork","#hRole","#hStart","#hSalary","#hSched"].forEach(s=>$(s).oninput=()=>{draft=read();});
   $("#hSave").onclick=()=>saveHire(read(),isNew);
   if(isNew){$("#hCancel").onclick=()=>{sel=HIRES[0]?HIRES[0].id:null;draft=null;render();};return;}
   $("#hDel").onclick=async()=>{if(!confirm(`Remove ${h.name||"this hire"} and their sent log from the hub? Emails already sent stay in your Gmail.`))return;
     try{await deleteDoc(doc(db,"onboardingHires",h.id));delete FILES[h.id];sel=null;draft=null;}catch(e){showErr("#hErr",e);}};
-  renderDocs(h);renderBack(h);
+  renderDocs(h);renderBack(h);renderTasks(h);renderPay(h);
+}
+function renderTasks(h){
+  const done=h.tasks||{}, L=tasksOf();
+  $("#taskCount").textContent=L.length?"· "+L.filter(t=>done[taskKey(t)]).length+" of "+L.length+" done":"";
+  $("#tasks").innerHTML=L.map(t=>{const k=taskKey(t),x=done[k];
+    return `<label class="brow" style="cursor:pointer"><input type="checkbox" data-task="${esc(k)}" ${x?"checked":""} style="width:18px;height:18px;margin:0">
+      <div><b>${esc(t)}</b>${x?`<div class="m">Done ${esc(new Date(x.at).toLocaleDateString("en-US",{month:"short",day:"numeric"}))} · ${esc(String(x.by||"").split("@")[0])}</div>`:""}</div><span></span></label>`;}).join("")
+    ||`<p class="empty">No setup steps. Add them in Email and documents.</p>`;
+  document.querySelectorAll("#tasks [data-task]").forEach(c=>c.onchange=async()=>{
+    const k=c.dataset.task;
+    try{await updateDoc(doc(db,"onboardingHires",h.id),{["tasks."+k]:c.checked?{at:Date.now(),by:MYEMAIL}:null});}
+    catch(e){alert("Couldn't save that: "+(e.code||e.message));c.checked=!c.checked;}
+  });
+}
+function renderPay(h){
+  const L=h.payLog||[], bad=!h.start||!h.salary||!String(SETTINGS.payTo||"").trim();
+  $("#btnPay").setAttribute("aria-disabled",String(bad));
+  $("#payNote").textContent=!String(SETTINGS.payTo||"").trim()?"Set who gets it in Email and documents.":!h.salary||!h.start?"Add the start date and salary, then save.":
+    L.length?"Sent "+fmtWhen(L[L.length-1].at)+".":"Sends name, start date, salary and pay schedule. You see it before it goes.";
+  $("#btnPay").onclick=()=>openPay(h);
 }
 function renderDocs(h){
   const items=plan(h);
@@ -349,20 +419,38 @@ async function saveHire(v,isNew){
   $("#hErr").hidden=true;
   if(!v.name)return showErr("#hErr","Add their name.");
   if(!okEmail(v.email))return showErr("#hErr","That email doesn't look right.");
+  if(v.workEmail&&!okEmail(v.workEmail))return showErr("#hErr","The company email doesn't look right.");
+  if(v.salary&&!money(v.salary))return showErr("#hErr","Salary should be a number, like 79000.");
   try{
-    if(isNew){const id=uid();await setDoc(doc(db,"onboardingHires",id),{name:v.name,email:v.email,role:v.role,start:v.start,links:{},log:[],createdAt:Date.now(),createdBy:MYEMAIL});sel=id;}
-    else await updateDoc(doc(db,"onboardingHires",v.id),{name:v.name,email:v.email,role:v.role,start:v.start,updatedAt:Date.now()});
+    const f={name:v.name,legal:v.legal,email:v.email,workEmail:v.workEmail,role:v.role,start:v.start,salary:v.salary,schedule:v.schedule};
+    if(isNew){const id=uid();await setDoc(doc(db,"onboardingHires",id),{...f,links:{},log:[],tasks:{},createdAt:Date.now(),createdBy:MYEMAIL});sel=id;}
+    else await updateDoc(doc(db,"onboardingHires",v.id),{...f,updatedAt:Date.now()});
     draft=null;render();const m=$("#hMsg");if(m)m.textContent="Saved";
   }catch(e){showErr("#hErr",e);}
 }
-$("#btnNew").onclick=()=>{sel="new";draft={name:"",email:"",role:"",start:""};render();$("#hName").focus();};
+$("#btnNew").onclick=()=>{sel="new";draft={name:"",legal:"",email:"",role:"",start:"",salary:"",schedule:"",workEmail:""};render();$("#hName").focus();};
 
 /* ── send ── */
 let pending=null;
+const unsaved=h=>draft&&draft.id===h.id&&["name","legal","email","workEmail","role","start","salary","schedule"].some(k=>(draft[k]||"")!==(h[k]||""));
+/* Payroll email: plain text from Daniel's Gmail to the payroll address in settings, shown in full before it goes. */
+function openPay(h){
+  if($("#btnPay").getAttribute("aria-disabled")==="true")return;
+  if(unsaved(h)){alert("Save the hire's details first.");return;}
+  const subject=fillPay(SETTINGS.paySubject,h), body=fillPay(SETTINGS.payBody,h), to=String(SETTINGS.payTo||"").trim();
+  pending={kind:"payroll",h,to,subject,body,cc:"",use:[],miss:[],items:[]};
+  $("#cHead").innerHTML=`<dt>From</dt><dd>${esc(MYEMAIL)} (your Gmail)</dd><dt>To</dt><dd>${esc(to)}</dd><dt><label for="cCc">CC</label></dt><dd><input id="cCc" value="" placeholder="Nobody" style="padding:4px 7px"></dd><dt>Subject</dt><dd>${esc(subject)}</dd><dt>Attached</dt><dd>Nothing</dd>`;
+  $("#cBody").srcdoc=`<!DOCTYPE html><html><body style="margin:0;padding:18px;background:#fff;font:15px/1.6 -apple-system,Helvetica,Arial,sans-serif;color:#222;white-space:pre-wrap">${esc(body)}</body></html>`;
+  let w="";
+  if((h.payLog||[]).length)w+=`<p class="warn">You already sent payroll details for ${esc(firstOf(h.name))} on ${esc(fmtWhen(h.payLog[h.payLog.length-1].at))}. This sends them again.</p>`;
+  if(!String(h.legal||"").trim())w+=`<p class="warn">No legal name saved, so it uses "${esc(h.name)}".</p>`;
+  $("#cWarn").innerHTML=w;$("#cErr").hidden=true;$("#cStatus").textContent="";$("#cSend").setAttribute("aria-disabled","false");
+  $("#sendDlg").showModal();
+}
 async function openSend(h){
   if($("#btnSend").getAttribute("aria-disabled")==="true")return;
   await loadHubFiles();
-  if(draft&&draft.id===h.id&&(draft.name!==h.name||draft.email!==h.email||draft.role!==h.role||draft.start!==h.start)){alert("Save the hire's details first.");return;}
+  if(unsaved(h)){alert("Save the hire's details first.");return;}
   const items=plan(h).map(i=>i.how==="hub"?{...i,how:null}:i); // a hub form that didn't load is left out, never listed as attached
   const use=items.filter(i=>i.how), miss=items.filter(i=>!i.how);
   const size=use.filter(i=>i.file).reduce((a,i)=>a+i.file.size,0);
@@ -392,6 +480,12 @@ $("#cSend").onclick=async()=>{
     $("#cStatus").textContent="Sending";
     const res=await gmailSend(raw);
     $("#cStatus").textContent="Saving to the log";
+    if(p.kind==="payroll"){
+      const pe={at:Date.now(),by:MYEMAIL,to:p.to,cc:p.cc,subject:p.subject,gmailId:res.id||""};
+      try{await updateDoc(doc(db,"onboardingHires",p.h.id),{payLog:arrayUnion(pe)});}
+      catch(e){showErr("#cErr","The email was sent, but the log didn't save ("+(e.code||e.message)+").");btn.removeAttribute("aria-disabled");return;}
+      $("#sendDlg").close();pending=null;btn.setAttribute("aria-disabled","false");return;
+    }
     const entry={at:Date.now(),by:MYEMAIL,to:p.h.email,cc:p.cc,subject:p.subject,gmailId:res.id||"",
       docs:p.use.map(i=>i.how==="attached"?{name:i.doc.name,how:"attached",file:i.file.name}:{name:i.doc.name,how:"linked",url:i.url}),
       skipped:p.miss.map(i=>i.doc.name)};
@@ -681,6 +775,7 @@ const safeName=n=>String(n).replace(/["\\\r\n]/g,"_");
 async function buildMime(p){
   const B="anomaly_"+uid(), CRLF="\r\n";
   const clean=s=>String(s).replace(/[\r\n]/g," ");
+  if(p.kind==="payroll")return `To: ${clean(p.to)}${CRLF}${p.cc?`Cc: ${clean(p.cc)}${CRLF}`:""}Subject: ${hdr(clean(p.subject))}${CRLF}MIME-Version: 1.0${CRLF}Content-Type: text/plain; charset="UTF-8"${CRLF}Content-Transfer-Encoding: base64${CRLF}${CRLF}${wrap(b64utf8(p.body.replace(/\r?\n/g,"\r\n")))}`;
   let m=`To: ${clean(p.h.email)}${CRLF}`;
   if(p.cc)m+=`Cc: ${clean(p.cc)}${CRLF}`;
   m+=`Subject: ${hdr(clean(p.subject))}${CRLF}MIME-Version: 1.0${CRLF}Content-Type: multipart/mixed; boundary="${B}"${CRLF}${CRLF}`;
@@ -709,6 +804,7 @@ async function buildMime(p){
 let sDocs=[];
 function openSettings(){
   $("#sSubject").value=SETTINGS.subject||"";$("#sCc").value=SETTINGS.cc||"";$("#sBody").value=SETTINGS.body||"";
+  $("#sPayTo").value=SETTINGS.payTo||"";$("#sPaySubject").value=SETTINGS.paySubject||"";$("#sPayBody").value=SETTINGS.payBody||"";$("#sTasks").value=(SETTINGS.tasks||[]).join("\n");
   $("#sDrive").value=SETTINGS.driveParent?"https://drive.google.com/drive/folders/"+SETTINGS.driveParent:"";
   sDocs=structuredClone(SETTINGS.docs||[]);$("#sErr").hidden=true;drawSDocs();$("#setDlg").showModal();
 }
@@ -731,7 +827,8 @@ function drawSDocs(){
 $("#btnSettings").onclick=openSettings;
 $("#sAdd").onclick=()=>{sDocs.push({id:uid(),name:"",mode:"attach",url:"",note:""});drawSDocs();};
 $("#sReset").onclick=()=>{if(!confirm("Put the default email text and document list back? Your changes here are lost when you save."))return;
-  const d=structuredClone(DEFAULT_SETTINGS);$("#sSubject").value=d.subject;$("#sCc").value=d.cc;$("#sBody").value=d.body;sDocs=d.docs;drawSDocs();};
+  const d=structuredClone(DEFAULT_SETTINGS);$("#sSubject").value=d.subject;$("#sCc").value=d.cc;$("#sBody").value=d.body;
+  $("#sPayTo").value=d.payTo;$("#sPaySubject").value=d.paySubject;$("#sPayBody").value=d.payBody;$("#sTasks").value=d.tasks.join("\n");sDocs=d.docs;drawSDocs();};
 $("#sCancel").onclick=()=>$("#setDlg").close();
 $("#sSave").onclick=async()=>{
   $("#sErr").hidden=true;
@@ -740,13 +837,16 @@ $("#sSave").onclick=async()=>{
   if(dv&&!dm)return showErr("#sErr","That Drive link doesn't look like a folder link.");
   const driveParent=dm?dm[1]:"", sameParent=driveParent===(SETTINGS.driveParent||"");
   if(cc&&!cc.split(",").every(e=>okEmail(e)))return showErr("#sErr","Check the CC addresses.");
+  const payTo=$("#sPayTo").value.trim();
+  if(payTo&&!payTo.split(",").every(e=>okEmail(e)))return showErr("#sErr","Check the payroll email address.");
+  const tasks=$("#sTasks").value.split("\n").map(t=>t.trim()).filter(Boolean).slice(0,60);
   const docs=sDocs.map(d=>({id:d.id||uid(),name:String(d.name||"").trim(),mode:MODES[d.mode]?d.mode:"attach",url:String(d.url||"").trim(),note:String(d.note||"").trim(),back:comesBack(d)}));
   if(docs.some(d=>!d.name))return showErr("#sErr","Every document needs a name.");
   const bad=docs.find(d=>d.mode==="link"&&d.url&&!okUrl(d.url));
   if(bad)return showErr("#sErr",`The link for ${bad.name} needs to start with https://`);
   const badHub=docs.find(d=>d.mode==="hubfile"&&!okHubPath(d.url));
   if(badHub)return showErr("#sErr",`${badHub.name} needs a file in the hub's onboarding-forms folder, like onboarding-forms/Form W-4 (2026).pdf. New files are added there by a code change.`);
-  try{await setDoc(doc(db,"onboardingConfig","settings"),{subject:$("#sSubject").value.trim(),cc,body:$("#sBody").value,docs,driveParent,driveRoot:sameParent?(SETTINGS.driveRoot||null):null,updatedBy:MYEMAIL,updatedAt:Date.now()});$("#setDlg").close();}
+  try{await setDoc(doc(db,"onboardingConfig","settings"),{subject:$("#sSubject").value.trim(),cc,body:$("#sBody").value,docs,payTo,paySubject:$("#sPaySubject").value.trim(),payBody:$("#sPayBody").value,tasks,driveParent,driveRoot:sameParent?(SETTINGS.driveRoot||null):null,updatedBy:MYEMAIL,updatedAt:Date.now()});$("#setDlg").close();}
   catch(e){showErr("#sErr",e);}
 };
 </script>
