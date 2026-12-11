@@ -121,7 +121,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <dialog id="sendDlg"><form method="dialog" class="fg" onsubmit="return false">
   <h3>Send this email?</h3>
   <dl class="kv" id="cHead"></dl>
-  <div class="preview" id="cBody"></div>
+  <iframe id="cBody" title="Email preview" style="width:100%;height:52vh;border:0;border-radius:12px;background:#F1F1EF"></iframe>
   <div id="cWarn"></div>
   <p class="err" id="cErr" hidden></p>
   <div class="acts"><button class="mini pri big" id="cSend" type="button">Send now</button><button class="mini" id="cCancel" type="button">Cancel</button><span class="lbl" id="cStatus"></span></div>
@@ -343,7 +343,7 @@ async function openSend(h){
   pending={h,items,use,miss,subject,body,cc};
   $("#cHead").innerHTML=`<dt>From</dt><dd>${esc(MYEMAIL)} (your Gmail)</dd><dt>To</dt><dd>${esc(h.email)}</dd><dt><label for="cCc">CC</label></dt><dd><input id="cCc" value="${esc(cc)}" placeholder="Nobody" style="padding:4px 7px"></dd><dt>Subject</dt><dd>${esc(subject)}</dd>
     <dt>Attached</dt><dd>${use.filter(i=>i.file).map(i=>esc(i.file.name)).join(", ")||"Nothing"}${size?" · "+kb(size):""}</dd>`;
-  $("#cBody").textContent=body;
+  $("#cBody").srcdoc=htmlEmail(pending,LOGO_PATH);
   let w="";
   if(miss.length)w+=`<p class="warn">Not included: ${esc(miss.map(i=>i.doc.name).join(", "))}.</p>`;
   if(size>MAX_BYTES)w+=`<p class="warn">Attachments add up to ${kb(size)}. Gmail's limit is about 25 MB. Use links for the big ones.</p>`;
@@ -409,6 +409,54 @@ async function gmailSend(raw,retry){
   return j;
 }
 
+/* ── HTML email ──
+   Built from the same text template as the plain version: blank lines split paragraphs, the
+   paragraph holding {documents} becomes the documents box, and a last paragraph of several short
+   lines is styled as the signature. Tables and inline styles, so Gmail, Outlook and Apple Mail agree.
+   The logo travels inside the email (cid:), so it shows before the hub is live. */
+const LOGO_PATH="email/anomaly-logo-white.png", LOGO_CID="anomaly-logo";
+let LOGO_FILE=null;
+async function loadLogo(){
+  if(LOGO_FILE)return LOGO_FILE;
+  try{const r=await fetch(LOGO_PATH);if(r.ok)LOGO_FILE=new File([await r.blob()],"anomaly-logo.png",{type:"image/png"});}catch(e){console.warn(e);}
+  return LOGO_FILE;
+}
+const linkify=t=>t.replace(/https:\/\/[^\s<]+/g,u=>`<a href="${u}" style="color:#3F6159;text-decoration:underline">${u.replace(/^https:\/\//,"")}</a>`);
+function htmlEmail(p,logoSrc){
+  const SERIF="'Playfair Display',Georgia,'Times New Roman',serif", SANS="'Helvetica Neue',Helvetica,Arial,sans-serif";
+  const paras=String(SETTINGS.body||"").replace(/\r\n/g,"\n").split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean);
+  const docRows=p.use.map(i=>`<tr><td style="padding:11px 0;border-top:1px solid #D5DEDC;font:15px/1.4 ${SANS};color:#011412">${esc(i.doc.name)}</td>
+      <td align="right" style="padding:11px 0;border-top:1px solid #D5DEDC;font:13px/1.4 ${SANS};color:#3F6159;white-space:nowrap">${i.how==="attached"?"Attached":`<a href="${esc(i.url)}" style="color:#3F6159;font-weight:bold;text-decoration:underline">Open</a>`}</td></tr>`).join("");
+  const docsBox=`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#EEF3F2;border-radius:10px;margin:6px 0 22px">
+      <tr><td style="padding:20px 22px 12px">
+        <div style="font:20px/1.3 ${SERIF};color:#011412;margin:0 0 8px">Your documents</div>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${docRows}</table>
+      </td></tr></table>`;
+  const last=paras.length-1;
+  const body=paras.map((t,i)=>{
+    if(t.includes("{documents}"))return docsBox;
+    const txt=fill(t,p.h,p.items);
+    const lines=txt.split("\n");
+    if(i===0)return `<h1 style="margin:0 0 18px;font:400 30px/1.25 ${SERIF};color:#011412">${esc(txt)}</h1>`;
+    if(i===last&&lines.length>1&&lines.every(l=>l.length<60))
+      return `<p style="margin:26px 0 0;font:15px/1.5 ${SANS};color:#011412"><strong style="font-weight:600">${esc(lines[0])}</strong><br><span style="color:#5D6C7B;font-size:13px;line-height:1.6">${lines.slice(1).map(l=>linkify(esc(l))).join("<br>")}</span></p>`;
+    return `<p style="margin:0 0 16px;font:16px/1.6 ${SANS};color:#22302E">${lines.map(l=>linkify(esc(l))).join("<br>")}</p>`;
+  }).join("\n");
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light"><title>${esc(p.subject)}</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500&display=swap" rel="stylesheet"></head>
+<body style="margin:0;padding:0;background:#F1F1EF">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F1F1EF"><tr><td align="center" style="padding:28px 12px">
+  <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#FFFFFF;border-radius:14px;overflow:hidden">
+    <tr><td style="background:#000000;padding:26px 36px"><img src="${logoSrc}" width="150" alt="Anomaly Creative &amp; Co." style="display:block;width:150px;height:auto;border:0"></td></tr>
+    <tr><td style="padding:38px 36px 34px">${body}</td></tr>
+    <tr><td style="background:#000000;padding:22px 36px;font:13px/1.5 ${SANS};color:#B5C6C2">
+      <em style="font-family:${SERIF};font-size:15px;color:#FAFAFA">Build a brand the algorithm can't ignore.</em><br>
+      <a href="https://www.anomalycreativestudio.com" style="color:#91ABA5;text-decoration:none">anomalycreativestudio.com</a></td></tr>
+  </table>
+</td></tr></table></body></html>`;
+}
+
 /* ── MIME ── */
 const b64utf8=s=>{const b=new TextEncoder().encode(s);let bin="";for(let i=0;i<b.length;i+=0x8000)bin+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(bin);};
 const wrap=s=>s.replace(/.{1,76}/g,"$&\r\n");
@@ -421,7 +469,16 @@ async function buildMime(p){
   let m=`To: ${clean(p.h.email)}${CRLF}`;
   if(p.cc)m+=`Cc: ${clean(p.cc)}${CRLF}`;
   m+=`Subject: ${hdr(clean(p.subject))}${CRLF}MIME-Version: 1.0${CRLF}Content-Type: multipart/mixed; boundary="${B}"${CRLF}${CRLF}`;
-  m+=`--${B}${CRLF}Content-Type: text/plain; charset="UTF-8"${CRLF}Content-Transfer-Encoding: base64${CRLF}${CRLF}${wrap(b64utf8(p.body.replace(/\r?\n/g,"\r\n")))}`;
+  /* mixed[ related[ alternative[text, html], logo ], attachments... ] */
+  const R=B+"_rel", A=B+"_alt", logo=await loadLogo();
+  const html=htmlEmail(p,logo?"cid:"+LOGO_CID:"https://anomalycreativeco.github.io/"+LOGO_PATH);
+  m+=`--${B}${CRLF}Content-Type: multipart/related; boundary="${R}"${CRLF}${CRLF}`;
+  m+=`--${R}${CRLF}Content-Type: multipart/alternative; boundary="${A}"${CRLF}${CRLF}`;
+  m+=`--${A}${CRLF}Content-Type: text/plain; charset="UTF-8"${CRLF}Content-Transfer-Encoding: base64${CRLF}${CRLF}${wrap(b64utf8(p.body.replace(/\r?\n/g,"\r\n")))}`;
+  m+=`--${A}${CRLF}Content-Type: text/html; charset="UTF-8"${CRLF}Content-Transfer-Encoding: base64${CRLF}${CRLF}${wrap(b64utf8(html))}`;
+  m+=`--${A}--${CRLF}`;
+  if(logo)m+=`--${R}${CRLF}Content-Type: image/png; name="anomaly-logo.png"${CRLF}Content-ID: <${LOGO_CID}>${CRLF}Content-Disposition: inline; filename="anomaly-logo.png"${CRLF}Content-Transfer-Encoding: base64${CRLF}${CRLF}${wrap(await fileB64(logo))}`;
+  m+=`--${R}--${CRLF}`;
   for(const i of p.use.filter(i=>i.file)){
     const name=safeName(i.file.name), type=i.file.type||"application/octet-stream";
     m+=`--${B}${CRLF}Content-Type: ${type}; name="${hdr(name)}"${CRLF}Content-Disposition: attachment; filename="${hdr(name)}"${CRLF}Content-Transfer-Encoding: base64${CRLF}${CRLF}${wrap(await fileB64(i.file))}`;
