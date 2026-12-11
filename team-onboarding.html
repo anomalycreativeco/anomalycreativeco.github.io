@@ -177,10 +177,7 @@ We can't wait to get you started. Welcome aboard!
 Best,
 
 Daniel Pan
-Founder & Creative Director
-Anomaly Creative & Co.
-p: (919) 602-8025
-w: www.anomalycreativestudio.com`,
+Founder & Creative Director`,
   docs:[
     {id:"packet",name:"Employee Welcome Packet",mode:"attach",url:"",note:"Per person. Built by build_welcome_packet.py."},
     {id:"offer",name:"Signed offer letter",mode:"attach",url:"",note:"Per person."},
@@ -430,7 +427,6 @@ function htmlEmail(p,src){
   const SANS="'Helvetica Neue',Helvetica,Arial,sans-serif", INK="#011412", BODY="#3d3d3d", SAGE="#91ABA5", DEEP="#4E7068", TINT="#EEF2F1", BAND="#0B0D0D";
   const P=t=>`<p style="margin:0 0 18px 0;font-family:${SANS};font-size:16px;line-height:1.65;color:${BODY}">${t}</p>`;
   const paras=String(SETTINGS.body||"").replace(/\r\n/g,"\n").split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean);
-  const month=new Date().toLocaleDateString("en-US",{month:"long",year:"numeric"});
   const docRows=p.use.map((i,n)=>`<tr><td style="padding:${n?18:0}px 0 0 0">
       <table role="presentation" cellpadding="0" cellspacing="0"><tr><td width="28" height="3" style="background:${SAGE};font-size:0;line-height:0">&nbsp;</td></tr></table>
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
@@ -458,8 +454,7 @@ function htmlEmail(p,src){
 <span style="display:none!important;visibility:hidden;opacity:0;height:0;width:0;overflow:hidden;font-size:1px;color:#ECEBE8">Your onboarding documents and what to do before day one.</span>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ECEBE8"><tr><td align="center" style="padding:20px 10px 40px 10px">
 <table role="presentation" width="640" cellpadding="0" cellspacing="0" style="width:100%;max-width:640px;background:#FFFFFF">
-  <tr><td align="center" class="px" style="background:#000000;padding:32px 40px 0 40px"><a href="https://www.anomalycreativestudio.com" target="_blank"><img src="${src.logo}" width="190" alt="Anomaly Creative &amp; Co." style="display:block;width:190px;max-width:60%;height:auto;border:0;margin:0 auto"></a></td></tr>
-  <tr><td align="center" class="px" style="background:#000000;padding:16px 40px 22px 40px;font-family:${SANS};font-size:11px;letter-spacing:2.5px;text-transform:uppercase;color:${SAGE}">New Team Member &nbsp;&middot;&nbsp; ${esc(month)}</td></tr>
+  <tr><td align="center" class="px" style="background:#000000;padding:32px 40px 30px 40px"><a href="https://www.anomalycreativestudio.com" target="_blank"><img src="${src.logo}" width="190" alt="Anomaly Creative &amp; Co." style="display:block;width:190px;max-width:60%;height:auto;border:0;margin:0 auto"></a></td></tr>
   <tr><td style="padding:0"><img src="${src.hero}" width="640" alt="The Anomaly crew in studio hoodies with cameras" style="display:block;width:100%;max-width:640px;height:auto;border:0"></td></tr>
   <tr><td class="px" style="background:${BAND};padding:30px 40px 32px 40px">
     <p style="margin:0 0 10px 0;font-family:${SANS};font-size:12px;letter-spacing:2px;text-transform:uppercase;font-weight:bold;color:${SAGE}">Onboarding</p>
