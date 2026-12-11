@@ -128,6 +128,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   </div>
   <div class="f"><label for="sBody">Email text</label><textarea id="sBody" style="min-height:220px"></textarea>
     <small>"Attach file from the hub" uses blank forms kept in the hub's onboarding-forms folder (public, so nothing personal). Fills in: {first} first name, {name} full name, {role}, {start} start date, {documents} the document list.</small></div>
+  <div class="f"><label for="sDrive">Drive folder for forms that come back</label><input id="sDrive" placeholder="Paste the folder's Drive link"><small>The hub makes a locked "Team Onboarding" folder inside it, with one folder per hire. Kept in these private settings, never in the hub's public code.</small></div>
   <div class="lbl" style="margin-top:4px">Documents, in the order they're listed</div>
   <div class="fg" id="sDocs" style="gap:6px"></div>
   <div class="acts"><button class="mini" id="sAdd" type="button">Add document</button><button class="mini" id="sReset" type="button">Reset to defaults</button></div>
@@ -437,7 +438,7 @@ async function gmailSend(raw,retry){
 
 /* ── Forms coming back ──
    "Check for replies" reads the hire's replies in the owner's Gmail, saves every attachment to a
-   private Drive folder (Anomaly Onboarding/<name>, made by the hub, so drive.file is enough) and
+   locked Drive folder (<settings folder>/Team Onboarding/<name>; see lockedRoot) and
    ticks off the forms it recognizes by file name. Only file names, Drive links and ticks are kept in
    Firestore: the forms themselves hold Social Security and bank numbers and live only in Gmail and
    Drive. Anything it can't place shows under the list to be assigned by hand. */
@@ -453,7 +454,7 @@ function classify(name){
   for(const d of list){if(MATCH[d.id])continue;const w=d.name.toLowerCase().split(/[^a-z0-9]+/).filter(x=>x.length>3);if(w.some(x=>n.toLowerCase().includes(x)))return d.id;}
   return "";
 }
-const READ_SCOPES=["https://www.googleapis.com/auth/gmail.readonly","https://www.googleapis.com/auth/drive.file"];
+const READ_SCOPES=["https://www.googleapis.com/auth/gmail.readonly","https://www.googleapis.com/auth/drive"];
 let readTok=null,readExp=0;
 async function getReadToken(force){
   if(!force&&readTok&&Date.now()<readExp)return readTok;
@@ -491,13 +492,34 @@ async function makeFolder(name,parent,tok){
     body:JSON.stringify({name,mimeType:"application/vnd.google-apps.folder",...(parent?{parents:[parent]}:{})})},tok);
 }
 async function folderOk(id,tok){if(!id)return false;try{const f=await gapi(DRV+"/"+encodeURIComponent(id)+"?fields=id,trashed",{},tok);return !f.trashed;}catch(e){return false;}}
-async function hireFolder(h,tok){
-  if(h.driveFolder&&await folderOk(h.driveFolder.id,tok))return h.driveFolder;
+/* Team Onboarding lives inside the folder set in settings and is cut off from that folder's sharing
+   (inheritedPermissionsDisabled), so link sharing on the parent never reaches the forms. Nothing is
+   saved unless the lock is confirmed. Hire folders inside it inherit the locked folder. */
+async function lockedRoot(tok){
+  const parent=SETTINGS.driveParent;
+  if(!parent)throw new Error("Set the Drive folder for returned forms in Email and documents first.");
   let root=SETTINGS.driveRoot;
   if(!root||!await folderOk(root.id,tok)){
-    const f=await makeFolder("Anomaly Onboarding",null,tok);root={id:f.id,link:f.webViewLink};
+    const f=await gapi(DRV+"?fields=id,webViewLink&supportsAllDrives=true",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({name:"Team Onboarding",mimeType:"application/vnd.google-apps.folder",parents:[parent]})},tok);
+    root={id:f.id,link:f.webViewLink};
     await setDoc(doc(db,"onboardingConfig","settings"),{driveRoot:root},{merge:true});
+    SETTINGS.driveRoot=root;
   }
+  const chk=()=>gapi(DRV+"/"+root.id+"?fields=inheritedPermissionsDisabled,permissions(type,role,emailAddress)&supportsAllDrives=true",{},tok);
+  let m=await chk();
+  if(!m.inheritedPermissionsDisabled){
+    await gapi(DRV+"/"+root.id+"?supportsAllDrives=true",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({inheritedPermissionsDisabled:true})},tok);
+    m=await chk();
+  }
+  const open=(m.permissions||[]).filter(x=>x.type==="anyone"||x.type==="domain");
+  if(!m.inheritedPermissionsDisabled||open.length)
+    throw new Error("Couldn't lock the Team Onboarding folder in Drive, so nothing was saved. Open it in Drive and set General access to Restricted, then try again.");
+  return root;
+}
+async function hireFolder(h,tok){
+  const root=await lockedRoot(tok);
+  if(h.driveFolder&&await folderOk(h.driveFolder.id,tok))return h.driveFolder;
   const f=await makeFolder(String(h.name||"New hire").trim(),root.id,tok);
   return {id:f.id,link:f.webViewLink};
 }
@@ -515,7 +537,7 @@ async function checkReplies(h,say){
   const list=await gapi(GM+"?maxResults=50&q="+encodeURIComponent(`from:${h.email} has:attachment after:${since}`),{},tok);
   const msgs=(list.messages||[]).filter(m=>!mine.has(m.id));
   const seen=new Set(h.imported||[]), returned={...(h.returned||{})}, others=[...(h.others||[])];
-  let folder=h.driveFolder||null, added=0;
+  let folder=h.driveFolder||null, added=0, locked=false;
   for(const m of msgs){
     const full=await gapi(GM+"/"+m.id+"?format=full",{},tok);
     for(const part of partsOf(full.payload)){
@@ -524,7 +546,7 @@ async function checkReplies(h,say){
       if(seen.has(key))continue;
       const disp=((part.headers||[]).find(x=>/^content-disposition$/i.test(x.name))||{}).value||"";
       if(/^image\//.test(part.mimeType||"")&&(/inline/i.test(disp)||(part.body.size||0)<15000)){seen.add(key);continue;} // signature logos
-      if(!folder||!(await folderOk(folder.id,tok)))folder=await hireFolder({...h,driveFolder:folder},tok);
+      if(!locked){folder=await hireFolder({...h,driveFolder:folder},tok);locked=true;}
       say("Saving "+part.filename);
       const att=await gapi(GM+"/"+m.id+"/attachments/"+part.body.attachmentId,{},tok);
       const id=classify(part.filename), d=id?backs().find(x=>x.id===id):null;
@@ -561,7 +583,7 @@ function renderBack(h){
   document.querySelectorAll("#back [data-assign]").forEach(sl=>sl.onchange=()=>{
     if(!sl.value)return;const i=+sl.dataset.assign, Rn={...R}, On=[...O], x=On.splice(i,1)[0];
     if(Rn[sl.value]&&!Rn[sl.value].manual)On.push(Rn[sl.value]);Rn[sl.value]=x;save(Rn,On);});
-  $("#checkNote").textContent=lastCheck[h.id]?lastCheck[h.id]:!sent?"Available after the onboarding email goes out.":h.checkedAt?`Last checked ${fmtWhen(h.checkedAt)}.`:"Reads their replies in your Gmail and saves the forms to Drive.";
+  $("#checkNote").textContent=lastCheck[h.id]?lastCheck[h.id]:!sent?"Available after the onboarding email goes out.":h.checkedAt?`Last checked ${fmtWhen(h.checkedAt)}.`:"Reads their replies in your Gmail and saves the forms to your locked Drive folder.";
   $("#btnCheck").setAttribute("aria-disabled",String(!sent));
   $("#btnCheck").onclick=async()=>{
     if(!sent||$("#btnCheck").getAttribute("aria-disabled")==="true")return;
@@ -673,6 +695,7 @@ async function buildMime(p){
 let sDocs=[];
 function openSettings(){
   $("#sSubject").value=SETTINGS.subject||"";$("#sCc").value=SETTINGS.cc||"";$("#sBody").value=SETTINGS.body||"";
+  $("#sDrive").value=SETTINGS.driveParent?"https://drive.google.com/drive/folders/"+SETTINGS.driveParent:"";
   sDocs=structuredClone(SETTINGS.docs||[]);$("#sErr").hidden=true;drawSDocs();$("#setDlg").showModal();
 }
 function drawSDocs(){
@@ -699,6 +722,9 @@ $("#sCancel").onclick=()=>$("#setDlg").close();
 $("#sSave").onclick=async()=>{
   $("#sErr").hidden=true;
   const cc=$("#sCc").value.trim();
+  const dv=$("#sDrive").value.trim(), dm=/\/folders\/([\w-]{10,})/.exec(dv)||/^([\w-]{10,})$/.exec(dv);
+  if(dv&&!dm)return showErr("#sErr","That Drive link doesn't look like a folder link.");
+  const driveParent=dm?dm[1]:"", sameParent=driveParent===(SETTINGS.driveParent||"");
   if(cc&&!cc.split(",").every(e=>okEmail(e)))return showErr("#sErr","Check the CC addresses.");
   const docs=sDocs.map(d=>({id:d.id||uid(),name:String(d.name||"").trim(),mode:MODES[d.mode]?d.mode:"attach",url:String(d.url||"").trim(),note:String(d.note||"").trim(),back:comesBack(d)}));
   if(docs.some(d=>!d.name))return showErr("#sErr","Every document needs a name.");
@@ -706,7 +732,7 @@ $("#sSave").onclick=async()=>{
   if(bad)return showErr("#sErr",`The link for ${bad.name} needs to start with https://`);
   const badHub=docs.find(d=>d.mode==="hubfile"&&!okHubPath(d.url));
   if(badHub)return showErr("#sErr",`${badHub.name} needs a file in the hub's onboarding-forms folder, like onboarding-forms/Form W-4 (2026).pdf. New files are added there by a code change.`);
-  try{await setDoc(doc(db,"onboardingConfig","settings"),{subject:$("#sSubject").value.trim(),cc,body:$("#sBody").value,docs,driveRoot:SETTINGS.driveRoot||null,updatedBy:MYEMAIL,updatedAt:Date.now()});$("#setDlg").close();}
+  try{await setDoc(doc(db,"onboardingConfig","settings"),{subject:$("#sSubject").value.trim(),cc,body:$("#sBody").value,docs,driveParent,driveRoot:sameParent?(SETTINGS.driveRoot||null):null,updatedBy:MYEMAIL,updatedAt:Date.now()});$("#setDlg").close();}
   catch(e){showErr("#sErr",e);}
 };
 </script>
