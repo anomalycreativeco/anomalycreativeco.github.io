@@ -379,7 +379,7 @@ const auth=getAuth(app), db=getFirestore(app);
 const AUTH_USER={get getIdToken(){return auth.currentUser?(()=>auth.currentUser.getIdToken()):null;}};
 
 /* Bump on every deploy. GitHub Pages caches at the edge for ~10 minutes. */
-const APP_VERSION="3.2.1", APP_BUILD="2026-12-13";
+const APP_VERSION="3.3.0", APP_BUILD="2026-12-13";
 
 const esc=v=>String(v==null?"":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const cap=s=>{s=String(s||"").trim();return s?s.charAt(0).toUpperCase()+s.slice(1):"";};
@@ -395,6 +395,7 @@ const PLATFORMS={
   captionwriter:{name:"Caption Writer",def:"everyone"},
   mls:{name:"MLS Studio",def:"everyone"},
   carousels:{name:"Carousel Studio (split carousels)",def:"everyone"},
+  grabber:{name:"Content Grabber (sound and video from reels, Shorts, YouTube)",def:"everyone"},
   rchplanner:{name:"RCH Content Planner",def:"everyone"},
   renewplanner:{name:"Renew Staging Planner",def:"everyone"},
   ufplanner:{name:"Universal Furniture Planner",def:"everyone"},
@@ -414,6 +415,7 @@ const STUDIO=[
   {key:"captionwriter",name:"Caption Writer",short:"Captions",url:"captions.html"},
   {key:"mls",name:"MLS Studio",short:"MLS Studio",url:"mls-studio.html"},
   {key:"carousels",name:"Carousel Studio",short:"Carousels",url:"carousels.html"},
+  {key:"grabber",name:"Content Grabber",short:"Content Grabber",url:"content-grabber.html"},
   {key:"brief",name:"Pre-Production Brief",short:"Brief",url:"brief.html"},
   {key:"rchplanner",name:"RCH Content Planner",short:"RCH Planner",url:"https://anomalycreativeco.github.io/Anomaly-x-RCH---Content-Planning/"},
   {key:"ufplanner",name:"Universal Furniture Planner",short:"UF Planner",url:"https://anomalycreativeco.github.io/Anomaly-x-Universal-Furniture-Planner/"},
@@ -433,7 +435,7 @@ const PIPE_URL=STUDIO[0].url;
 /* The dock groups them into four categories; a category with one visible item shows that item directly. */
 const ARES={key:"ares",name:"Ares Digital",short:"Ares ↗",url:"ares.html",direct:true};
 const DOCK=[
-  {cat:"Post",keys:["pipeline","josh","mls","carousels","captionwriter"]},
+  {cat:"Post",keys:["pipeline","josh","mls","carousels","captionwriter","grabber"]},
   {cat:"Planning",keys:["brief","rchplanner","ufplanner","renewplanner"]},
   {cat:"Clients",keys:["onboarding","relmap","tickets","iganalytics"]},
   {cat:"Business",keys:["hires","automations","analytics","financials","ares"]}

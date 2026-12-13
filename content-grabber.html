@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Content Grabber · Anomaly Studio Hub</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="logomark-white.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@1,400;1,500&display=swap" rel="stylesheet">
+<style>
+/* Content Grabber — Studio Hub v3 look (same tokens as index.html).
+   This page is only the face. The work happens in a small helper on the person's own Mac
+   (content-grabber/server.py, http://localhost:8768): it fetches a public reel, Short or YouTube video, saves the sound as an
+   MP3 and the largest video Instagram or YouTube has as an H.264 MP4, then reads both files back. Everything
+   shown under "saved" is what the helper measured in the saved files, not what was hoped for. */
+@font-face{font-family:"Creato";src:url("fonts/CreatoDisplay-Regular.otf") format("opentype");font-weight:400;font-display:swap}
+@font-face{font-family:"Creato";src:url("fonts/CreatoDisplay-Medium.otf") format("opentype");font-weight:500;font-display:swap}
+:root{
+  color-scheme:dark;
+  --ground:#000;--ink:#fff;--body:#B5C6C2;--muted:#8FA7A1;--faint:#5E706B;
+  --sage:#91ABA5;--sage-deep:#3C554F;--red:#D0684E;--amber:#C9984A;
+  --line:rgba(255,255,255,.09);--line-2:rgba(255,255,255,.16);--card:#0B0E0D;--card-2:#141817;
+  --sans:"Creato","Creato Display",system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+  --serif:"Playfair Display",Georgia,"Times New Roman",serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{min-height:100%}
+body{background:var(--ground);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;min-height:100vh;font-size:15px;line-height:1.5;
+  background-image:radial-gradient(1100px 720px at 8% -12%,rgba(145,171,165,.20),transparent 62%);background-repeat:no-repeat}
+button,input{font:inherit;color:inherit}
+a{color:var(--sage)}
+[hidden]{display:none!important}
+.wrap{max-width:860px;margin:0 auto;padding:26px clamp(16px,4vw,40px) 80px}
+.top{display:flex;align-items:center;gap:12px;min-height:34px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);font-size:14px;font-weight:500;letter-spacing:.01em}
+.brand img{width:24px;height:24px;object-fit:contain;display:block}
+.sp{flex:1}
+.chip{display:inline-flex;align-items:center;gap:8px;font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--faint);flex:none;display:inline-block}
+.dot.sage{background:var(--sage)}.dot.amber{background:var(--amber)}.dot.red{background:var(--red)}
+h1{font-size:clamp(28px,4.6vw,44px);font-weight:500;letter-spacing:-.025em;line-height:1.12;margin:clamp(30px,7vh,72px) 0 26px;max-width:17em;text-wrap:balance}
+h1 .serif{font-family:var(--serif);font-style:italic;font-weight:400;color:var(--sage);font-size:1.04em;letter-spacing:-.01em}
+
+/* the one input */
+.ask{display:flex;gap:10px;align-items:stretch}
+.ask input{flex:1;min-width:0;background:var(--card);border:1px solid var(--line-2);border-radius:16px;padding:16px 18px;font-size:16px;outline:none}
+.ask input::placeholder{color:var(--faint)}
+.ask input:focus-visible{border-color:var(--sage);box-shadow:0 0 0 3px rgba(145,171,165,.18)}
+.btn{border:0;border-radius:999px;cursor:pointer;font-weight:500;white-space:nowrap}
+.btn.go{background:var(--ink);color:#000;padding:0 26px;font-size:15px;border-radius:16px}
+.btn.go:disabled{opacity:.35;cursor:default}
+.btn.sm{background:rgba(255,255,255,.07);color:var(--body);padding:7px 14px;font-size:12.5px}
+.btn.sm:hover{background:rgba(255,255,255,.12);color:var(--ink)}
+.btn:focus-visible{outline:2px solid var(--sage);outline-offset:2px}
+.fine{margin-top:12px;font-size:13px;color:var(--muted)}
+.fine.err{color:var(--red)}
+
+/* results */
+.list{margin-top:38px;display:flex;flex-direction:column;gap:12px}
+.job{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 20px}
+.job h2{font-size:16px;font-weight:500;letter-spacing:-.005em;overflow-wrap:anywhere}
+.job h2 span{color:var(--muted);font-weight:400}
+.job .src{font-family:var(--mono);font-size:11px;color:var(--faint);margin-top:3px;overflow-wrap:anywhere}
+.bar{height:5px;border-radius:99px;background:var(--card-2);overflow:hidden;margin-top:14px}
+.bar i{display:block;height:100%;background:var(--sage);border-radius:99px;transition:width .5s ease}
+.step{margin-top:9px;font-size:13px;color:var(--muted)}
+.file{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:13px 0 0;margin-top:13px;border-top:1px solid var(--line)}
+.file .k{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--sage)}
+.file .facts{font-size:14.5px;color:var(--ink);font-variant-numeric:tabular-nums}
+.file .facts em{font-style:normal;color:var(--muted)}
+.file .facts .warn{color:var(--amber)}
+.file .gone{font-size:12.5px;color:var(--faint)}
+.note{margin-top:12px;font-size:13px;color:var(--amber)}
+.fail{display:flex;gap:11px;align-items:flex-start;margin-top:10px;font-size:14.5px;color:var(--body)}
+.fail .dot{margin-top:8px}
+.job .acts{margin-top:13px;display:flex;gap:8px}
+.foot{margin-top:18px;display:flex;justify-content:flex-end}
+.link{background:none;border:0;color:var(--faint);font-size:12.5px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.link:hover{color:var(--body)}
+
+/* helper not found: how to set it up */
+.setup{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:26px 28px;margin-top:clamp(24px,6vh,56px)}
+.setup h2{font-size:21px;font-weight:500;letter-spacing:-.015em}
+.setup>p{color:var(--body);margin-top:8px;max-width:58ch}
+.steps{list-style:none;margin-top:20px;display:flex;flex-direction:column;gap:16px;counter-reset:s}
+.steps li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:14px}
+.steps li::before{counter-increment:s;content:counter(s);font-family:var(--mono);font-size:11px;color:var(--sage);border:1px solid var(--sage-deep);border-radius:50%;width:28px;height:28px;display:grid;place-items:center}
+.steps b{display:block;font-weight:500}
+.steps span{display:block;font-size:13.5px;color:var(--muted);margin-top:2px}
+.cmd{display:flex;align-items:center;gap:10px;background:#000;border:1px solid var(--line-2);border-radius:12px;padding:10px 10px 10px 14px;margin-top:10px;min-width:0}
+.cmd code{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;font-family:var(--mono);font-size:12.5px;color:var(--ink);scrollbar-width:none}
+.setup .more{margin-top:20px;font-size:13px;color:var(--muted)}
+.alert{border:1px solid var(--amber);color:var(--amber);border-radius:12px;padding:10px 14px;font-size:13.5px;margin-top:16px}
+@media(max-width:560px){
+  .ask{flex-direction:column}.btn.go{padding:14px 26px}
+  .file{grid-template-columns:minmax(0,1fr) auto}.file .k{grid-column:1/-1}
+  .setup{padding:22px 20px}
+}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <a class="brand" href="index.html" target="_top"><img src="logomark-white.png" alt="">Content Grabber</a>
+    <span class="sp"></span>
+    <span class="chip" id="chip" role="status"><i class="dot amber"></i><span>Looking for the helper</span></span>
+  </div>
+
+  <main id="ready" hidden>
+    <h1>Paste a reel, Short or YouTube link to save <span class="serif">its sound</span> and the full-size video.</h1>
+    <form class="ask" id="ask" autocomplete="off">
+      <input id="links" type="text" inputmode="url" aria-label="Instagram or YouTube links" placeholder="Instagram or YouTube link" spellcheck="false">
+      <button class="btn go" id="go" type="submit">Download</button>
+    </form>
+    <p class="fine" id="fine">Each link saves an MP3 and an MP4 to your <span id="folder">Downloads</span> folder. It works for public Instagram reels, YouTube Shorts and YouTube videos.</p>
+    <div class="list" id="list" aria-live="polite"></div>
+    <div class="foot" id="foot" hidden><button class="link" id="clear" type="button">Clear this list (files stay where they are)</button></div>
+  </main>
+
+  <section class="setup" id="setup" hidden>
+    <h2 id="setupTitle">Set up Content Grabber on this Mac</h2>
+    <p id="setupLead">It needs a small helper that runs quietly on your Mac. You install it once and it takes about two minutes.</p>
+    <div class="alert" id="setupAlert" hidden></div>
+    <ol class="steps" id="steps">
+      <li><div><b>Open Terminal.</b><span>Hold ⌘ and press Space, type Terminal, then press Return.</span></div></li>
+      <li><div><b>Paste this line into Terminal and press Return.</b>
+        <div class="cmd"><code id="cmd">curl -fsSL https://anomalycreativeco.github.io/content-grabber/install.sh | zsh</code><button class="btn sm" type="button" id="copy">Copy</button></div>
+        <span>If a box asks to install the command line developer tools, click Install, wait until it finishes, then paste the line again.</span></div></li>
+      <li><div><b>Wait until Terminal says Done.</b><span>This page switches over by itself. If your Mac or Chrome asks for permission (the Downloads folder, or other apps on this device), choose Allow.</span></div></li>
+    </ol>
+    <p class="more">Stuck? The <a href="content-grabber/team-setup.html" target="_blank" rel="noopener">setup sheet</a> has every step with what you should see.</p>
+  </section>
+</div>
+
+<script>
+(function(){
+"use strict";
+const q=new URLSearchParams(location.search);
+const HELPER="http://localhost:"+(/^\d{2,5}$/.test(q.get("port")||"")?q.get("port"):"8768");
+const DEMO=q.get("demo");
+const $=id=>document.getElementById(id);
+const esc=v=>String(v==null?"":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const chip=$("chip"), ready=$("ready"), setup=$("setup"), list=$("list"), fine=$("fine"), links=$("links"), go=$("go");
+const FINE=fine.innerHTML;
+let timer=null, found=false, latest=null, askedUpdate=0, fineTimer=null;
+
+const isMac=/Mac/i.test(navigator.platform||navigator.userAgent)&&!/iPhone|iPad/i.test(navigator.userAgent)&&navigator.maxTouchPoints<2;
+const isSafari=/Safari/i.test(navigator.userAgent)&&!/Chrome|Chromium|Edg|OPR|Firefox/i.test(navigator.userAgent);
+
+/* ── talking to the helper on this Mac ── */
+async function api(path,body){
+  if(DEMO) return demo(path,body);
+  const r=await fetch(HELPER+path,{method:body?"POST":"GET",mode:"cors",cache:"no-store",
+    headers:body?{"Content-Type":"application/json"}:undefined,body:body?JSON.stringify(body):undefined});
+  if(!r.ok) throw new Error("HTTP "+r.status);
+  return r.json();
+}
+function setChip(kind,text){ chip.innerHTML='<i class="dot '+kind+'"></i><span>'+esc(text)+'</span>'; }
+function say(text,bad){
+  clearTimeout(fineTimer);
+  fine.textContent=text; fine.classList.toggle("err",!!bad);
+  fineTimer=setTimeout(()=>{fine.innerHTML=FINE;fine.classList.remove("err");paintFolder();},7000);
+}
+let FOLDER="Downloads";
+function paintFolder(){ const f=$("folder"); if(f) f.textContent=FOLDER; }
+
+/* ── numbers the way an editor reads them ── */
+const clock=s=>{s=Math.round(s||0);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");};
+const mb=b=>{const m=(b||0)/1e6;return (m<10?m.toFixed(1):Math.round(m))+" MB";};
+const db=v=>v==null?"":(v<0?"−":"")+Math.abs(v).toFixed(1)+" dB";
+
+function fileRow(job,which,label,facts,exists){
+  return '<div class="file"><span class="k">'+label+'</span><span class="facts">'+facts+'</span>'+
+    (exists?'<button class="btn sm" type="button" data-reveal="'+esc(job.id)+'" data-which="'+which+'">Show in Finder</button>'
+           :'<span class="gone">moved or deleted</span>')+'</div>';
+}
+function jobHTML(j){
+  const r=j.result;
+  if(j.status==="done"&&r){
+    const a=r.audio, v=r.video;
+    const aTip=a.kbps+" kbps MP3, "+(a.channels===2?"stereo":"mono")+". Loudest moment "+db(a.peak_db)+" (a silent file would read −60 dB or lower).";
+    const aFacts=clock(a.seconds)+' <em>·</em> '+
+      (a.silent?'<span class="warn">silent on '+esc(r.site||"Instagram")+' too</span>':'<span title="'+esc(aTip)+'">sound checked ✓</span>')+
+      ' <em>· '+mb(a.bytes)+'</em>';
+    const vFacts=v.width+' × '+v.height+' <em>·</em> '+
+      (v.full_res?'<span title="'+esc(v.source)+'">the largest '+esc(r.site||"Instagram")+' has</span>':'<span class="warn">not the largest version</span>')+
+      ' <em>·</em> has sound ✓ <em>· '+mb(v.bytes)+'</em>';
+    return '<article class="job"><h2>'+esc(r.uploader||r.handle||"Instagram")+(r.caption?' <span>'+esc(r.caption.length>70?r.caption.slice(0,70).trim()+"…":r.caption)+'</span>':'')+'</h2>'+
+      fileRow(j,"audio","MP3",aFacts,a.exists)+fileRow(j,"video","Video",vFacts,v.exists)+
+      (r.notes||[]).map(n=>'<p class="note">'+esc(n)+'</p>').join("")+'</article>';
+  }
+  if(j.status==="failed"){
+    return '<article class="job"><div class="src">'+esc(j.input)+'</div><div class="fail"><i class="dot red"></i><span>'+esc((j.error||{}).text||"That did not work.")+'</span></div>'+
+      (["notlink","login","photo","carousel","nosound"].includes((j.error||{}).kind)?"":'<div class="acts"><button class="btn sm" type="button" data-retry="'+esc(j.input)+'">Try again</button></div>')+'</article>';
+  }
+  return '<article class="job"><div class="src">'+esc(j.input)+'</div><div class="bar"><i style="width:'+Math.max(2,j.progress||0)+'%"></i></div>'+
+    '<p class="step">'+esc(j.status==="queued"?"Waiting its turn":(j.step||"Working"))+'</p></article>';
+}
+let lastHTML="";
+function paint(d){
+  const st=d.status||{}, jobs=d.jobs||[];
+  FOLDER=st.folder||"Downloads"; paintFolder();
+  const html=jobs.map(jobHTML).join("");
+  if(html!==lastHTML){ list.innerHTML=html; lastHTML=html; }
+  $("foot").hidden=!jobs.some(j=>j.status==="done"||j.status==="failed");
+  const working=jobs.some(j=>j.status==="queued"||j.status==="working");
+  if(st.setup==="installing"||st.setup==="starting") setChip("amber",st.message||"Helper is getting ready");
+  else if(st.setup==="error") setChip("red","Helper problem");
+  else setChip("sage","Helper v"+(st.version||"")+(working?" · working":" · ready"));
+  if(st.setup==="error"){ fine.textContent=st.message+" Run the install line again, or tell Daniel."; fine.classList.add("err"); }
+  // A newer helper is published: ask this one to update itself (it waits until nothing is downloading).
+  if(latest&&st.version&&newer(latest,st.version)&&(st.update||{}).self&&!working&&Date.now()-askedUpdate>60000){
+    askedUpdate=Date.now(); api("/api/update",{}).catch(()=>{});
+  }
+  return working;
+}
+const num=s=>String(s||"0").split(".").map(n=>parseInt(n,10)||0);
+const newer=(a,b)=>{a=num(a);b=num(b);for(let i=0;i<Math.max(a.length,b.length);i++){const x=a[i]||0,y=b[i]||0;if(x!==y)return x>y;}return false;};
+
+async function tick(){
+  clearTimeout(timer);
+  let next=3000;
+  try{
+    const d=await api("/api/jobs");
+    if(!found){ found=true; setup.hidden=true; ready.hidden=false; links.focus(); }
+    next=paint(d)?900:5000;
+  }catch(e){
+    found=false; ready.hidden=true; setup.hidden=false; showSetup();
+  }
+  timer=setTimeout(tick,next);
+}
+function showSetup(){
+  const al=$("setupAlert");
+  if(!isMac){
+    $("setupTitle").textContent="Content Grabber runs on a Mac";
+    $("setupLead").textContent="It saves files straight onto the computer, so it needs a Mac with its helper installed. Open the Studio Hub in Chrome on your Mac to use it.";
+    $("steps").hidden=true; document.querySelector(".setup .more").hidden=true; al.hidden=true;
+    setChip("faint","Mac only"); return;
+  }
+  setChip("amber","Helper not found on this Mac");
+  if(isSafari){ al.hidden=false; al.textContent="Open the Studio Hub in Chrome. Safari does not let a web page talk to a helper on your Mac, so Content Grabber cannot work here even after setup."; }
+}
+
+/* ── actions ── */
+async function send(text){
+  text=String(text||"").trim();
+  if(!text) return;
+  go.disabled=true;
+  try{
+    const r=await api("/api/download",{links:text});
+    if(r.error) say(r.error,!(r.jobs||[]).length);
+    if((r.jobs||[]).length) links.value="";
+    lastHTML=""; tick();
+  }catch(e){ say("The helper on this Mac did not answer. Give it a few seconds and try again.",true); }
+  go.disabled=false; links.focus();
+}
+$("ask").addEventListener("submit",e=>{e.preventDefault();send(links.value);});
+// Pasting is the whole gesture: take the clipboard as it is (line breaks and all) and start.
+links.addEventListener("paste",e=>{
+  const t=(e.clipboardData||window.clipboardData).getData("text");
+  if(/instagram\.com|instagr\.am|youtube\.com|youtu\.be/i.test(t)&&!links.value.trim()){ e.preventDefault(); links.value=t.replace(/\s+/g," ").trim(); send(t); }
+});
+list.addEventListener("click",async e=>{
+  const rv=e.target.closest("[data-reveal]"), rt=e.target.closest("[data-retry]");
+  if(rv){ try{const r=await api("/api/reveal",{id:rv.dataset.reveal,which:rv.dataset.which}); if(!r.ok){say(r.error,true);lastHTML="";tick();}}catch(x){say("The helper on this Mac did not answer.",true);} }
+  if(rt) send(rt.dataset.retry);
+});
+$("clear").addEventListener("click",async()=>{ try{await api("/api/clear",{});}catch(x){} lastHTML=""; tick(); });
+$("copy").addEventListener("click",async()=>{
+  const b=$("copy"), t=$("cmd").textContent;
+  try{ await navigator.clipboard.writeText(t); b.textContent="Copied"; setTimeout(()=>b.textContent="Copy",1500); }
+  catch(x){ const s=getSelection(), rg=document.createRange(); rg.selectNodeContents($("cmd")); s.removeAllRanges(); s.addRange(rg); }
+});
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden) tick(); });
+
+/* ── what the newest published helper is (this site is where every copy comes from) ── */
+if(!DEMO) fetch("content-grabber/version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(v=>{latest=v.version;}).catch(()=>{});
+
+/* ── ?demo=1 shows every state with sample data and no helper (for previews); ?demo=setup shows the setup card ── */
+function demo(path,body){
+  if(DEMO==="setup") return Promise.reject(new Error("demo"));
+  const st={app:"content-grabber",version:"1.0",setup:"ready",message:"",folder:"Downloads",busy:true,update:{}};
+  const jobs=[
+    {id:"d1",input:"https://www.instagram.com/reel/DgyAfyGApGo/",status:"working",step:"Converting to H.264",progress:68},
+    {id:"d2",input:"https://www.instagram.com/reel/DgvSqzgoJnt/",status:"done",progress:100,result:{code:"DgvSqzgoJnt",uploader:"Exeter Building Company LLC",handle:"exeterbuildingcompany",
+      caption:"The perfect gift idea they won’t forget! 1725 Legacy Ridge Lane",seconds:30.2,folder:"Downloads",notes:[],
+      audio:{name:"a.mp3",bytes:1211265,kbps:320,channels:2,sample_rate:44100,seconds:30.21,peak_db:-1.5,silent:false,exists:true},
+      video:{name:"a.mp4",bytes:34094641,width:1080,height:1920,codec:"H.264",full_res:true,source:"Instagram's 1080×1920 VP9 stream, converted to H.264 and joined with its sound",exists:true}}},
+    {id:"d3",input:"https://www.instagram.com/reel/Db_YVf_Jg24/",status:"failed",error:{kind:"unavailable",text:"Instagram will not show this post without a login. It may be private, deleted or age-restricted, or the link may be mistyped. Content Grabber only saves public posts."}}
+  ];
+  return Promise.resolve(path==="/api/jobs"?{jobs:jobs,status:st}:{ok:true,jobs:[],error:""});
+}
+tick();
+})();
+</script>
+</body>
+</html>

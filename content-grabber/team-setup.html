@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Content Grabber setup · Anomaly Studio Hub</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="../logomark-white.png">
+<style>
+/* One page for team members: set up Content Grabber on your Mac. Hub v3 look on screen, plain black on white in print. */
+@font-face{font-family:"Creato";src:url("../fonts/CreatoDisplay-Regular.otf") format("opentype");font-weight:400;font-display:swap}
+@font-face{font-family:"Creato";src:url("../fonts/CreatoDisplay-Medium.otf") format("opentype");font-weight:500;font-display:swap}
+:root{color-scheme:dark;--ground:#000;--ink:#fff;--body:#B5C6C2;--muted:#8FA7A1;--sage:#91ABA5;--sage-deep:#3C554F;--line:rgba(255,255,255,.1);--card:#0B0E0D;
+  --sans:"Creato","Creato Display",system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--ground);color:var(--body);font-family:var(--sans);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased;
+  background-image:radial-gradient(1100px 720px at 8% -12%,rgba(145,171,165,.20),transparent 62%);background-repeat:no-repeat}
+.sheet{max-width:820px;margin:0 auto;padding:36px clamp(18px,4vw,44px) 60px}
+.brand{display:flex;align-items:center;gap:10px;color:var(--muted);font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase}
+.brand img{width:22px;height:22px;object-fit:contain}
+h1{color:var(--ink);font-size:clamp(26px,4vw,36px);font-weight:500;letter-spacing:-.02em;line-height:1.15;margin:22px 0 10px}
+.lead{max-width:62ch}
+h2{color:var(--ink);font-size:17px;font-weight:500;margin:30px 0 12px}
+b{color:var(--ink);font-weight:500}
+ol.steps{list-style:none;counter-reset:s;display:flex;flex-direction:column;gap:10px}
+ol.steps li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:14px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+ol.steps li::before{counter-increment:s;content:counter(s);font-family:var(--mono);font-size:11px;color:var(--sage);border:1px solid var(--sage-deep);border-radius:50%;width:28px;height:28px;display:grid;place-items:center}
+.see{display:block;margin-top:4px;font-size:13.5px;color:var(--muted)}
+.see::before{content:"You should see: ";color:var(--sage)}
+.if{display:block;margin-top:4px;font-size:13.5px;color:var(--muted)}
+.cmd{display:flex;align-items:center;gap:10px;background:#000;border:1px solid var(--line);border-radius:10px;padding:9px 9px 9px 13px;margin-top:8px;min-width:0}
+.cmd code{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;font-family:var(--mono);font-size:12.5px;color:var(--ink)}
+button{font:inherit;border:0;border-radius:999px;background:rgba(255,255,255,.08);color:var(--body);padding:6px 13px;font-size:12.5px;cursor:pointer}
+button:hover{background:rgba(255,255,255,.14);color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td{padding:10px 12px 10px 0;border-top:1px solid var(--line);vertical-align:top}
+td:first-child{color:var(--ink);width:38%}
+ul{margin:0 0 0 18px;display:flex;flex-direction:column;gap:5px}
+.foot{margin-top:30px;font-size:12.5px;color:var(--muted)}
+a{color:var(--sage)}
+@media print{
+  :root{color-scheme:light;--ground:#fff;--ink:#000;--body:#222;--muted:#555;--sage:#2f5d54;--sage-deep:#9bb;--line:#ccc;--card:#fff}
+  body{background:#fff;font-size:11.5px}
+  .sheet{padding:0;max-width:none}
+  button{display:none}
+  h1{margin-top:10px}h2{margin:16px 0 8px}
+  ol.steps{gap:6px}ol.steps li{padding:8px 10px;break-inside:avoid}
+  .cmd{background:#fff}
+}
+</style>
+</head>
+<body>
+<div class="sheet">
+  <div class="brand"><img src="../logomark-white.png" alt="">Anomaly Studio Hub</div>
+  <h1>Set up Content Grabber on your Mac</h1>
+  <p class="lead">Content Grabber saves the <b>sound of a public Instagram reel, YouTube Short or YouTube video as an MP3</b>, plus the <b>video at the largest size available</b>, into your Downloads folder. You set it up once. It takes about two minutes and you need Chrome.</p>
+
+  <h2>Setup</h2>
+  <ol class="steps">
+    <li><div><b>In Chrome, open the Studio Hub, then Post › Content Grabber.</b>
+      <span class="see">a box titled “Set up Content Grabber on this Mac”.</span></div></li>
+    <li><div><b>Click Copy next to the line that starts with “curl”.</b> It is this line:
+      <div class="cmd"><code id="cmd">curl -fsSL https://anomalycreativeco.github.io/content-grabber/install.sh | zsh</code><button type="button" id="copy">Copy</button></div></div></li>
+    <li><div><b>Open Terminal.</b> Hold ⌘ and press Space, type Terminal, press Return.
+      <span class="see">a small window with a line of text and a blinking cursor.</span></div></li>
+    <li><div><b>Paste with ⌘V and press Return.</b>
+      <span class="see">“Installing Content Grabber…”, two “Getting…” lines, then “Done. Content Grabber is running”. About one minute.</span>
+      <span class="if">If a box asks to install the “command line developer tools”: click Install, wait until it finishes (it can take ten minutes), then paste the line again.</span></div></li>
+    <li><div><b>Chrome opens Content Grabber. If Chrome asks whether this site may access other apps and services on this device, click Allow.</b>
+      <span class="see">“Helper v1.0 · ready” at the top right, and a box to paste a link into.</span></div></li>
+    <li><div><b>Paste a reel or YouTube link to test it.</b> If your Mac asks whether Python may access files in your Downloads folder, click Allow.
+      <span class="see">a row for the MP3 and a row for the Video, each with a Show in Finder button.</span></div></li>
+  </ol>
+  <p class="foot" style="margin-top:12px">You can close Terminal afterwards. The helper starts by itself every time your Mac starts and keeps itself up to date.</p>
+
+  <h2>Using it</h2>
+  <ul>
+    <li>Studio Hub › Post › Content Grabber, paste an Instagram reel, YouTube Short or YouTube video link. You can paste several links at once.</li>
+    <li>Each link gives two files in Downloads with the same name, one ending in .mp3 and one in .mp4.</li>
+    <li>“1080 × 1920 · the largest Instagram has” means the tool measured the saved video. Some reels only exist at 720 × 1280 on Instagram, and then that is the largest there is.</li>
+    <li>“sound checked ✓” means the tool played the saved MP3 back and confirmed it is not silent. Instagram keeps reel audio at a modest quality, and no download can be better than its copy.</li>
+    <li>YouTube videos longer than 10 minutes are saved at the largest size that opens in editing apps without converting, which is normally 1080p.</li>
+    <li>Public posts only: Instagram reels and single video posts, YouTube Shorts and YouTube videos. Private accounts, stories, photo posts, carousels, playlists and live streams are not supported. It never uses your Instagram or YouTube login.</li>
+  </ul>
+
+  <h2>If something goes wrong</h2>
+  <table>
+    <tr><td>The page still says “Set up Content Grabber” after Terminal said Done</td><td>Make sure you are in Chrome, not Safari. In Chrome, click the icon at the left end of the address bar, open Site settings, and set “Local network access” (or “Apps on device”) to Allow, then reload. If that does not help, restart your Mac.</td></tr>
+    <tr><td>“Instagram (or YouTube) will not show this post without a login”</td><td>The post is private, deleted or age-restricted, or the link is mistyped. Check that the link opens in a Chrome Incognito window.</td></tr>
+    <tr><td>“Instagram (or YouTube) is limiting requests from this network”</td><td>Wait about ten minutes and try again.</td></tr>
+    <tr><td>The files are not in Downloads</td><td>Look in Movies › Content Grabber. That happens when macOS was not allowed into Downloads. To fix it: System Settings › Privacy &amp; Security › Files and Folders › Python › turn on Downloads Folder.</td></tr>
+    <tr><td>Anything else</td><td>Send Daniel the message the page shows.</td></tr>
+  </table>
+
+  <p class="foot">To remove it, paste this into Terminal: <code style="font-family:var(--mono);font-size:12px;color:var(--ink)">/usr/bin/python3 ~/Applications/IG\ Downloader/server.py --uninstall</code><br>
+  Content Grabber uses FFmpeg and LAME (LGPL) and yt-dlp. Details: <a href="README.md">README</a>, <a href="ffmpeg/README.md">FFmpeg build</a>.</p>
+</div>
+<script>
+document.getElementById("copy").addEventListener("click",async function(){
+  const t=document.getElementById("cmd").textContent, b=this;
+  try{ await navigator.clipboard.writeText(t); b.textContent="Copied"; setTimeout(()=>b.textContent="Copy",1500); }
+  catch(e){ const s=getSelection(), r=document.createRange(); r.selectNodeContents(document.getElementById("cmd")); s.removeAllRanges(); s.addRange(r); }
+});
+</script>
+</body>
+</html>

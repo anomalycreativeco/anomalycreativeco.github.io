@@ -1,0 +1,22 @@
+{
+ "version": "1.0",
+ "notes": "First release: paste a reel, Short or YouTube link, get the sound as an MP3 and the full-size video.",
+ "released": "2026-12-13",
+ "files": {
+  "server.py": "713d4b59bbeb34be38bed1206a95cf05196444bd69cdd98159b7758ed51c9fde"
+ },
+ "tools": {
+  "ffmpeg": {
+   "version": "9.1",
+   "path": "bin/ffmpeg",
+   "sha256": "1b067f85fef695a7f31a3b102f11c9166c9ef87621eba58617b217f491d9f422",
+   "bytes": 16017840
+  },
+  "yt-dlp": {
+   "version": "2026.12.12",
+   "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_macos",
+   "sha256": "1f5896e8d8f6a29c97ce1b9831923284cbe852d086a52b9d7286065e5bbed619",
+   "bytes": 37929376
+  }
+ }
+}
