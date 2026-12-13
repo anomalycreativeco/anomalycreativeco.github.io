@@ -1,0 +1,107 @@
+"""Turn timed words into caption pages (what is on screen at one moment) for a look.
+
+A page is {"s", "e", "lines": [[word, ...], ...]} where each word is {"w", "s", "e"}.
+Pages break at the end of a sentence, at a pause, and where Claude marked a natural phrase
+break; a long phrase is split into even pieces so no page is left with one stray word."""
+import math
+import re
+
+SENTENCE_END = re.compile(r"[.!?][\"')\]]*$")
+SOFT_END = re.compile(r"[,;:][\"')\]]*$")
+PAUSE = 0.55          # seconds of silence that always starts a new page
+HOLD = 0.35           # how long a page stays after its last word when nothing follows straight away
+
+
+def style_word(text, look):
+    """Apply the look's casing and punctuation choice to one word."""
+    if look.get("punctuation") == "hide":
+        text = re.sub(r"[.,;:!?\"“”]+$", "", text)
+        text = re.sub(r"^[\"“”]+", "", text)
+    casing = look.get("casing", "asis")
+    if casing == "upper":
+        text = text.upper()
+    elif casing == "lower":
+        text = text.lower()
+    return text
+
+
+def _phrases(words, breaks):
+    """Split the word stream where a new page must start."""
+    out, cur = [], []
+    for i, w in enumerate(words):
+        if cur and (i in breaks or w["s"] - words[i - 1]["e"] > PAUSE or SENTENCE_END.search(words[i - 1]["w"])):
+            out.append(cur)
+            cur = []
+        cur.append(w)
+    if cur:
+        out.append(cur)
+    return out
+
+
+def _even_split(phrase, cap):
+    """Split one phrase into pages of at most `cap` words, evenly, leaning on commas."""
+    n = len(phrase)
+    if n <= cap:
+        return [phrase]
+    k = math.ceil(n / cap)
+    pages, start = [], 0
+    for j in range(1, k + 1):
+        end = round(n * j / k)
+        if j < k:
+            # a comma one word either side of the even cut makes a nicer break
+            for cand in (end, end - 1, end + 1):
+                if start < cand < n and cand - start <= cap and n - cand <= cap * (k - j) \
+                        and SOFT_END.search(phrase[cand - 1]["w"]):
+                    end = cand
+                    break
+        pages.append(phrase[start:end])
+        start = end
+    return [p for p in pages if p]
+
+
+def _lines(page_words, n_lines):
+    if n_lines <= 1 or len(page_words) < 3:
+        return [page_words]
+    # two lines: split where the two halves are closest in length (characters)
+    best, cut = None, 1
+    for c in range(1, len(page_words)):
+        a = sum(len(w["w"]) + 1 for w in page_words[:c])
+        b = sum(len(w["w"]) + 1 for w in page_words[c:])
+        if best is None or abs(a - b) < best:
+            best, cut = abs(a - b), c
+    return [page_words[:cut], page_words[cut:]]
+
+
+def paginate(words, look, breaks=()):
+    per_line = max(1, int(look.get("wordsPerLine", 3)))
+    n_lines = max(1, min(2, int(look.get("lines", 1))))
+    cap = per_line * n_lines
+    styled = []
+    for w in words:
+        t = style_word(w["w"], look)
+        if t:
+            styled.append({"w": t, "s": w["s"], "e": w["e"], "raw": w["w"]})
+    # sentence ends are judged on the spoken text, before punctuation is hidden
+    probe = [{"w": w["raw"], "s": w["s"], "e": w["e"]} for w in styled]
+    pages = []
+    idx = 0
+    for phrase in _phrases(probe, set(breaks)):
+        block = styled[idx: idx + len(phrase)]
+        idx += len(phrase)
+        for chunk in _even_split(block, cap):
+            pages.append({"s": chunk[0]["s"], "e": chunk[-1]["e"], "lines": _lines(chunk, n_lines)})
+    for i, p in enumerate(pages):
+        nxt = pages[i + 1]["s"] if i + 1 < len(pages) else None
+        p["e"] = p["e"] + HOLD if nxt is None or nxt - p["e"] > HOLD + 0.25 else nxt
+    return pages
+
+
+def to_srt(pages):
+    def ts(t):
+        ms = int(round(t * 1000))
+        return "%02d:%02d:%02d,%03d" % (ms // 3600000, ms // 60000 % 60, ms // 1000 % 60, ms % 1000)
+    out = []
+    for i, p in enumerate(pages, 1):
+        text = "\n".join(" ".join(w["w"] for w in line) for line in p["lines"])
+        out.append("%d\n%s --> %s\n%s\n" % (i, ts(p["s"]), ts(p["e"]), text))
+    return "\n".join(out)

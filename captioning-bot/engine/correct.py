@@ -1,0 +1,198 @@
+"""Fix what speech-to-text got wrong, using what we know about the client, without losing timing.
+
+Two passes over the timed words:
+  1. The client's "heard -> correct" list is applied as written (no AI needed, always runs).
+  2. Claude Opus 5.5 reads the numbered words with the client's field and terms and returns
+     edits by word number. An edit replaces words first..last with new text; the new text keeps
+     the start of `first` and the end of `last`, so every word on screen still has a real time.
+Claude also marks natural phrase breaks and flags anything it could not settle from the text."""
+import json
+import re
+
+MODEL = "claude-opus-5-5"
+FALLBACK_BETA = "server-side-fallback-2026-07-01"
+
+SYSTEM = """You proofread speech-to-text transcripts that will be burned onto short social videos as captions, for a video studio.
+
+The transcript arrives as numbered words. The speaker's words are the source of truth: captions must show what was said, so never rephrase, tidy grammar, censor, or drop words. Your job is only to repair what the transcription software misheard or wrote in the wrong form, and it most often goes wrong on the client's specialist vocabulary. The client notes in the user message describe the field and list the correct spellings of its terms; a term that appears there should always come out in exactly that form (for example a compound heard as "SS31" or "SS 31" written "SS-31", or "mots c" written "MOTS-C"). Use your own knowledge of the field for terms the list does not cover.
+
+Return three things.
+
+edits: each replaces the words numbered first to last (inclusive) with `text`. Use one for a misheard or misspelled term, a term split across several words or joined into one, a wrong homophone that the context settles, or a number or unit written in the wrong form. Keep each edit as small as the fix needs, and leave punctuation attached to the same word it was on. Do not return an edit that changes nothing.
+
+breaks: word numbers where a new caption should begin because a new phrase starts there (after a clause ends, before a conjunction that opens a new thought, at the start of a list item). The renderer already breaks at sentence ends and pauses and keeps captions short, so only add the ones that make reading easier, and never break inside a term, a number with its unit, or a name.
+
+flags: places where you cannot tell from the text which of two real terms was said, or where the words make no sense and you cannot repair them. Leave those words as they are and say briefly what the doubt is, so a person can listen. Do not guess between two real drugs, products or names."""
+
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "edits": {"type": "array", "items": {
+            "type": "object",
+            "properties": {"first": {"type": "integer"}, "last": {"type": "integer"}, "text": {"type": "string"}},
+            "required": ["first", "last", "text"], "additionalProperties": False}},
+        "breaks": {"type": "array", "items": {"type": "integer"}},
+        "flags": {"type": "array", "items": {
+            "type": "object",
+            "properties": {"first": {"type": "integer"}, "last": {"type": "integer"}, "note": {"type": "string"}},
+            "required": ["first", "last", "note"], "additionalProperties": False}},
+    },
+    "required": ["edits", "breaks", "flags"], "additionalProperties": False,
+}
+
+
+class CorrectionError(Exception):
+    pass
+
+
+def _core(word):
+    return re.sub(r"^\W+|\W+$", "", word).lower()
+
+
+def apply_heard(words, heard):
+    """Pass 1: the client's own heard -> correct list. Matches whole words, any casing, and keeps
+    the punctuation that was on the last word. Returns (words, [what was changed])."""
+    rules = sorted(((k.lower().split(), v) for k, v in (heard or {}).items() if k.strip() and v.strip()),
+                   key=lambda r: -len(r[0]))
+    out, changes, i = [], [], 0
+    while i < len(words):
+        for pat, fixed in rules:
+            n = len(pat)
+            if i + n <= len(words) and [_core(w["w"]) for w in words[i:i + n]] == [re.sub(r"^\W+|\W+$", "", p) for p in pat]:
+                lead = re.match(r"^\W*", words[i]["w"]).group(0)
+                tail = re.search(r"\W*$", words[i + n - 1]["w"]).group(0)
+                before = " ".join(w["w"] for w in words[i:i + n])
+                new = _spread(lead + fixed + tail, words[i]["s"], words[i + n - 1]["e"])
+                if before != " ".join(w["w"] for w in new):
+                    changes.append({"heard": before, "fixed": " ".join(w["w"] for w in new), "at": words[i]["s"], "by": "list"})
+                out.extend(new)
+                i += n
+                break
+        else:
+            out.append(dict(words[i]))
+            i += 1
+    return out, changes
+
+
+def _spread(text, start, end):
+    """New words over an old time span, each given time in proportion to its length."""
+    parts = text.split()
+    if not parts:
+        return []
+    total = float(sum(len(p) for p in parts))
+    out, t = [], start
+    for p in parts:
+        d = (end - start) * len(p) / total
+        out.append({"w": p, "s": round(t, 3), "e": round(t + d, 3)})
+        t += d
+    out[-1]["e"] = end
+    return out
+
+
+def client_notes(cfg):
+    lines = ["Client: %s" % (cfg.get("name") or "General")]
+    if cfg.get("about"):
+        lines.append("Field and context: %s" % cfg["about"].strip())
+    terms = [t for t in (cfg.get("terms") or []) if t.strip()]
+    if terms:
+        lines.append("Correct spellings of this client's terms: " + ", ".join(sorted(terms, key=str.lower)))
+    heard = cfg.get("heard") or {}
+    if heard:
+        lines.append("Known mishearings (heard = correct): " + "; ".join("%s = %s" % kv for kv in sorted(heard.items())))
+    if not terms and not cfg.get("about"):
+        lines.append("No client notes yet. Fix ordinary transcription mistakes only.")
+    return "\n".join(lines)
+
+
+def ask_claude(words, cfg, api_key, effort="medium"):
+    import anthropic
+    client = anthropic.Anthropic(api_key=api_key, max_retries=3, timeout=180.0)
+    numbered = "\n".join("%d %s" % (i, w["w"]) for i, w in enumerate(words))
+    try:
+        resp = client.beta.messages.create(
+            model=MODEL, max_tokens=16000,
+            betas=[FALLBACK_BETA], fallbacks="default",      # a false-positive safety decline retries on another model
+            output_config={"effort": effort, "format": {"type": "json_schema", "schema": SCHEMA}},
+            system=[{"type": "text", "text": SYSTEM, "cache_control": {"type": "ephemeral"}}],
+            messages=[{"role": "user", "content": "%s\n\nTranscript, one numbered word per line:\n%s" % (client_notes(cfg), numbered)}],
+        )
+    except anthropic.AuthenticationError:
+        raise CorrectionError("The Claude key on the studio Mac was refused. Check it in the hub under Connections.")
+    except anthropic.RateLimitError:
+        raise CorrectionError("Claude is rate limited right now.")
+    except anthropic.APIStatusError as e:
+        raise CorrectionError("Claude returned an error (%s)." % e.status_code)
+    except anthropic.APIConnectionError:
+        raise CorrectionError("The studio Mac could not reach Claude.")
+    if resp.stop_reason == "refusal":
+        raise CorrectionError("Claude declined to read this transcript.")
+    if resp.stop_reason == "max_tokens":
+        raise CorrectionError("Claude's answer was cut off.")
+    text = next((b.text for b in resp.content if b.type == "text"), "")
+    try:
+        data = json.loads(text)
+    except ValueError:
+        raise CorrectionError("Claude's answer could not be read.")
+    u = resp.usage
+    usage = {"in": (u.input_tokens or 0) + (getattr(u, "cache_read_input_tokens", 0) or 0)
+             + (getattr(u, "cache_creation_input_tokens", 0) or 0), "out": u.output_tokens or 0, "model": resp.model}
+    return data, usage
+
+
+def apply_edits(words, data):
+    """Apply Claude's edits. An edit that is out of range, overlaps another, or rewrites more than
+    a term's worth of words is not applied; it is turned into a flag for a person instead."""
+    n = len(words)
+    edits, flags, used = [], [], set()
+    for e in sorted(data.get("edits") or [], key=lambda e: e.get("first", 0)):
+        a, b, text = e.get("first"), e.get("last"), (e.get("text") or "").strip()
+        ok = isinstance(a, int) and isinstance(b, int) and 0 <= a <= b < n and not (set(range(a, b + 1)) & used)
+        if ok and (b - a > 4 or len(text.split()) > (b - a + 1) + 3 or not text):
+            flags.append({"at": words[a]["s"], "heard": " ".join(w["w"] for w in words[a:b + 1]),
+                          "note": "Claude wanted to change this to \"%s\", which is more than a spelling fix, so it was left alone." % text})
+            ok = False
+        if ok and text != " ".join(w["w"] for w in words[a:b + 1]):
+            used |= set(range(a, b + 1))
+            edits.append((a, b, text))
+    for f in data.get("flags") or []:
+        a, b = f.get("first"), f.get("last")
+        if isinstance(a, int) and isinstance(b, int) and 0 <= a <= b < n:
+            flags.append({"at": words[a]["s"], "heard": " ".join(w["w"] for w in words[a:b + 1]), "note": f.get("note", "")})
+    out, changes, index_map, i = [], [], {}, 0
+    by_start = {a: (b, text) for a, b, text in edits}
+    while i < n:
+        index_map[i] = len(out)
+        if i in by_start:
+            b, text = by_start[i]
+            new = _spread(text, words[i]["s"], words[b]["e"])
+            changes.append({"heard": " ".join(w["w"] for w in words[i:b + 1]), "fixed": text, "at": words[i]["s"], "by": "claude"})
+            out.extend(new)
+            for j in range(i, b + 1):
+                index_map[j] = index_map[i]
+            i = b + 1
+        else:
+            out.append(dict(words[i]))
+            i += 1
+    inside = {j for a, b, _ in edits for j in range(a + 1, b + 1)}
+    breaks = sorted({index_map[k] for k in (data.get("breaks") or []) if isinstance(k, int) and 0 < k < n and k not in inside})
+    return out, breaks, changes, flags
+
+
+def correct(words, cfg, api_key=None, effort="medium"):
+    """Returns {"words", "breaks", "changes", "flags", "usage", "ai"}. Without a key, or if Claude
+    cannot be reached, the client's list is still applied and `ai` says why Claude was skipped."""
+    words, changes = apply_heard(words, cfg.get("heard"))
+    result = {"words": words, "breaks": [], "changes": changes, "flags": [], "usage": None, "ai": "ok"}
+    if not api_key:
+        result["ai"] = "No Claude key on the studio Mac, so only the client's own list was applied."
+        return result
+    if not words:
+        return result
+    try:
+        data, usage = ask_claude(words, cfg, api_key, effort)
+    except CorrectionError as e:
+        result["ai"] = "%s Only the client's own list was applied." % e
+        return result
+    fixed, breaks, more, flags = apply_edits(words, data)
+    result.update(words=fixed, breaks=breaks, changes=changes + more, flags=flags, usage=usage)
+    return result

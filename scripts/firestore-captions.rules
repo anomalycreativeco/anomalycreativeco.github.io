@@ -1,0 +1,48 @@
+// Captioning Bot rules. NOT deployed by this file: merge this block by hand into the project's
+// live rules (Firebase console, project anomaly-post-pipeline), inside
+// `match /databases/{database}/documents { ... }`. Keep every existing rule.
+//
+// Everyone signed in with an Anomaly account can queue videos, fix caption words and add a
+// client's terms; that is the point of the tool. The studio Mac (captioning-bot/runner.py)
+// signs in as an owner account, so the parts only it writes are open to owners.
+
+function isCaptionStudio() {
+  return request.auth != null && request.auth.token.email_verified == true
+    && request.auth.token.email.matches('.*@anomalycreativestudio[.]com$');
+}
+function isCaptionOwner() {
+  return isCaptionStudio() && (request.auth.token.email in ['daniel@anomalycreativestudio.com', 'info@anomalycreativestudio.com']);
+}
+
+// A client's look, field description and terms. Only owners delete a client.
+match /captionClients/{client} {
+  allow read, create, update: if isCaptionStudio();
+  allow delete: if isCaptionOwner();
+}
+
+// A batch: created by whoever hands the videos over; the studio Mac keeps the counts.
+match /captionBatches/{batch} {
+  allow read, create: if isCaptionStudio();
+  allow update, delete: if isCaptionOwner();
+}
+
+// One video. Anyone queues it, removes it while it waits, retries it, or sends it back for a
+// re-draw after editing its words. Progress, results and cost are the studio Mac's to write.
+match /captionJobs/{job} {
+  allow read, create: if isCaptionStudio();
+  allow update: if isCaptionStudio()
+    && request.resource.data.diff(resource.data).affectedKeys()
+         .hasOnly(['status', 'redo', 'edit', 'startAt', 'progress', 'order', 'error'])
+    && request.resource.data.status in ['queued', 'cancelled'];
+  allow delete: if isCaptionStudio() && resource.data.kind == 'list';
+  allow update, delete: if isCaptionOwner();
+  match /data/{doc} {
+    allow read, write: if isCaptionStudio();   // the timed words the editing panel changes
+  }
+}
+
+// The studio Mac's heartbeat and the on/off switches (Slack notes): owners write.
+match /captionSettings/{doc} {
+  allow read: if isCaptionStudio();
+  allow write: if isCaptionOwner();
+}

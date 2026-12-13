@@ -1,0 +1,135 @@
+"""The Captioning Bot's ONLY door to anything outside this Mac: Slack, Frame.io, the Claude key and
+the hub sign-in. The bot keeps no keys, tokens or webhooks of its own.
+
+Slack and Frame.io go through the studio's Shared Connection (shared-connection/README.md in the
+hub repo, interface 1.0) using its own client, studio_connect.py. That client reads this Mac's
+studio key from the Keychain; the bot never sees a Slack or Frame.io secret. When the Shared
+Connection is not live or this Mac has no studio key, its plain-worded error is shown in the hub
+and the runner carries on with what it can do: a video dropped on this Mac is still captioned.
+
+The Shared Connection does not cover two things, so for those the bot reads what the studio Mac
+already holds for Carousel Studio (agreed with Daniel, 2026-12-13, for the Claude key):
+  - the Claude API key
+  - the Mac's Google sign-in to the hub, used to read and write the caption queue
+
+To rewire when any of this changes: only this file changes."""
+import os
+import subprocess
+import sys
+import time
+import urllib.parse
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+# studio_connect.py: the hub repo's copy when the bot runs from the repo layout, else the copy beside this file
+for _d in (os.path.join(os.path.dirname(HERE), "shared-connection"), HERE):
+    if os.path.exists(os.path.join(_d, "studio_connect.py")) and _d not in sys.path:
+        sys.path.insert(0, _d)
+import studio_connect as sc          # noqa: E402
+
+sc.APP = "captioning-bot"
+CAROUSEL_KC = "anomaly-studio-hub.carousel-studio"
+
+
+class NotConnected(Exception):
+    """A connection this job needs is not ready. The message is shown in the hub as it is."""
+
+
+def _kc(service, account):
+    r = subprocess.run(["security", "find-generic-password", "-s", service, "-a", account, "-w"],
+                       capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+_status = {"at": 0, "value": {}}
+
+
+def status():
+    """What is connected, for the hub's Studio Mac pill. Never returns a key. Asked at most every 5 minutes."""
+    if time.time() - _status["at"] > 300:
+        out = {"claude": bool(claude_key()), "hub": bool(_kc(CAROUSEL_KC, "firebase_refresh")), "frameio": False, "slack": False}
+        try:
+            s = sc.status()
+            out.update(frameio=bool(s["frameio"]["ok"]), slack=bool(s["slack"]["ok"]))
+        except Exception as e:  # noqa: not live yet, or no studio key on this Mac
+            out["why"] = str(e)[:200]
+        _status.update(at=time.time(), value=out)
+    return _status["value"]
+
+
+def _wrap(fn, *a, **kw):
+    try:
+        return fn(*a, **kw)
+    except sc.ConnectError as e:
+        raise NotConnected(str(e))
+
+
+# ---------------------------------------------------------------- Claude
+def claude_key():
+    return _kc(CAROUSEL_KC, "anthropic_key") or None
+
+
+# ---------------------------------------------------------------- the hub (Firestore)
+def hub_store(local_root):
+    """(store, "hub") when this Mac is signed in to the hub, else (a store on disk, "local")."""
+    import store as ST
+    refresh = _kc(CAROUSEL_KC, "firebase_refresh")
+    if refresh and not os.environ.get("CAPTION_LOCAL"):
+        def save(token):      # Google may rotate the sign-in; keep the one copy on this Mac current
+            subprocess.run(["security", "add-generic-password", "-U", "-s", CAROUSEL_KC, "-a", "firebase_refresh", "-w", token],
+                           check=True, capture_output=True)
+        return ST.FirestoreUserStore(refresh, save), "hub"
+    return ST.LocalStore(local_root), "local"
+
+
+# ---------------------------------------------------------------- Frame.io
+def frameio_folder(link):
+    """A next.frame.io folder link -> {"account", "project", "folder", "name"}."""
+    parts = [x for x in urllib.parse.urlparse(link or "").path.split("/") if x and x != "view"]
+    if "frame.io" not in (link or "") or "project" not in parts or len(parts) < parts.index("project") + 2:
+        raise RuntimeError("That is not a Frame.io folder link. Open the folder in Frame.io and copy the address from the browser.")
+    i = parts.index("project")
+    project_id, folder_id = parts[i + 1], (parts[i + 2] if len(parts) > i + 2 else None)
+    acc = _wrap(sc.account_id)
+    proj = _wrap(sc.fio, "GET", "/accounts/%s/projects/%s" % (acc, project_id)).get("data") or {}
+    folder_id = folder_id or proj.get("root_folder_id")
+    f = _wrap(sc.fio, "GET", "/accounts/%s/folders/%s" % (acc, folder_id)).get("data") or {}
+    if f.get("type") == "file":
+        raise RuntimeError("That link points at a file. Paste the link of the folder instead.")
+    return {"account": acc, "project": project_id, "folder": folder_id,
+            "name": " / ".join(x for x in (proj.get("name"), f.get("name")) if x)}
+
+
+def frameio_list(link, deep=False, limit=400):
+    """Videos in a folder, newest first. With deep, also the folders inside it (three levels down)."""
+    where = frameio_folder(link)
+    files, todo = [], [(where["folder"], where["name"], 0)]
+    while todo and len(files) < limit:
+        fid, label, depth = todo.pop(0)
+        for k in _wrap(sc.fio_list, "/accounts/%s/folders/%s/children?page_size=100" % (where["account"], fid)):
+            if k.get("type") == "file" and (k.get("media_type") or "").startswith("video"):
+                files.append({"id": k["id"], "name": k.get("name"), "size": k.get("file_size"),
+                              "created": k.get("created_at"), "where": label})
+            elif deep and k.get("type") == "folder" and depth < 3:
+                todo.append((k["id"], "%s / %s" % (label, k.get("name")), depth + 1))
+    files.sort(key=lambda f: f.get("created") or "", reverse=True)
+    return dict(where, files=files[:limit])
+
+
+def frameio_download(account, file_id, dest_dir, name, progress=None):
+    os.makedirs(dest_dir, exist_ok=True)
+    dest = os.path.join(dest_dir, os.path.basename(name or file_id))
+    _wrap(sc.fio_download, account, file_id, dest, (lambda got, total: progress(got / float(total)) if total else None) if progress else None)
+    return dest
+
+
+def frameio_upload(link, path):
+    """Put a file into a folder. Returns {"id", "url"} of the new Frame.io file."""
+    where = frameio_folder(link)
+    made = _wrap(sc.fio_upload, where["account"], where["folder"], path)
+    return {"id": made.get("id"), "url": "https://next.frame.io/project/%s/view/%s" % (where["project"], made.get("id"))}
+
+
+# ---------------------------------------------------------------- Slack
+def slack_post(text, channel=None):
+    """Post the finished note. No channel means the studio's Slack channel. Returns where it went."""
+    return (_wrap(sc.slack_post, text, channel=channel or None) or {}).get("posted_to") or "the studio Slack channel"
