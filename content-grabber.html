@@ -258,10 +258,12 @@ async function send(text){
   go.disabled=false; links.focus();
 }
 $("ask").addEventListener("submit",e=>{e.preventDefault();send(links.value);});
-// Pasting is the whole gesture: take the clipboard as it is (line breaks and all) and start.
+// Pasting only fills the box; nothing starts until Download (or Return) is pressed. Line breaks become spaces so
+// several pasted links stay apart.
 links.addEventListener("paste",e=>{
   const t=(e.clipboardData||window.clipboardData).getData("text");
-  if(/instagram\.com|instagr\.am|youtube\.com|youtu\.be/i.test(t)&&!links.value.trim()){ e.preventDefault(); links.value=t.replace(/\s+/g," ").trim(); send(t); }
+  if(/[\r\n]/.test(t)){ e.preventDefault(); const st=links.selectionStart, en=links.selectionEnd, v=links.value;
+    links.value=(v.slice(0,st)+" "+t.replace(/\s+/g," ").trim()+" "+v.slice(en)).replace(/\s+/g," ").trim(); }
 });
 list.addEventListener("click",async e=>{
   const rv=e.target.closest("[data-reveal]"), rt=e.target.closest("[data-retry]");
