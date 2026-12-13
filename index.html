@@ -382,18 +382,6 @@ h1 .serif{color:var(--sage);font-size:1.04em}
         <div class="ctop"><b>Connected Macs</b><button class="cbtn" id="scRefresh">Check again</button></div>
         <div id="scKeys"><div class="anote">Loading…</div></div>
       </div>
-      <details style="margin-top:16px"><summary class="anote" style="cursor:pointer;margin:0">Per-Mac keys (the older Studio Connections setup)</summary>
-      <div id="connMacs"><div class="anote">Loading…</div></div>
-      <div class="cform" style="border-top:1px solid var(--line);margin-top:16px;padding-top:6px">
-        <label for="cAnthropic">Claude API key</label><input type="password" id="cAnthropic" autocomplete="off" placeholder="sk-ant-…">
-        <label for="cSlack">Slack bot token</label><input type="password" id="cSlack" autocomplete="off" placeholder="xoxb-…">
-        <label for="cFioId">Frame.io client ID</label><input type="text" id="cFioId" autocomplete="off" spellcheck="false">
-        <label for="cFioSecret">Frame.io client secret</label><input type="password" id="cFioSecret" autocomplete="off">
-        <label>Send to</label><div class="cmacs" id="cTargets"></div>
-        <button class="asave" id="connSend">Send to selected Macs</button>
-        <div class="anote" id="connNote">Leave a box empty to keep what each Mac has.</div>
-      </div>
-      </details>
     </div>
     <div class="anote" style="border-top:1px solid var(--line);margin-top:16px;padding-top:14px">
       Source ·
@@ -414,7 +402,7 @@ const auth=getAuth(app), db=getFirestore(app);
 const AUTH_USER={get getIdToken(){return auth.currentUser?(()=>auth.currentUser.getIdToken()):null;}};
 
 /* Bump on every deploy. GitHub Pages caches at the edge for ~10 minutes. */
-const APP_VERSION="3.4.0", APP_BUILD="2026-12-13";
+const APP_VERSION="3.4.1", APP_BUILD="2026-12-13";
 
 const esc=v=>String(v==null?"":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const cap=s=>{s=String(s||"").trim();return s?s.charAt(0).toUpperCase()+s.slice(1):"";};
@@ -1126,17 +1114,14 @@ document.getElementById("adminSave").onclick=async()=>{
   }catch(e){ note.className="anote err"; note.textContent="Couldn't save ("+(e.code||e.message)+")."; }
 };
 
-/* ───────── connections (gear → Connections): keys and sign-ins per studio Mac ───────── */
-let CONN_MACS=[], connUnsub=null, connTimer=null;
-const CONN_ROWS=[["hub","Studio Hub"],["claude","Claude"],["frameio","Frame.io"],["slack","Slack"]];
-const CONN_NAMES={anthropic_api_key:"Claude API key",slack_bot_token:"Slack bot token",frameio_client_id:"Frame.io client ID",frameio_client_secret:"Frame.io client secret",frameio_code:"Frame.io sign-in",check:"check"};
+/* ───────── settings window (gear): Access and Connections ───────── */
 const ADM_HEAD={access:["Founder · Settings","Who sees what","Per platform: everyone on the team, managers &amp; admins, only you, or specific emails. Contractors you send direct links to are unaffected."],
   conn:["Founder · Settings","Connections","One Slack connection and one Frame.io sign-in, shared by every hub app."]};
 function admTab(t){
   document.querySelectorAll("#admTabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));
   document.getElementById("admAccess").hidden=t!=="access"; document.getElementById("admConn").hidden=t!=="conn";
   const h=ADM_HEAD[t]; document.getElementById("admKick").textContent=h[0]; document.getElementById("admTitle").textContent=h[1]; document.getElementById("admDesc").innerHTML=h[2];
-  if(t==="conn"){ loadShared(); watchConn(); }
+  if(t==="conn") loadShared();
 }
 
 /* ───────── shared connection: one Slack + one Frame.io sign-in for every hub app (shared-connection/README.md) ───────── */
@@ -1180,53 +1165,6 @@ document.getElementById("scKeys").onclick=async e=>{
 };
 document.getElementById("admTabs").onclick=e=>{const b=e.target.closest("button[data-t]");if(b) admTab(b.dataset.t);};
 function connAgo(ms){const m=Math.round((Date.now()-(ms||0))/60000);return !ms?"never":m<1?"just now":m<60?m+" min ago":m<1440?Math.round(m/60)+" h ago":Math.round(m/1440)+" d ago";}
-function watchConn(){
-  if(connUnsub) return;
-  connUnsub=onSnapshot(collection(db,"studioMacs"),snap=>{
-    CONN_MACS=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.name||"").localeCompare(String(b.name||"")));renderConn();
-  },e=>{document.getElementById("connMacs").innerHTML=`<div class="anote err">Couldn't read the studio Macs (${esc(e.code||e.message)}). Are the Studio Connections rules published?</div>`;});
-  connTimer=setInterval(()=>{if(!document.getElementById("admConn").hidden) renderConn();},30000);
-}
-function renderConn(){
-  const box=document.getElementById("connMacs");
-  box.innerHTML=!CONN_MACS.length?`<div class="anote">No studio Mac has reported yet. On each Mac that runs hub apps, run <code>zsh studio-connections/install.sh</code> from the hub repo, then sign it in on its page (localhost:8760).</div>`
-  :CONN_MACS.map(m=>{
-    const online=Date.now()-(m.at||0)<3*60e3, c=m.connections||{};
-    const rows=CONN_ROWS.map(([k,n])=>{const x=c[k]||{};
-      const btn=k==="frameio"&&m.frameioClientId&&x.needs!=="app"?`<button class="cbtn" data-fio="${esc(m.id)}">${x.ready?"Reconnect":"Connect"}</button>`:"";
-      return `<div class="crow"><span class="cdot ${x.ready?"ok":x.detail?"bad":""}"></span><span class="cn">${n}</span><span class="cd">${esc(x.detail||"Not checked yet")}</span>${btn}</div>`;}).join("");
-    const apps=[m.apps&&m.apps.mls?"MLS Studio":"",m.apps&&m.apps.carousels?"Carousel Studio":""].filter(Boolean).join(" · ");
-    const L=m.last, last=L?`<div class="anote ${L.ok?"":"err"}" style="margin-top:6px">${L.ok?(L.name==="check"?"Checked":"Updated "+esc(CONN_NAMES[L.name]||L.name)):"Couldn't apply "+esc(CONN_NAMES[L.name]||L.name||"")+": "+esc(L.error||"")} · ${connAgo(L.at)}</div>`:"";
-    return `<div class="cmac"><div class="ctop"><b>${esc(m.name||"Studio Mac")}</b><span class="anote" style="margin:0">${online?"Online":"Offline · last seen "+connAgo(m.at)}</span></div>
-      <div class="anote" style="margin:2px 0 8px">${esc(apps||"No hub apps installed")}${m.signedInAs?" · works as "+esc(m.signedInAs):""}</div>${rows}
-      <div style="margin-top:8px"><button class="cbtn" data-check="${esc(m.id)}">Check now</button></div>${last}</div>`;}).join("");
-  const t=document.getElementById("cTargets"), first=!t.dataset.init, prev=new Set([...t.querySelectorAll("input:checked")].map(i=>i.value));
-  t.innerHTML=CONN_MACS.map(m=>`<label style="margin:0;color:var(--ink);font-size:12.5px"><input type="checkbox" value="${esc(m.id)}" ${(first?Date.now()-(m.at||0)<864e5:prev.has(m.id))?"checked":""}> ${esc(m.name||m.id)}</label>`).join("")||`<span class="anote" style="margin:0">No Macs yet</span>`;
-  if(CONN_MACS.length) t.dataset.init="1";
-}
-const connInbox=id=>doc(collection(db,"studioMacs",id,"inbox"));
-document.getElementById("connMacs").onclick=async e=>{
-  const f=e.target.closest("[data-fio]"), ck=e.target.closest("[data-check]");
-  if(f){const m=CONN_MACS.find(x=>x.id===f.dataset.fio);if(!m) return;(await import("./connections-seal.js")).connectFrameio(m);}
-  if(ck){ck.disabled=true;ck.textContent="Asked";try{await setDoc(connInbox(ck.dataset.check),{kind:"check",by:MYEMAIL,at:Date.now()});}catch(err){ck.textContent="Couldn't ask ("+(err.code||err.message)+")";}}
-};
-document.getElementById("connSend").onclick=async()=>{
-  const note=document.getElementById("connNote");
-  const fields=[["anthropic_api_key","cAnthropic"],["slack_bot_token","cSlack"],["frameio_client_id","cFioId"],["frameio_client_secret","cFioSecret"]]
-    .map(([n,i])=>[n,document.getElementById(i).value.trim()]).filter(([,v])=>v);
-  const targets=[...document.querySelectorAll("#cTargets input:checked")].map(i=>CONN_MACS.find(m=>m.id===i.value)).filter(Boolean);
-  if(!fields.length){note.className="anote err";note.textContent="Type at least one key.";return;}
-  if(!targets.length){note.className="anote err";note.textContent="Pick at least one Mac.";return;}
-  try{
-    const {seal}=await import("./connections-seal.js");
-    for(const m of targets){
-      if(!m.publicKey) throw new Error(m.name+" hasn't published its key yet");
-      for(const [name,value] of fields) await setDoc(connInbox(m.id),{kind:"sealed",label:name,box:await seal(m.publicKey,m.id,name,value),by:MYEMAIL,at:Date.now()});
-    }
-    ["cAnthropic","cSlack","cFioId","cFioSecret"].forEach(i=>document.getElementById(i).value="");
-    note.className="anote";note.textContent=`Sent to ${targets.map(m=>m.name).join(", ")}. Each Mac picks it up within a few seconds (an offline Mac within a day of coming back), then re-checks.`;
-  }catch(e){note.className="anote err";note.textContent="Couldn't send ("+(e.code||e.message)+").";}
-};
 
 /* ───────── keys ───────── */
 addEventListener("keydown",e=>{

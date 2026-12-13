@@ -1,6 +1,6 @@
 {
- "version": "1.23",
- "notes": "Frame.io and Slack now connect through the Studio Hub. Open MLS Studio inside the hub once and it connects itself: no Adobe sign-in and no Slack setup.",
+ "version": "1.24",
+ "notes": "Tidy-up after the move to the Studio Hub's shared Frame.io and Slack connection. Nothing changes in how you use it.",
  "released": "2026-12-13",
  "files": [
   "server.py",

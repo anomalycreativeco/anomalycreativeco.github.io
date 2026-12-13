@@ -31,7 +31,7 @@ sys.path.insert(0, os.path.join(HERE, "engine"))
 sys.path.insert(0, HERE)
 import store as ST  # noqa: E402
 
-VERSION = "1.1"
+VERSION = "1.2"
 PORT = int(os.environ.get("CAROUSEL_STUDIO_PORT", "8767"))
 DATA = os.environ.get("CAROUSEL_STUDIO_DATA") or os.path.expanduser("~/Library/Application Support/Anomaly Studio Hub/carousel-studio")
 KC = "anomaly-studio-hub.carousel-studio"
@@ -74,26 +74,6 @@ def cfg():
 
 def save_cfg(c):
     json.dump(c, open(os.path.join(DATA, "config.json"), "w"), indent=1)
-
-
-def studio_connections():
-    """Studio Connections (Studio Hub → gear → Connections) on this Mac, or None. Its keys win over the
-    ones on this runner's settings page, which stay as a fallback."""
-    d = os.environ.get("STUDIO_CONNECTIONS_DIR") or os.path.expanduser("~/Applications/Studio Connections")
-    if not os.path.exists(os.path.join(d, "connections.py")):
-        return None
-    if d not in sys.path:
-        sys.path.insert(0, d)
-    try:
-        import connections
-        return connections if connections.installed() else None
-    except Exception:  # noqa
-        return None
-
-
-def secret(shared_name, local_name):
-    sc = studio_connections()
-    return (sc and sc.secret(shared_name)) or kc_get(local_name)
 
 
 def frameio():
@@ -142,13 +122,10 @@ class Runner:
         self.c = cfg()
         os.environ["CAROUSEL_CACHE"] = os.path.join(self.c["workdir"], ".cache")
         self.stub = stub
-        sc = None if local else studio_connections()
-        shared_refresh = sc.secret("firebase_refresh") if sc else None
-        refresh = "" if local else (shared_refresh or kc_get("firebase_refresh"))
+        refresh = "" if local else kc_get("firebase_refresh")
         sa = "" if local else kc_get("firestore_sa")
         if refresh:
-            save = (lambda t: sc.kc_set("firebase_refresh", t)) if shared_refresh else (lambda t: kc_set("firebase_refresh", t))
-            self.db = ST.FirestoreUserStore(refresh, save)
+            self.db = ST.FirestoreUserStore(refresh, lambda t: kc_set("firebase_refresh", t))
             self.mode = "firestore"
         elif sa:
             self.db = ST.FirestoreStore(sa)
@@ -161,8 +138,8 @@ class Runner:
         self._last = {}
 
     def refresh_keys(self):
-        """Keys can change from the hub (Connections) while the runner is running."""
-        self.api_key = "" if self.stub else secret("anthropic_api_key", "anthropic_key")
+        """Keys can change on the settings page while the runner is running."""
+        self.api_key = "" if self.stub else kc_get("anthropic_key")
         self.ensure_studio_key()
 
     def ensure_studio_key(self):

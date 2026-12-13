@@ -31,7 +31,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-APP_VERSION = "1.23"  # bump whenever a route changes so an open page can ask for a restart
+APP_VERSION = "1.24"  # bump whenever a route changes so an open page can ask for a restart
 PORT = int(os.environ.get("MLS_STUDIO_PORT", "8765"))
 CALLBACK_PORT = int(os.environ.get("MLS_STUDIO_CALLBACK_PORT", "8766"))  # HTTPS, Adobe requires https even on localhost
 DRY_RUN = os.environ.get("MLS_STUDIO_DRYRUN", "") not in ("", "0", "false") or "--dry-run" in sys.argv
@@ -121,21 +121,6 @@ def save_json(path, data):
 
 def natural_key(name):
     return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", name)]
-
-
-def studio_connections():
-    """The shared Studio Connections module on this Mac (Studio Hub → gear → Connections), or None.
-    When it has Frame.io set up, MLS Studio uses that sign-in instead of its own."""
-    d = os.environ.get("STUDIO_CONNECTIONS_DIR") or os.path.expanduser("~/Applications/Studio Connections")
-    if not os.path.exists(os.path.join(d, "connections.py")):
-        return None
-    if d not in sys.path:
-        sys.path.insert(0, d)
-    try:
-        import connections
-        return connections if connections.installed() else None
-    except Exception:  # noqa
-        return None
 
 
 def kc_get(key):
@@ -519,14 +504,8 @@ class FrameIO:
         self.mode = cfg.get("frameio_mode", "user")
         self.shared = bool(studio_key())             # the Studio Hub's shared connection: no sign-in on this Mac
         if self.shared:
-            self.sc, self.mode = None, "shared"
+            self.mode = "shared"
             return
-        self.sc = studio_connections() if self.mode == "user" else None
-        if self.sc and self.sc.frameio_ready():      # the shared sign-in (Studio Connections)
-            self.client_id, self.client_secret = self.sc.frameio_client_id(), "shared"
-            self._token, self._exp = None, 0
-            return
-        self.sc = None
         self.client_id = cfg.get("frameio_client_id", "")
         self.client_secret = kc_get("frameio_client_secret")
         if not self.client_id or not self.client_secret:
@@ -534,11 +513,6 @@ class FrameIO:
         self._token, self._exp = None, 0
 
     def token(self):
-        if self.sc:
-            try:
-                return self.sc.frameio_token()
-            except self.sc.ConnectionError_ as e:
-                raise ApiError(str(e))
         if self.mode == "s2s":
             if self._token and time.time() < self._exp - 60:
                 return self._token
@@ -937,11 +911,6 @@ def public_config():
         "hub_sync_key": bool(kc_get("hub_sync_key")),
     }
     cfg["studio_connected"] = bool(studio_key())     # the hub's shared Frame.io + Slack connection
-    sc = None if cfg["studio_connected"] else studio_connections()
-    if sc and sc.frameio_ready():                    # Frame.io comes from Studio Connections
-        cfg["frameio_shared"] = True
-        cfg["frameio_client_id"] = cfg.get("frameio_client_id") or sc.frameio_client_id()
-        cfg["secrets"]["frameio_client_secret"] = cfg["secrets"]["frameio_connected"] = True
     cfg["dry_run"] = DRY_RUN
     cfg["version"] = APP_VERSION
     cfg["update"] = update_status()

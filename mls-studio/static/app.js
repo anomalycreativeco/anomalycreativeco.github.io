@@ -7,7 +7,7 @@
     picked: null, jobs: [], polling: null,
   };
 
-  const APP_VERSION = "1.23";
+  const APP_VERSION = "1.24";
   // theme: the hub passes ?theme=light|dark when it embeds the page; standalone it follows the system unless toggled
   const THEMES = ["auto", "light", "dark"], THEME_LABEL = { auto: "◐", light: "☀", dark: "☾" }, THEME_TITLE = { auto: "Theme: follows the system", light: "Theme: light", dark: "Theme: dark" };
   const params = new URLSearchParams(location.search);
@@ -483,7 +483,7 @@
       ? "Connected through the Studio Hub" + (c.studio_email ? " (" + c.studio_email + ")" : "") + ". Uploads go to Frame.io under the studio account and delivery notes go to the studio's Slack channel. There is nothing to set up on this Mac."
       : "Not connected yet. Open MLS Studio inside the Studio Hub (Post, then MLS Studio) while signed in, and this Mac connects itself. Until then Slack notes are skipped and Frame.io uses this Mac's own sign-in below.";
     $("s-fio-own").hidden = !!c.studio_connected;
-    $("s-fio-result").textContent = c.frameio_shared ? "Connected through Studio Connections. Manage it in the Studio Hub: gear → Connections." : c.secrets.frameio_connected ? "Connected as a Frame.io user." : "";
+    $("s-fio-result").textContent = c.secrets.frameio_connected ? "Connected as a Frame.io user." : "";
     $("s-hub-key").value = ""; $("s-hub-key").placeholder = c.secrets.hub_sync_key ? "•••••••• (saved in Keychain)" : "from Daniel";
     $("s-editor-name").value = c.editor_name || ""; $("s-hub-sync").checked = c.hub_sync !== false; $("s-hub-result").textContent = "";
     $("settings-msg").innerHTML = ""; $("s-ah-result").textContent = "";

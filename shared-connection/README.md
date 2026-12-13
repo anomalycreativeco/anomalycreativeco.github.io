@@ -72,6 +72,9 @@ Errors raise `sc.ConnectError` with a message written for a person; show it as i
 - Failure: `{"ok": false, "error": "<slack code>", "message": "<plain words>"}` with status 502
   (Slack refused), 503 (Slack not connected yet) or 400 (bad request). A Slack failure should
   never fail your job: log `message` and carry on.
+- The message is posted under your app's name, taken from `X-Studio-App` (`captioning-bot` shows
+  as "Captioning Bot"). Add `"as": "Some Name"` to the body to choose the name for one message.
+  The answer includes `posted_as`.
 - Text only. File uploads to Slack are not part of 1.0.
 
 ## Frame.io
