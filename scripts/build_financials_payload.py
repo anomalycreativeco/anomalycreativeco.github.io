@@ -47,13 +47,10 @@ OUT = os.path.join(SNAP_DIR, "financials_payload.json")
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
           "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
-# QuickBooks' fiscal year is currently set to start in August, which is why the
-# balance sheet's equity section splits the year in an unexpected place. Every
-# range here is an explicit calendar date, so the setting cannot reach these
-# numbers — but the page still shows retained earnings and net income combined
-# rather than trusting QBO's split. See the note surfaced in the payload.
-FISCAL_YEAR_NOTE = ("QuickBooks fiscal year starts in August; all figures here are "
-                    "calendar-year to date.")
+# Every range here is an explicit calendar date, January 1 to the as-of date, and
+# the QuickBooks fiscal year also starts in January (verified Nov 2026), so the
+# two agree.
+FISCAL_YEAR_NOTE = "All figures are calendar-year to date, accrual basis."
 
 # Overhead is split three ways: the cost of employed people, the cost of hired
 # people, and everything else. These lists name the top-level P&L rows that are
@@ -64,7 +61,9 @@ FISCAL_YEAR_NOTE = ("QuickBooks fiscal year starts in August; all figures here a
 # (FUTA, SUTA, SS, Medicare). If a non-payroll tax account is ever added under it,
 # it will need splitting out.
 PAYROLL_SECTIONS = ["Payroll expenses", "Taxes paid", "Employee benefits"]
-CONTRACTOR_SECTIONS = ["Contract labor"]
+# "Subcontractors - COGS" is where client-work contractors have been booked since
+# the Oct 31 2026 cleanup; "Contract labor" keeps the few hired for Anomaly itself.
+CONTRACTOR_SECTIONS = ["Contract labor", "Subcontractors - COGS"]
 
 
 def load_contractors():
@@ -83,7 +82,7 @@ def load_contractors():
     """
     path = os.path.join(SNAP_DIR, "contractors.csv")
     if not os.path.exists(path):
-        return None, None
+        return load_contractors_from_tracker()
 
     import csv as _csv
     with open(path, encoding="utf-8-sig", newline="") as f:
@@ -124,6 +123,54 @@ def load_contractors():
         if v:
             rows.append([name, round(v, 2)])
     return (sorted(rows, key=lambda x: -x[1]), "contractors.csv") if rows else (None, None)
+
+
+TRACKER_XLSX = os.path.expanduser("~/Dropbox/Anomaly Creative LLC/Deal Tracker.xlsx")
+TRACKER_TAB = "Contractor Spend"
+
+
+def load_contractors_from_tracker():
+    """
+    Per-contractor totals from the Deal Tracker's "Contractor Spend" tab.
+
+    That tab is kept by hand (the finance sessions update it after each month
+    closes), one row per contractor under a header row whose first cell is
+    "Contractor", with Jan-Dec in the next twelve columns. The months are summed
+    here rather than trusting the Total column, and the label says which months
+    have been filled in, because the tab usually trails QuickBooks by a month or
+    two and the page should say so instead of implying someone is missing.
+    """
+    if not os.path.exists(TRACKER_XLSX):
+        return None, None
+    try:
+        import warnings
+        import openpyxl
+        warnings.filterwarnings("ignore")
+        wb = openpyxl.load_workbook(TRACKER_XLSX, data_only=True, read_only=True)
+        if TRACKER_TAB not in wb.sheetnames:
+            return None, None
+        rows, started, month_sums = [], False, [0.0] * 12
+        for r in wb[TRACKER_TAB].iter_rows(values_only=True):
+            first = (str(r[0]).strip() if r and r[0] is not None else "")
+            if not started:
+                started = first.lower() == "contractor"
+                continue
+            if not first or first.lower().startswith("all contractors"):
+                break
+            months = [(v if isinstance(v, (int, float)) else 0) for v in r[1:13]]
+            total = round(sum(months), 2)
+            if total:
+                rows.append([first, total])
+                month_sums = [month_sums[i] + months[i] for i in range(12)]
+    except Exception as e:  # a locked or half-saved workbook must not kill a refresh
+        print(f"NOTE: could not read the Contractor Spend tab ({e})", file=sys.stderr)
+        return None, None
+    if not rows:
+        return None, None
+    filled = [i for i in range(12) if month_sums[i]]
+    through = MONTHS[max(filled)] if filled else ""
+    return (sorted(rows, key=lambda x: -x[1]),
+            f"Deal Tracker, Contractor Spend tab, through {through}")
 
 
 def build_contractors(rows_csv, source, account_total):
@@ -383,7 +430,7 @@ def build_overhead(rows, month_dicts, m_income, m_overhead, income, total_overhe
 
     return assemble_overhead(
         payroll, contractor, m_pay, m_con, m_income, m_overhead, income,
-        total_overhead, payroll_detail(rows) + [["Contract labor", contractor]])
+        total_overhead, payroll_detail(rows) + [["Contractors", contractor]])
 
 
 def overhead_notes(overhead, months, complete):
@@ -399,26 +446,28 @@ def overhead_notes(overhead, months, complete):
         return notes
 
     worst = max(range(len(rate)), key=lambda i: rate[i])
-    if rate[worst] >= 0.9:
+    if rate[worst] > 1:
         notes.append(
-            f"{months[worst]} overhead ran to {rate[worst] * 100:.0f}% of that "
-            f"month's revenue — near break-even, against a "
-            f"{overhead['rate'] * 100:.0f}% average.")
+            f"{months[worst]} costs were more than that month's revenue "
+            f"({rate[worst] * 100:.0f}%), against {overhead['rate'] * 100:.0f}% "
+            f"for the year so far.")
+    elif rate[worst] >= 0.9:
+        notes.append(
+            f"{months[worst]} costs took {rate[worst] * 100:.0f}% of that month's "
+            f"revenue, against {overhead['rate'] * 100:.0f}% for the year so far.")
 
     lab = overhead["labor"]
     notes.append(
         f"People are {lab['shareOfOverhead'] * 100:.0f}% of overhead: "
         f"{lab['payrollShare'] * 100:.0f}% payroll, "
-        f"{lab['contractorShare'] * 100:.0f}% contractors. Contractors flex with "
-        f"the work; payroll does not.")
+        f"{lab['contractorShare'] * 100:.0f}% contractors.")
 
     c = overhead.get("contractors")
     if c and not c["complete"]:
         if c["unaccounted"] > 0:
             notes.append(
-                f"${c['unaccounted']:,.0f} of contract labor is not attributed to "
-                f"any of the {c['count']} named contractors — someone is missing "
-                f"from the list.")
+                f"${c['unaccounted']:,.0f} paid to contractors is not split by "
+                f"person yet ({c['source']}).")
         else:
             notes.append(
                 f"Named contractors total ${-c['unaccounted']:,.0f} more than the "
@@ -460,8 +509,8 @@ def data_notes(rows, income):
                 holding = amount(row)
     if holding:
         notes.append(
-            f"${holding:,.0f} is still parked in \"Ask My Client\" awaiting "
-            f"categorisation, so the expense split below will shift.")
+            f"${holding:,.0f} is still parked in \"Ask My Client\" waiting to "
+            f"be categorized, so the expense split below will change.")
 
     if income:
         for row in rows:
@@ -582,8 +631,8 @@ def snapshot_notes(pl, income):
     holding = by.get("Ask My Client", 0)
     if holding:
         notes.append(
-            f"${holding:,.0f} is still parked in \"Ask My Client\" awaiting "
-            f"categorisation, so the expense split below will shift.")
+            f"${holding:,.0f} is still parked in \"Ask My Client\" waiting to "
+            f"be categorized, so the expense split below will change.")
     return notes
 
 
@@ -663,7 +712,19 @@ def build():
     # vehicle costs, and cost of sales. Anything that is not revenue and not an
     # owner draw belongs in here.
     m_overhead = [round(m_expense[i] + m_cogs[i], 2) for i in range(12)]
-    overhead = build_overhead(rows, month_dicts, m_income, m_overhead,
+    # Labour is looked up in expense AND cost-of-sales accounts: client-work
+    # contractors are booked to "Subcontractors - COGS", which lives in the
+    # cogsAccounts dictionary, not expenseAccounts.
+    labor_dicts = []
+    for key in sorted(monthly):
+        block = monthly[key]
+        merged = dict(block.get("cogsAccounts", {}) or {})
+        merged.update(block.get("expenseAccounts", {}) or {})
+        labor_dicts.append((int(key.split(" - ")[0][5:7]) - 1, merged))
+    labor_by_month = [{} for _ in range(12)]
+    for idx, merged in labor_dicts:
+        labor_by_month[idx] = merged
+    overhead = build_overhead(rows, labor_by_month, m_income, m_overhead,
                               income, expenses + other_exp + cogs)
 
     csv_rows, csv_source = load_contractors()

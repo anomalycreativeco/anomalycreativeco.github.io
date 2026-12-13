@@ -53,7 +53,15 @@ R_VENDOR = "VendorExpenses"
 # PAYROLL_SECTIONS in build_financials_payload.py — see the note there about
 # "Taxes paid" holding only employer payroll taxes in this book.
 PAYROLL_SECTIONS = {"Payroll expenses", "Taxes paid", "Employee benefits"}
-CONTRACTOR_SECTIONS = {"Contract labor"}
+# Since the Oct 31 2026 cleanup, contractors who do client work are booked to the
+# cost-of-sales account "Subcontractors - COGS"; "Contract labor" (an overhead
+# expense) now holds only contractors hired for Anomaly itself. Both are people
+# who were hired rather than employed, so both count.
+CONTRACTOR_SECTIONS = {"Contract labor", "Subcontractors - COGS"}
+# The P&L sections whose rows are costs. Cost of Goods Sold is walked too, both
+# so contractor spend booked there is found and so the breakdown adds up to the
+# same total the page calls overhead (cost of sales + expenses + other expenses).
+COST_SECTIONS = ("cost of goods sold", "expenses", "other expenses")
 
 # Accounts that mean "a contractor was paid". Anything on the vendor report that
 # does not touch these is somebody else — a landlord, a software vendor — and is
@@ -168,10 +176,10 @@ def build_pl(rep):
         lab = (label or "").strip()
         low = lab.lower()
 
-        if low in ("expenses", "other expenses"):
+        if low in COST_SECTIONS:
             in_expenses, expense_depth, current_top = True, depth, None
             continue
-        if low.startswith("total ") and low.replace("total ", "") in ("expenses", "other expenses"):
+        if low.startswith("total ") and low.replace("total ", "") in COST_SECTIONS:
             in_expenses, current_top = False, None
             continue
         if not in_expenses or expense_depth is None:

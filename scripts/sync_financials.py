@@ -96,7 +96,7 @@ def decrypt(blob: str, passcode: str) -> dict:
 
 def previous_payload(html: str, passcode: str):
     """Whatever is published right now, so we can report what moved. None if new."""
-    m = re.search(r'const BLOB="([^"]*)"', html)
+    m = re.search(r'const FIN_BLOB="([^"]*)"', html)
     if not m or not m.group(1):
         return None
     try:
@@ -181,7 +181,7 @@ def main():
     if decrypt(blob, passcode) != payload:      # round-trip before touching the page
         sys.exit("Encrypt/decrypt round-trip failed — refusing to write.")
 
-    new_html, n = re.subn(r'const BLOB="[^"]*"', 'const BLOB="' + blob + '"',
+    new_html, n = re.subn(r'const FIN_BLOB="[^"]*"', 'const FIN_BLOB="' + blob + '"',
                           html, count=1)
     if n != 1:
         sys.exit("Could not locate the BLOB line in financials.html.")

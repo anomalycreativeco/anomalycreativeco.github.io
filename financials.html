@@ -241,6 +241,113 @@
     .topbar{flex-wrap:wrap;row-gap:10px}
   }
   @media(hover:none){ .outbtn,#themeBtn,#topOut{min-width:44px;min-height:44px} }
+
+  /* ── carried over from the Revenue dashboard (Sales tab) ── */
+  /* big number + month bars */
+  .bignum{font-size:clamp(30px,3vw,40px);font-weight:700;color:var(--ink);letter-spacing:-.03em;line-height:1}
+  .bignum small{font-size:15px;color:var(--muted);font-weight:600}
+  .mbars{display:flex;align-items:flex-end;gap:7px;height:200px;margin-top:18px}
+  .mb{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px}
+  .mb i{display:block;width:9px;border-radius:99px;background:var(--bar2);box-shadow:inset 0 0 0 1px var(--gridline);min-height:5px}
+  .mb.hot i{background:var(--ink);width:11px}
+  .mb b{font-family:var(--mono);font-size:8.5px;color:var(--muted);font-weight:400}
+
+    /* dark bubble chain */
+  .bubbles{display:flex;align-items:center;justify-content:center;gap:0;margin-top:8px}
+  .bub{
+    width:96px;height:96px;border-radius:50%;background:#151718;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;margin:0 -8px;border:5px solid rgba(255,255,255,.05);
+  }
+  .bub b{font-size:16.5px;font-weight:700;color:#fff;letter-spacing:-.02em}
+  .bub span{font-family:var(--mono);font-size:8px;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.5);margin-top:3px}
+
+    /* center grouped chart */
+  .centerhead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+  .pillbtn{font-size:11.5px;font-weight:600;color:var(--body);background:var(--pill);border:1px solid var(--pillline);border-radius:99px;padding:6px 16px;box-shadow:0 6px 14px -8px rgba(30,34,38,.3)}
+  .ctitle{font-size:20px;font-weight:700;color:var(--ink);letter-spacing:-.01em}
+    /* run rate */
+  .rrhead{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
+  .rrsel{font:inherit;font-size:12.5px;font-weight:600;color:var(--ink);background:var(--pill);
+    border:1px solid var(--frostline);border-radius:999px;padding:8px 32px 8px 14px;cursor:pointer;
+    appearance:none;-webkit-appearance:none;flex:none;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M1 1l4 4 4-4' fill='none' stroke='%237b8794' stroke-width='1.6' stroke-linecap='round'/></svg>");
+    background-repeat:no-repeat;background-position:right 13px center}
+  .rrsel:focus{outline:2px solid var(--gridline);outline-offset:1px}
+  .rrstats{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+  .rrstat{flex:1 1 150px;background:var(--pill);border-radius:16px;padding:12px 14px}
+  .rrstat b{display:block;font-size:clamp(20px,2vw,26px);font-weight:700;color:var(--ink);letter-spacing:-.03em;line-height:1.1}
+  .rrstat span{display:block;font-size:11px;color:var(--muted);margin-top:5px}
+    /* capsule */
+  .capwrap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:14px;padding-top:16px}
+  .capsule{
+    position:relative;width:96px;height:230px;border-radius:52px;overflow:hidden;
+    background:var(--pill);border:1.5px solid var(--frostline);
+    box-shadow:inset 0 4px 18px rgba(28,30,31,.12), 0 14px 30px -18px rgba(30,34,38,.4);
+  }
+  .cap-liquid{
+    position:absolute;left:0;right:0;bottom:0;height:0%;
+    background:linear-gradient(180deg,var(--liquid) 0%,var(--liquid-2) 100%);
+    transition:height 2.4s cubic-bezier(.3,.8,.3,1);
+  }
+  .wave{position:absolute;left:0;width:200%;height:14px;top:-13px;fill:var(--liquid)}
+  .wave.w1{animation:waveX 3.2s linear infinite}
+  .wave.w2{animation:waveX 4.7s linear infinite reverse;opacity:.55;top:-10px}
+  @keyframes waveX{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+  .cap-liquid i{position:absolute;border-radius:50%;background:rgba(255,255,255,.35);opacity:0}
+  .bub1{width:6px;height:6px;left:28%;animation:bubUp 3.4s ease-in infinite 1s}
+  .bub2{width:4px;height:4px;left:55%;animation:bubUp 4.2s ease-in infinite 2s}
+  .bub3{width:5px;height:5px;left:70%;animation:bubUp 3.8s ease-in infinite 2.8s}
+  @keyframes bubUp{0%{bottom:4%;opacity:0}15%{opacity:.8}100%{bottom:92%;opacity:0}}
+  .cap-goal{position:absolute;top:8px;left:0;right:0;text-align:center}
+  .cap-goal span{font-family:var(--mono);font-size:9px;letter-spacing:.14em;color:var(--muted)}
+  .cap-read{text-align:center}
+  .cap-read b{display:block;font-size:26px;font-weight:700;color:var(--ink);letter-spacing:-.02em}
+  .cap-read span{font-size:11px;color:var(--muted)}
+
+    /* the two pages sized these slightly differently; keep Sales as it was */
+  #tab-sales .ringv{font-size:21px;margin-top:-62px}
+  #tab-sales .ringl{margin-top:40px}
+  #tab-sales .rank{max-height:250px}
+
+  /* ── tabs ── */
+  .tabpane{display:none}
+  .tabpane.on{display:block}
+  /* one set of tabs, at the top. On narrow screens they drop to their own row
+     under the brand instead of disappearing. */
+  @media(max-width:1000px){
+    .topbar{flex-wrap:wrap;row-gap:12px}
+    .navpills{display:flex;position:static;transform:none;order:3;width:100%;justify-content:center}
+  }
+  .wrap{padding-bottom:48px}
+  .navpills button{font-family:inherit;cursor:pointer}
+  .navpills button{
+    font-size:13px;font-weight:600;color:var(--body);
+    background:var(--pill);border:1px solid var(--pillline);border-radius:99px;
+    padding:10px 22px;box-shadow:0 8px 20px -12px rgba(30,34,38,.4);transition:all .25s var(--ease);
+  }
+  .navpills button:hover{transform:translateY(-2px);color:var(--ink)}
+  .navpills button.active{background:var(--ink);color:var(--oncontrast);border-color:var(--ink)}
+  .bnav button{font-size:13px;font-weight:600;color:rgba(255,255,255,.7);padding:10px 22px;border-radius:99px;
+    background:none;border:none;transition:all .25s var(--ease)}
+  .bnav button:hover{color:#fff}
+  .bnav button.active{background:#fff;color:#1c1e1f}
+  @media(max-width:560px){.bnav a,.bnav button{padding:10px 14px}}
+  .kpirow{grid-column:span 12;display:grid;grid-template-columns:repeat(5,1fr);gap:16px}
+  .kpirow>*{grid-column:auto}
+  @media(max-width:1000px){.kpirow{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:640px){.kpirow{grid-template-columns:1fr}}
+  /* short P&L statement */
+  .stmt{margin-top:12px}
+  .srow{display:grid;grid-template-columns:1fr auto 52px;gap:12px;align-items:baseline;padding:7px 0;font-size:12.5px;color:var(--body)}
+  .srow .a{font-family:var(--mono);font-size:11.5px;color:var(--ink)}
+  .srow .p{font-family:var(--mono);font-size:10px;color:var(--muted);text-align:right}
+  .srow.sub1{padding-left:14px;color:var(--muted);font-size:12px}
+  .srow.tot{border-top:1px solid var(--gridline);font-weight:700;color:var(--ink)}
+  .srow.tot .a{font-weight:700;font-size:12.5px}
+  .srow.net{border-top:2px solid var(--ink);margin-top:4px;padding-top:10px;font-size:14px}
+  .srow.net .a{font-size:14px}
+  .src{font-family:var(--mono);font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+  .dc .src{color:rgba(255,255,255,.45)}
 </style>
 </head>
 <body>
@@ -267,15 +374,14 @@
 
 <div class="wrap" id="app" style="visibility:hidden">
   <div class="topbar">
-    <div class="brand">
+    <a class="brand" href="index.html" title="Studio Hub">
       <span class="bdg"><img src="logomark-white.png" alt="Anomaly"></span>
-      <div class="brand-name"><b>Anomaly</b><span>Financials · QuickBooks</span></div>
-    </div>
-    <nav class="navpills">
-      <a href="index.html">Home</a>
-      <a href="analytics.html">Revenue</a>
-      <a class="active" href="financials.html">Financials</a>
-      <a href="automations.html">Automations</a>
+      <div class="brand-name"><b>Anomaly</b><span id="brandYear">Financials</span></div>
+    </a>
+    <nav class="navpills" aria-label="Financials sections">
+      <button data-tab="overview">Overview</button>
+      <button data-tab="sales">Sales</button>
+      <button data-tab="books">Books</button>
     </nav>
     <div style="display:flex;align-items:center;gap:8px">
       <button class="outbtn" id="themeBtn" title="Light / dark" style="font-size:14px">◐</button>
@@ -286,7 +392,163 @@
   </div>
   <div class="asof" id="asof"></div>
   <div class="sheet">
-    <div class="grid">
+    <section class="tabpane" id="tab-overview"><div class="grid">
+
+      <div class="kpirow">
+      <div class="dc kpi s3">
+        <div><div class="lbl">Sold this year</div><div class="src">Deal Tracker</div></div>
+        <div><div class="v" id="ovSold">—</div><div class="d" id="ovSoldSub"></div></div>
+      </div>
+      <div class="fc kpi s3">
+        <div><div class="lbl">Collected</div><div class="src">Deal Tracker</div></div>
+        <div><div class="v" id="ovCollected">—</div><div class="d" id="ovCollectedSub"></div></div>
+      </div>
+      <div class="dc kpi s3">
+        <div><div class="lbl">Net income</div><div class="src">QuickBooks</div></div>
+        <div><div class="v" id="ovNet">—</div><div class="d" id="ovNetSub"></div></div>
+      </div>
+      <div class="fc kpi s3">
+        <div><div class="lbl">Profit margin</div><div class="src">QuickBooks</div></div>
+        <div><div class="v" id="ovMargin">—</div><div class="d" id="ovMarginSub"></div></div>
+      </div>
+      <div class="dc kpi s3">
+        <div><div class="lbl">Cash on hand</div><div class="src">QuickBooks</div></div>
+        <div><div class="v" id="ovCash">—</div><div class="d" id="ovCashSub"></div></div>
+      </div>
+      </div>
+
+      <div class="fc s8">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px">
+          <div><div class="lbl">Sold vs booked, by month</div>
+          <div class="sub">The tracker counts trades at full value, Ares, and each deal in the month it was sold. QuickBooks counts what was invoiced.</div></div>
+          <div class="legend" style="margin:0">
+            <span class="lg"><i style="background:var(--bar2);box-shadow:inset 0 0 0 1px var(--gridline)"></i>Deal Tracker</span>
+            <span class="lg"><i style="background:var(--ink)"></i>QuickBooks</span>
+          </div>
+        </div>
+        <svg class="chart" id="ovChart" viewBox="0 0 760 260" style="margin-top:14px"></svg>
+      </div>
+
+      <div class="fc s4">
+        <div class="lbl">Where the year stands</div>
+        <div id="ovRows" style="margin-top:6px"></div>
+      </div>
+
+    </div></section>
+    <section class="tabpane" id="tab-sales"><div class="grid">
+
+      <!-- industry pie -->
+      <div class="dc s3">
+        <div class="lbl">Revenue by industry</div><div class="sub">share of this year's sales</div>
+        <svg class="chart" id="pieChart" viewBox="0 0 200 200" style="max-width:190px;margin:14px auto 8px;display:block"></svg>
+        <div id="pieLegend"></div>
+      </div>
+
+      <!-- collected + month bars -->
+      <div class="fc s4">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start">
+          <div><div class="lbl">Collected to date</div><div class="sub">by month, best month in black</div></div>
+          <div class="bignum" id="collectedBig"></div>
+        </div>
+        <div class="mbars" id="mbars"></div>
+      </div>
+
+      <!-- collection rings -->
+      <div class="fc s3">
+        <div class="lbl">Collection level</div><div class="sub">how much of this year's sales has been paid</div>
+        <div class="rings" id="ringsTop"></div>
+        <div id="collRows"></div>
+      </div>
+
+      <!-- dark bubbles -->
+      <div class="dc s2">
+        <div class="lbl">At a glance</div>
+        <div class="bubbles" style="flex-direction:column;gap:10px;margin-top:14px" id="bubbles"></div>
+      </div>
+
+      <!-- the capsule -->
+      <div class="fc s3" style="display:flex;flex-direction:column">
+        <div class="lbl" id="capTitle">Road to goal</div><div class="sub">collected so far toward the goal</div>
+        <div class="capwrap">
+          <div class="capsule">
+            <div class="cap-liquid" id="capLiquid">
+              <svg class="wave w1" viewBox="0 0 240 20" preserveAspectRatio="none"><path d="M0 10 Q 30 0 60 10 T 120 10 T 180 10 T 240 10 V20 H0 Z"/></svg>
+              <svg class="wave w2" viewBox="0 0 240 20" preserveAspectRatio="none"><path d="M0 10 Q 30 20 60 10 T 120 10 T 180 10 T 240 10 V20 H0 Z"/></svg>
+              <i class="bub1"></i><i class="bub2"></i><i class="bub3"></i>
+            </div>
+            <div class="cap-goal"><span id="capGoal"></span></div>
+          </div>
+          <div class="cap-read"><b id="capPct">0%</b><span id="capLabel"></span></div>
+        </div>
+      </div>
+
+      <!-- center: grouped by month -->
+      <div class="fc s6">
+        <div class="centerhead">
+          <span class="pillbtn" id="yrPrev"></span>
+          <span class="ctitle" id="yrNow"></span>
+          <span class="pillbtn" id="yrNext"></span>
+        </div>
+        <svg class="chart" id="groupChart" viewBox="0 0 640 240"></svg>
+        <div class="legend">
+          <span class="lg"><i style="background:var(--ink)"></i>Collected</span>
+          <span class="lg"><i style="background:var(--bar2);box-shadow:inset 0 0 0 1px var(--gridline)"></i>Projected</span>
+        </div>
+      </div>
+
+      <!-- dark service mix -->
+      <div class="dc s3">
+        <div class="lbl">Service mix</div><div class="sub">number of clients using each service</div>
+        <div id="services"></div>
+      </div>
+
+      <!-- actual vs goals -->
+      <div class="fc" style="grid-column:span 12">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+          <div><div class="lbl" id="goalTitle">Projected vs goals</div><div class="sub">running total of what we expect to collect this year</div></div>
+          <div class="legend" style="margin:0">
+            <span class="lg"><i style="background:var(--ink);border-radius:99px;width:14px;height:3px"></i>Projected</span>
+            <span class="lg" data-g="conservative"><i style="background:var(--g1);border-radius:99px;width:14px;height:3px"></i>Conservative</span>
+            <span class="lg" data-g="moderate"><i style="background:var(--g2);border-radius:99px;width:14px;height:3px"></i>Goal</span>
+            <span class="lg" data-g="aggressive"><i style="background:var(--g3);border-radius:99px;width:14px;height:3px"></i>Aggressive</span>
+          </div>
+        </div>
+        <svg class="chart" id="goalChart" viewBox="0 0 1180 280" style="margin-top:14px"></svg>
+      </div>
+
+      <!-- run rate -->
+      <div class="fc" style="grid-column:span 12">
+        <div class="rrhead">
+          <div><div class="lbl">Run rate</div><div class="sub" id="rrSub">what a full year looks like at the pace of the last 3 months</div></div>
+          <select class="rrsel" id="rrWin" aria-label="Run-rate window">
+            <option value="1">1 month</option>
+            <option value="3" selected>3 months</option>
+            <option value="6">6 months</option>
+            <option value="12">1 year</option>
+          </select>
+        </div>
+        <div class="rrstats" id="rrStats"></div>
+        <svg class="chart" id="runrateChart" viewBox="0 0 1180 260" style="margin-top:10px"></svg>
+      </div>
+
+      <!-- bottom rings -->
+      <div class="fc s3">
+        <div class="lbl">Split</div>
+        <div class="rings" id="ringsBottom"></div>
+        <div id="indBars"></div>
+      </div>
+
+      <!-- client ranking -->
+      <div class="fc s9" style="grid-column:span 9">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div><div class="lbl">Client revenue</div><div class="sub">this year's sales by client</div></div>
+          <span class="badge" id="clientCount"></span>
+        </div>
+        <div class="rank" id="rank"></div>
+      </div>
+
+    </div></section>
+    <section class="tabpane" id="tab-books"><div class="grid">
 
       <!-- KPI row -->
       <div class="dc kpi s3">
@@ -304,6 +566,24 @@
       <div class="fc kpi s3">
         <div><div class="lbl">Cash on hand</div><div class="sub">bank balance today</div></div>
         <div><div class="v" id="kpiCash">—</div><div class="d" id="kpiCashSub"></div></div>
+      </div>
+
+      <!-- short P&L statement -->
+      <div class="fc s6">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div><div class="lbl">Profit &amp; loss</div><div class="sub" id="stmtPeriod"></div></div>
+          <span class="badge">% of revenue</span>
+        </div>
+        <div class="stmt" id="stmtRows"></div>
+      </div>
+
+      <!-- expense breakdown -->
+      <div class="fc s6">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div><div class="lbl">Where the money goes</div><div class="sub">operating expenses, largest first</div></div>
+          <span class="badge" id="expTotal"></span>
+        </div>
+        <div id="expRows"></div>
       </div>
 
       <!-- labour mix: the split Daniel steers on -->
@@ -334,7 +614,7 @@
            feature nobody can find. -->
       <div class="fc s4" id="conCard">
         <div style="display:flex;justify-content:space-between;align-items:center">
-          <div><div class="lbl">By contractor</div><div class="sub" id="conSub">who the contract labour went to</div></div>
+          <div><div class="lbl">By contractor</div><div class="sub" id="conSub">what each contractor was paid</div></div>
           <span class="badge" id="conBadge"></span>
         </div>
         <div id="conRecon"></div>
@@ -344,7 +624,7 @@
       <!-- labour detail -->
       <div class="fc s4">
         <div style="display:flex;justify-content:space-between;align-items:center">
-          <div><div class="lbl">Cost of people</div><div class="sub">every line that pays a human</div></div>
+          <div><div class="lbl">Cost of people</div><div class="sub">payroll, payroll taxes, benefits and contractors</div></div>
           <span class="badge" id="laborTotal"></span>
         </div>
         <div id="laborRows"></div>
@@ -353,7 +633,7 @@
       <!-- monthly P&L -->
       <div class="fc s8">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px">
-          <div><div class="lbl">Profit &amp; loss by month</div><div class="sub">revenue against everything it costs to earn it</div></div>
+          <div><div class="lbl">Profit &amp; loss by month</div><div class="sub">revenue against total costs</div></div>
           <span class="badge" id="plBadge"></span>
         </div>
         <svg class="chart" id="plChart" viewBox="0 0 900 300" style="margin-top:14px"></svg>
@@ -371,15 +651,6 @@
         <div class="stats" id="cfStats"></div>
       </div>
 
-      <!-- expense breakdown -->
-      <div class="fc s6">
-        <div style="display:flex;justify-content:space-between;align-items:center">
-          <div><div class="lbl">Where the money goes</div><div class="sub">operating expenses, largest first</div></div>
-          <span class="badge" id="expTotal"></span>
-        </div>
-        <div id="expRows"></div>
-      </div>
-
       <!-- balance sheet -->
       <div class="fc s3">
         <div class="lbl">Balance sheet</div><div class="sub">what the business owns and owes</div>
@@ -390,21 +661,21 @@
 
       <!-- A/R aging -->
       <div class="fc s3">
-        <div class="lbl">Receivables aging</div><div class="sub">how late the money is</div>
+        <div class="lbl">Receivables aging</div><div class="sub">unpaid invoices by how late they are</div>
         <div class="rings" id="arRing"></div>
         <div id="arRows"></div>
       </div>
 
       <!-- cash trend -->
       <div class="fc s6">
-        <div><div class="lbl">Cash balance</div><div class="sub">bank balance at each checkpoint</div></div>
+        <div><div class="lbl">Cash balance</div><div class="sub">bank balance over the year</div></div>
         <svg class="chart" id="cashChart" viewBox="0 0 640 220" style="margin-top:14px"></svg>
       </div>
 
       <!-- top customers -->
-      <div class="fc s6">
+      <div class="fc s12">
         <div style="display:flex;justify-content:space-between;align-items:center">
-          <div><div class="lbl">Top customers</div><div class="sub">billed this year, ranked</div></div>
+          <div><div class="lbl">Top customers</div><div class="sub">billed this year</div></div>
           <span class="badge" id="custBadge"></span>
         </div>
         <div class="rank" id="custRank"></div>
@@ -413,20 +684,14 @@
       <!-- notes -->
       <div class="fc s12">
         <div class="lbl">Reading these numbers</div>
-        <div class="sub">conditions in the books that change how a figure above should be read</div>
+        <div class="sub">things in the books that affect the numbers above</div>
         <div class="notes" id="notes"></div>
       </div>
 
-    </div>
+    </div></section>
   </div>
 </div>
 
-<nav class="bnav" id="bnav" style="display:none">
-  <a href="analytics.html">Revenue</a>
-  <a class="active" href="financials.html">Financials</a>
-  <a href="index.html">Studio Hub</a>
-  <a class="plus" href="index.html" title="Home">+</a>
-</nav>
 
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -439,7 +704,7 @@ function setTheme(t){if(t==="dark")root.setAttribute("data-theme","dark");else r
 setTheme(localStorage.getItem("hub-theme")||"light");
 document.getElementById("themeBtn").onclick=()=>setTheme(root.getAttribute("data-theme")==="dark"?"light":"dark");
 
-/* ── auth: same login as the hub, gated on the "financials" permission ── */
+/* ── auth: same login as the hub, gated on the "financials" permission (the old separate "analytics" permission is retired) ── */
 const app=initializeApp({apiKey:"AIzaSyDqSNiF9EP_rV2rDRo1lf7IFqrKVPQ6tgw",authDomain:"anomaly-post-pipeline.firebaseapp.com",projectId:"anomaly-post-pipeline",appId:"1:657647176747:web:cee710794e2b04a3572e6e"});
 const auth=getAuth(app), db=getFirestore(app);
 const OWNERS=["daniel@anomalycreativestudio.com","info@anomalycreativestudio.com"];
@@ -456,7 +721,6 @@ onAuthStateChanged(auth,async u=>{
     document.getElementById("stepKey").style.display="none";
     document.getElementById("gate").classList.remove("off"); gOut.classList.remove("show");
     document.getElementById("app").style.visibility="hidden";
-    document.getElementById("bnav").style.display="none";
     return; }
   const email=(u.email||"").toLowerCase();
   let ok=OWNERS.includes(email);
@@ -485,17 +749,29 @@ onAuthStateChanged(auth,async u=>{
   if(k) tryUnlock(k,true);
 });
 
-/* ── data passcode + decrypt ── */
+/* ── data passcode + decrypt ──
+   Two encrypted payloads, one passcode. REV_BLOB is written by
+   scripts/sync_revenue.py (Deal Tracker), FIN_BLOB by scripts/sync_financials.py
+   (QuickBooks). Nothing but these blobs may carry business figures. */
 const GATE_HASH="a85442a37b917b5463e629a4f66b0c711a1a04411b1601cdd7c109bcb70a6309";
-const BLOB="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";
+const REV_BLOB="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";
+const FIN_BLOB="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";
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function sha(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");}
-async function decrypt(pass){
-  const raw=b64(BLOB), salt=raw.slice(0,16), nonce=raw.slice(16,28), ct=raw.slice(28);
+async function decrypt(blob,pass){
+  const raw=b64(blob), salt=raw.slice(0,16), nonce=raw.slice(16,28), ct=raw.slice(28);
   const km=await crypto.subtle.importKey("raw",new TextEncoder().encode(pass),"PBKDF2",false,["deriveKey"]);
   const key=await crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:150000,hash:"SHA-256"},km,{name:"AES-GCM",length:256},false,["decrypt"]);
   const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:nonce},key,ct);
   return JSON.parse(new TextDecoder().decode(pt));
+}
+function showApp(rev,fin){
+  document.getElementById("gate").classList.add("off");
+  document.getElementById("app").style.visibility="visible";
+  document.body.classList.remove("enter"); void document.body.offsetWidth;
+  document.body.classList.add("enter");
+  Sales.render(rev); Books.render(fin); renderOverview(rev,fin);
+  showTab(tabFromHash(),true);
 }
 async function tryUnlock(pass,silent){
   if(await sha("anomaly-hub|"+pass)!==GATE_HASH){
@@ -503,14 +779,9 @@ async function tryUnlock(pass,silent){
     return false;
   }
   try{
-    const data=await decrypt(pass);
+    const [rev,fin]=await Promise.all([decrypt(REV_BLOB,pass),decrypt(FIN_BLOB,pass)]);
     localStorage.setItem("hubKey",pass);
-    document.getElementById("gate").classList.add("off");
-    document.getElementById("app").style.visibility="visible";
-    document.getElementById("bnav").style.display="flex";
-    document.body.classList.remove("enter"); void document.body.offsetWidth;
-    document.body.classList.add("enter");
-    render(data);
+    showApp(rev,fin);
     return true;
   }catch(e){
     if(!silent)gMsgEl.textContent="Decryption failed";
@@ -520,6 +791,262 @@ async function tryUnlock(pass,silent){
 document.getElementById("gateBtn").onclick=()=>tryUnlock(document.getElementById("gateIn").value.trim());
 document.getElementById("gateIn").addEventListener("keydown",e=>{if(e.key==="Enter")tryUnlock(e.target.value.trim());});
 
+/* ── tabs ── the open tab lives in the URL hash, so a refresh stays put and
+   the old analytics.html address can land straight on Sales */
+const TABS=["overview","sales","books"];
+const ASOF={overview:"",sales:"",books:""};
+let fillCapsule=null;
+const tabFromHash=()=>{const h=location.hash.replace("#","");return TABS.includes(h)?h:"overview";};
+function showTab(t,first){
+  TABS.forEach(k=>document.getElementById("tab-"+k).classList.toggle("on",k===t));
+  document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===t));
+  document.getElementById("asof").textContent=ASOF[t];
+  if(!first){ history.replaceState(null,"","#"+t); window.scrollTo({top:0}); if(t==="sales"&&fillCapsule) fillCapsule(); }
+}
+document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+window.addEventListener("hashchange",()=>showTab(tabFromHash(),true));
+
+/* ── Sales tab: the Deal Tracker view (was analytics.html) ── */
+const Sales=(()=>{
+/* ── render ── */
+const fmt$=n=>"$"+n.toLocaleString("en-US");
+const fmtK=n=>n>=1e6?"$"+(n/1e6).toFixed(2)+"M":n>=1000?"$"+Math.round(n/1000)+"k":"$"+n;
+/* a round goal reads "$2M", not "$2.00M" */
+const shortM=n=>n>=1e6?"$"+String(+(n/1e6).toFixed(2))+"M":fmtK(n);
+/* the run-rate window is a per-person preference, so it persists locally and
+   re-renders from data already in hand — no refetch, no decrypt */
+document.addEventListener("change",e=>{
+  if(e.target && e.target.id==="rrWin"){
+    localStorage.setItem(RR_KEY,e.target.value);
+    if(RRDATA) renderRunRate(RRDATA);
+  }
+});
+
+function ringSVG(pct,size,sw){
+  const r=(size-sw)/2, c=2*Math.PI*r, off=c*(1-pct);
+  return `<svg class="ring" width="${size}" height="${size}">
+    <circle class="bgc" cx="${size/2}" cy="${size/2}" r="${r}" stroke-width="${sw}"/>
+    <circle class="fgc" cx="${size/2}" cy="${size/2}" r="${r}" stroke-width="${sw}" stroke-dasharray="${c}" stroke-dashoffset="${off}"/>
+  </svg>`;
+}
+function render(d){
+  const s=d.summary, rate=s.collected/s.projected;
+  ASOF.sales="Deal Tracker · as of "+d.asOf;
+  const yr=d.year||2026;
+  document.getElementById("brandYear").textContent="Financials · "+yr;
+  document.getElementById("yrPrev").textContent=yr-1;
+  document.getElementById("yrNow").textContent="Fiscal "+yr;
+  document.getElementById("yrNext").textContent=yr+1;
+  document.getElementById("goalTitle").textContent=yr+" projected vs goal"+(Object.keys(d.goals||{}).length>1?"s":"");
+  document.getElementById("collectedBig").innerHTML=fmtK(s.collected);
+
+  const tot0=d.industries.reduce((a,[,v])=>a+v,0);
+  /* month bars (collected) */
+  const maxC=Math.max(...d.collected,1), best=d.collected.indexOf(Math.max(...d.collected));
+  document.getElementById("mbars").innerHTML=d.months.map((m,i)=>`
+    <div class="mb ${i===best?"hot":""}"><i style="height:${Math.max(5,Math.round(d.collected[i]/maxC*172))}px"></i><b>${m[0]}</b></div>`).join("");
+
+  /* top rings: collection + ytd pace */
+  const monthsGone=d.collected.filter(v=>v>0).length;
+  const pace=Math.min(1,(s.collected/(s.projected*(monthsGone/12)))||0);
+  document.getElementById("ringsTop").innerHTML=`
+    <div class="ringbox">${ringSVG(rate,92,9)}<div class="ringv">${Math.round(rate*100)}%</div><div class="ringl">Collected</div></div>
+    <div class="ringbox">${ringSVG(pace,92,9)}<div class="ringv">${Math.round(pace*100)}%</div><div class="ringl">On pace</div></div>`;
+
+  /* collection level: outstanding sits with the other collection metrics */
+  document.getElementById("collRows").innerHTML=`
+    <div class="prow"><div class="pt"><span>Outstanding</span><b>${fmtK(s.outstanding)} · ${Math.round((1-rate)*100)}%</b></div>
+    <div class="bar"><i style="width:${(1-rate)*100}%"></i></div></div>`;
+
+  /* bubbles */
+  document.getElementById("bubbles").innerHTML=`
+    <div class="bub"><b>${fmtK(s.projected)}</b><span>Projected</span></div>
+    <div class="bub"><b>${fmtK(s.outstanding)}</b><span>Outstanding</span></div>
+    <div class="bub"><b>${s.clients}</b><span>Clients</span></div>`;
+
+  /* industry pie (dark card) */
+  {
+    const cols=["#ffffff","#c3cbcb","#96a1a1","#6b7676","#4a5454"];
+    const cx=100,cy=100,R=86;
+    let a0=-Math.PI/2, seg="";
+    d.industries.forEach(([name,v],i)=>{
+      const a1=a0+v/tot0*Math.PI*2, la=(a1-a0)>Math.PI?1:0;
+      const p=(a,r)=>`${cx+Math.cos(a)*r} ${cy+Math.sin(a)*r}`;
+      seg+=`<path d="M ${cx} ${cy} L ${p(a0,R)} A ${R} ${R} 0 ${la} 1 ${p(a1,R)} Z" fill="${cols[i%cols.length]}" stroke="var(--dark-2)" stroke-width="2"/>`;
+      a0=a1;
+    });
+    document.getElementById("pieChart").innerHTML=seg;
+    document.getElementById("pieLegend").innerHTML=d.industries.map(([n,v],i)=>`
+      <div class="prow" style="margin-top:9px"><div class="pt"><span style="display:flex;align-items:center;gap:7px"><i style="width:9px;height:9px;border-radius:3px;background:${cols[i%cols.length]};display:inline-block"></i>${n}</span><b>${Math.round(v/tot0*100)}%</b></div></div>`).join("");
+  }
+
+  /* capsule — fills from empty on every load */
+  {
+    const goal=(d.goals&&d.goals.moderate)||0;
+    const pct=goal?Math.min(1,s.collected/goal):0;
+    document.getElementById("capLabel").textContent=fmtK(s.collected)+" of "+shortM(goal)+" goal";
+    document.getElementById("capTitle").textContent="Road to "+shortM(goal);
+    document.getElementById("capGoal").textContent=shortM(goal);
+    const liquid=document.getElementById("capLiquid"), pctEl=document.getElementById("capPct");
+    fillCapsule=()=>{
+      liquid.style.transition="none"; liquid.style.height="0%"; void liquid.offsetHeight; liquid.style.transition="";
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{ liquid.style.height=(pct*100)+"%"; }));
+      const t0=performance.now(), dur=2400;
+      (function tick(now){
+        const k=Math.min(1,(now-t0)/dur), ease=1-Math.pow(1-k,3);
+        pctEl.textContent=Math.round(pct*100*ease)+"%";
+        if(k<1) requestAnimationFrame(tick);
+      })(t0);
+    };
+    fillCapsule();
+  }
+
+  /* center grouped bars */
+  const W2=640,H2=240,padL=46,padB=26,cw=(W2-padL-12)/12;
+  const max2=Math.max(...d.projected);
+  const y2=v=>H2-padB-(v/max2)*(H2-padB-20);
+  let g="";
+  for(let i=0;i<=4;i++){const gv=max2/4*i,gy=y2(gv);
+    g+=`<line x1="${padL}" y1="${gy}" x2="${W2-8}" y2="${gy}" style="stroke:var(--gridline)"/>
+        <text x="${padL-6}" y="${gy+3}" text-anchor="end">${fmtK(Math.round(gv))}</text>`;}
+  d.months.forEach((mo,i)=>{
+    const x=padL+i*cw, bw=Math.min(15,cw/2-4);
+    g+=`<rect x="${x+cw/2-bw-2}" y="${y2(d.projected[i])}" width="${bw}" height="${H2-padB-y2(d.projected[i])}" rx="5" style="fill:var(--bar2);stroke:var(--gridline)"/>`;
+    g+=`<rect x="${x+cw/2+2}" y="${y2(d.collected[i])}" width="${bw}" height="${H2-padB-y2(d.collected[i])}" rx="5" style="fill:var(--ink)"/>`;
+    g+=`<text x="${x+cw/2}" y="${H2-8}" text-anchor="middle">${mo}</text>`;
+  });
+  document.getElementById("groupChart").innerHTML=g;
+
+  /* actual vs goals */
+  if(d.goals){
+    const G=[["conservative","var(--g1)"],["moderate","var(--g2)"],["aggressive","var(--g3)"]].filter(([k])=>d.goals[k]);
+    const only1=G.length===1;
+    document.querySelectorAll("[data-g]").forEach(e=>{e.style.display=d.goals[e.dataset.g]?"":"none";});
+    const W3=1180,H3=280,pL=56,pR=150,pB=28,pT=30;
+    // "actual" = cumulative PROJECTED collections (Daniel only projects what he's confident executes).
+    // Summed first so the scale fits it as well as the goals: when it ran past the aggressive goal
+    // (Nov 2026) the end point sat on the top edge of the chart and its value label was clipped off.
+    let run=0; const cum=[];
+    d.months.forEach((_,i)=>{run+=d.projected[i];cum.push(run);});
+    const maxG=Math.max(...G.map(([k])=>d.goals[k]),run)*1.05;
+    const gx=i=>pL+i*(W3-pL-pR)/11;
+    const gy=v=>H3-pB-(v/maxG)*(H3-pB-pT);
+    let s="";
+    for(let i=0;i<=4;i++){const gv=maxG/4*i,yy=gy(gv);
+      s+=`<line x1="${pL}" y1="${yy}" x2="${W3-pR+30}" y2="${yy}" style="stroke:var(--gridline)"/>
+          <text x="${pL-8}" y="${yy+3}" text-anchor="end">${fmtK(Math.round(gv))}</text>`;}
+    d.months.forEach((mo,i)=>{s+=`<text x="${gx(i)}" y="${H3-8}" text-anchor="middle">${mo}</text>`;});
+    G.forEach(([k,col])=>{
+      const t=d.goals[k];
+      s+=`<line x1="${gx(0)}" y1="${gy(t/12)}" x2="${gx(11)}" y2="${gy(t)}" style="stroke:${col}" stroke-width="2" stroke-dasharray="5 6" stroke-linecap="round"/>`;
+    });
+    const apts=cum.map((v,i)=>[gx(i),gy(v)]);
+    s+=`<path d="${apts.map((p,i)=>(i?"L":"M")+p[0]+","+p[1]).join(" ")}" fill="none" style="stroke:var(--ink)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+    const [lx,ly]=apts[apts.length-1];
+    s+=`<circle cx="${lx}" cy="${ly}" r="5.5" style="fill:var(--ink);stroke:var(--frost)" stroke-width="2.5"/>`;
+    // Right-hand labels in one column: the three goals plus the projected end value. Sorted top to
+    // bottom and nudged 14px apart, so two values that land close together (projected vs aggressive)
+    // never overlap, and nothing is drawn above the chart's top edge.
+    const labels=G.map(([k,col])=>({y:gy(d.goals[k]),txt:shortM(d.goals[k])+" "+(only1?"Goal":k[0].toUpperCase()+k.slice(1)),col,w:600,fs:9}));
+    labels.push({y:ly,txt:fmtK(run)+" Projected",col:"var(--ink)",w:700,fs:11});
+    labels.sort((a,b)=>a.y-b.y);
+    labels.forEach((l,i)=>{ if(i&&l.y-labels[i-1].y<14) l.y=labels[i-1].y+14; });
+    labels.forEach(l=>{ s+=`<text x="${gx(11)+12}" y="${l.y+3}" style="fill:${l.col};font-weight:${l.w};font-size:${l.fs}px">${l.txt}</text>`; });
+    document.getElementById("goalChart").innerHTML=s;
+  }
+
+  /* run rate — trailing mean of projected collections, annualised.
+     The window is the user's choice, so this lives in its own function and
+     re-runs on change rather than forcing a full dashboard re-render. */
+  RRDATA=d;
+  renderRunRate(d);
+  renderRest(d);
+}
+
+let RRDATA=null;
+const RR_KEY="hub.analytics.runrate.window";
+const rrWindow=()=>{
+  const v=parseInt(localStorage.getItem(RR_KEY),10);
+  return [1,3,6,12].includes(v)?v:3;
+};
+function renderRunRate(d){
+  {
+    // complete months only; older blobs without `elapsed` fall back to months with money in them
+    const el=Math.max(1,Math.min(12,d.elapsed||d.collected.filter(v=>v>0).length));
+    const want=rrWindow();
+    // a 6- or 12-month window early in the year would average months that
+    // haven't happened, so it's clamped to what has actually elapsed
+    const win=Math.min(want,el);
+    const avg3=d.projected.slice(el-win,el).reduce((a,b)=>a+b,0)/win;
+    const rr=avg3*12;
+
+    const sel=document.getElementById("rrWin"); if(sel) sel.value=String(want);
+    const sub=document.getElementById("rrSub");
+    if(sub) sub.textContent = win===1
+      ? "what a full year looks like at last month's pace"
+      : `what a full year looks like at the pace of the last ${win} months`
+        + (win<want ? ` (only ${win} finished so far)` : "");
+
+    document.getElementById("rrStats").innerHTML=`
+      <div class="rrstat"><b>${fmtK(Math.round(rr))}</b><span>Yearly pace</span></div>
+      <div class="rrstat"><b>${fmtK(Math.round(avg3))}</b><span>Average month, ${d.months[el-win]} to ${d.months[el-1]}</span></div>
+      <div class="rrstat"><b>${win}</b><span>month${win>1?"s":""} averaged</span></div>`;
+
+    // the same calculation walked month by month: each point is that month's
+    // trailing mean over the chosen window, annualised
+    const roll=[];
+    for(let i=0;i<el;i++){const w=Math.min(win,i+1);
+      roll.push(d.projected.slice(i-w+1,i+1).reduce((a,b)=>a+b,0)/w*12);}
+
+    const W4=1180,H4=260,qL=64,qR=120,qB=28,qT=14;
+    const max4=Math.max(...roll)*1.15;
+    const qx=i=>qL+i*(W4-qL-qR)/11;
+    const qy=v=>H4-qB-(v/max4)*(H4-qB-qT);
+    let r="";
+    for(let i=0;i<=4;i++){const gv=max4/4*i,yy=qy(gv);
+      r+=`<line x1="${qL}" y1="${yy}" x2="${W4-qR+30}" y2="${yy}" style="stroke:var(--gridline)"/>
+          <text x="${qL-8}" y="${yy+3}" text-anchor="end">${fmtK(Math.round(gv))}</text>`;}
+    d.months.forEach((mo,i)=>{r+=`<text x="${qx(i)}" y="${H4-8}" text-anchor="middle">${mo}</text>`;});
+    const rp=roll.map((v,i)=>[qx(i),qy(v)]);
+    r+=`<path d="${rp.map((p,i)=>(i?"L":"M")+p[0]+","+p[1]).join(" ")} L${rp[rp.length-1][0]},${H4-qB} L${rp[0][0]},${H4-qB} Z" style="fill:var(--gridline)"/>`;
+    r+=`<path d="${rp.map((p,i)=>(i?"L":"M")+p[0]+","+p[1]).join(" ")}" fill="none" style="stroke:var(--ink)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+    rp.forEach(([px,py])=>{r+=`<circle cx="${px}" cy="${py}" r="3.5" style="fill:var(--frost);stroke:var(--ink)" stroke-width="2"/>`;});
+    const [rx,ry]=rp[rp.length-1];
+    r+=`<circle cx="${rx}" cy="${ry}" r="5.5" style="fill:var(--ink);stroke:var(--frost)" stroke-width="2.5"/>
+        <text x="${rx+10}" y="${ry-10}" style="fill:var(--ink);font-weight:700;font-size:12px">${fmtK(Math.round(rr))}</text>`;
+    document.getElementById("runrateChart").innerHTML=r;
+  }
+}
+
+function renderRest(d){
+  const tot=d.industries.reduce((a,[,v])=>a+v,0);
+  /* services (dark card) */
+  const smax=Math.max(...d.services.map(x=>x[1]));
+  document.getElementById("services").innerHTML=d.services.slice(0,6).map(([n,v])=>`
+    <div class="prow"><div class="pt"><span>${n}</span><b>${v}</b></div>
+    <div class="bar"><i style="width:${v/smax*100}%"></i></div></div>`).join("");
+
+  /* split: real estate share, then the rest of the industry mix */
+  const re=(d.industries.find(x=>x[0]==="Real Estate")||[,0])[1]/tot;
+  document.getElementById("ringsBottom").innerHTML=`
+    <div class="ringbox">${ringSVG(re,100,10)}<div class="ringv">${Math.round(re*100)}%</div><div class="ringl">Real Estate</div></div>
+    <div class="ringbox">${ringSVG(1-re,100,10)}<div class="ringv">${Math.round((1-re)*100)}%</div><div class="ringl">Everything else</div></div>`;
+  document.getElementById("indBars").innerHTML=d.industries.filter(([n])=>n!=="Real Estate").slice(0,3).map(([n,v])=>`
+    <div class="prow"><div class="pt"><span>${n}</span><b>${Math.round(v/tot*100)}%</b></div>
+    <div class="bar"><i style="width:${v/tot*100}%"></i></div></div>`).join("");
+
+  /* ranking */
+  document.getElementById("clientCount").textContent=d.clientRanking.length+" ranked";
+  document.getElementById("rank").innerHTML=d.clientRanking.map(([n,v],i)=>`
+    <div class="rrow"><span class="n">${String(i+1).padStart(2,"0")}</span>
+    <span class="nm">${n}</span><span class="amt">${fmt$(v)}</span></div>`).join("");
+}
+
+return {render};
+})();
+
+/* ── Books tab: the QuickBooks view (was the whole of financials.html) ── */
+const Books=(()=>{
 /* ── formatting ── */
 const fmt$=n=>"$"+Math.round(n).toLocaleString("en-US");
 const fmtK=n=>{
@@ -541,7 +1068,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 /* ── render ── */
 function render(d){
   const s=d.summary, el=d.elapsed||12;
-  document.getElementById("asof").textContent="QuickBooks · as of "+d.asOf;
+  ASOF.books="QuickBooks · as of "+d.asOf;
   document.getElementById("kpiPeriod").textContent="Jan 1 – "+d.asOf;
 
   /* KPIs */
@@ -646,7 +1173,7 @@ function render(d){
       <div class="prow"><div class="pt"><span>${n}</span><b>${fmtK(v)} · ${Math.round(v/t*100)}%</b></div>
       <div class="bar"><i style="width:${v/t*100}%"></i></div></div>`).join("");
     document.getElementById("ohStats").innerHTML=`
-      <div class="stat"><b>${pct(lab.rate||0)}</b><span>People, as % of revenue</span></div>
+      <div class="stat"><b>${pct(lab.rate||0)}</b><span>People cost, as a share of revenue</span></div>
       <div class="stat"><b>${pct(nl.rate||0)}</b><span>Everything else</span></div>`;
   }
 
@@ -658,17 +1185,17 @@ function render(d){
     if(c&&c.rows&&c.rows.length){
       document.getElementById("conBadge").textContent=c.count+" people";
       document.getElementById("conSub").textContent=
-        "of "+fmtK(c.accountTotal)+" contract labour";
+        "of "+fmtK(c.accountTotal)+" paid to contractors";
       const ok=c.complete, gap=c.unaccounted;
       document.getElementById("conRecon").innerHTML=
         `<div class="stats" style="margin-top:12px"><div class="stat" style="flex:1 1 100%">`+
         // exact dollars, not fmtK — this figure is the whole point of the card
-        `<b class="${ok?"up":"down"}">${ok?"All accounted for":fmt$(Math.abs(gap))+(gap>0?" unattributed":" over account")}</b>`+
+        `<b class="${ok?"up":"down"}">${ok?"All accounted for":fmt$(Math.abs(gap))+(gap>0?" not split yet":" over")}</b>`+
         `<span>${ok
-          ? "named contractors match the Contract labor account"
+          ? "every contractor payment is matched to a person"
           : (gap>0
-             ? "in Contract labor with no name against it"
-             : "named spend exceeds the Contract labor account")}</span></div></div>`;
+             ? "split comes from the "+esc(c.source||"contractor list")
+             : "more is listed by person than QuickBooks shows")}</span></div></div>`;
       const mx=Math.max(...c.rows.map(r=>r[1]),1);
       document.getElementById("conRows").innerHTML=c.rows.map(([n,v],i)=>`
         <div class="prow" style="margin-top:${i?13:14}px"><div class="pt"><span>${esc(n)}</span><b>${fmt$(v)} · ${Math.round(v/c.accountTotal*100)}%</b></div>
@@ -676,10 +1203,10 @@ function render(d){
     }else{
       // no export loaded — still show the total, and say exactly what unlocks the split
       document.getElementById("conBadge").textContent="not loaded";
-      document.getElementById("conSub").textContent="who the contract labour went to";
+      document.getElementById("conSub").textContent="what each contractor was paid";
       document.getElementById("conRecon").innerHTML=
         `<div class="stats" style="margin-top:12px"><div class="stat" style="flex:1 1 100%">`+
-        `<b>${fmt$(total)}</b><span>in Contract labor, not yet broken out by person</span></div></div>`;
+        `<b>${fmt$(total)}</b><span>paid to contractors, not yet split by person</span></div></div>`;
       // .note is a flex row (bullet + body), so the whole message must be a single
       // child — bare inline tags become sibling flex items and scatter the sentence
       document.getElementById("conRows").innerHTML=
@@ -835,6 +1362,78 @@ function render(d){
       ? notes.map(n=>`<div class="note">${esc(n)}</div>`).join("")
       : `<div class="note">Nothing flagged — the books read clean.</div>`;
   }
+}
+
+/* short vertical P&L: revenue down to net income, the five biggest expense
+   lines named and the rest rolled up. Every line is read from the payload,
+   and the roll-ups are differences, so the column always adds up. */
+function renderStatement(d){
+  const s=d.summary, inc=s.income||1;
+  const eb=(d.expenseBreakdown||[]).slice().sort((a,b)=>b[1]-a[1]);
+  const top=eb.slice(0,5), named=top.reduce((a,[,v])=>a+v,0);
+  const rest=s.expenses-named;
+  const neg=v=>"("+fmt$(Math.abs(v))+")";
+  const row=(cls,label,amt,isCost)=>`<div class="srow ${cls}"><span>${esc(label)}</span><span class="a">${isCost?neg(amt):fmt$(amt)}</span><span class="p">${(amt/inc*100).toFixed(1)}%</span></div>`;
+  document.getElementById("stmtPeriod").textContent="Jan 1 – "+d.asOf;
+  document.getElementById("stmtRows").innerHTML=
+    row("","Revenue",s.income)+
+    row("","Cost of sales",s.cogs,true)+
+    row("tot","Gross profit",s.grossProfit)+
+    top.map(([n,v])=>row("sub1",n,v,true)).join("")+
+    (rest>0.5?row("sub1","All other expenses",rest,true):"")+
+    row("tot","Total expenses",s.expenses,true)+
+    row("tot net","Net income",s.netIncome);
+}
+const _render=render;
+return {render:d=>{_render(d);renderStatement(d);}};
+})();
+
+/* ── Overview tab: the headline numbers from both sources, each labelled ── */
+function renderOverview(rev,fin){
+  const K=n=>{const a=Math.abs(n),s=n<0?"-":"";return a>=1e6?s+"$"+(a/1e6).toFixed(2)+"M":a>=1000?s+"$"+Math.round(a/1000)+"k":s+"$"+Math.round(a);};
+  const P=n=>Math.round(n*100)+"%";
+  const $=id=>document.getElementById(id);
+  const rs=rev.summary, fs=fin.summary, bs=fin.balanceSheet||{}, ar=fin.arAging||{}, oh=fin.overhead||{};
+  ASOF.overview="Deal Tracker · "+rev.asOf+"   ·   QuickBooks · "+fin.asOf;
+
+  $("ovSold").textContent=K(rs.projected);
+  $("ovSoldSub").innerHTML=`<b>${rs.clients} clients</b>`;
+  $("ovCollected").textContent=K(rs.collected);
+  $("ovCollectedSub").innerHTML=`<b>${P(rs.collected/rs.projected)} of sold · ${K(rs.outstanding)} outstanding</b>`;
+  $("ovNet").textContent=K(fs.netIncome);
+  $("ovNetSub").innerHTML=`<b>on ${K(fs.income)} booked</b>`;
+  $("ovMargin").textContent=(fs.netMargin*100).toFixed(1)+"%";
+  $("ovMarginSub").innerHTML=`<b>kept after all costs · ${(fs.grossMargin*100).toFixed(1)}% before overhead</b>`;
+  $("ovCash").textContent=K(bs.cash||0);
+  $("ovCashSub").innerHTML=`<b>${K(ar.total||0)} owed to you</b>`;
+
+  /* sold vs booked, month by month */
+  const W=760,H=260,pL=50,pB=26,pT=10,cw=(W-pL-10)/12;
+  const sold=rev.projected, booked=fin.monthlyIncome||[];
+  const max=Math.max(...sold,...booked,1);
+  const y=v=>H-pB-(v/max)*(H-pB-pT);
+  let g="";
+  for(let i=0;i<=4;i++){const gv=max/4*i,gy=y(gv);
+    g+=`<line x1="${pL}" y1="${gy}" x2="${W-8}" y2="${gy}" style="stroke:var(--gridline)"/>
+        <text x="${pL-6}" y="${gy+3}" text-anchor="end">${K(Math.round(gv))}</text>`;}
+  rev.months.forEach((mo,i)=>{
+    const x=pL+i*cw, bw=Math.min(16,cw/2-4), b=booked[i]||0;
+    g+=`<rect x="${x+cw/2-bw-2}" y="${y(sold[i])}" width="${bw}" height="${H-pB-y(sold[i])}" rx="5" style="fill:var(--bar2);stroke:var(--gridline)"/>`;
+    if(b>0) g+=`<rect x="${x+cw/2+2}" y="${y(b)}" width="${bw}" height="${H-pB-y(b)}" rx="5" style="fill:var(--ink)"/>`;
+    g+=`<text x="${x+cw/2}" y="${H-8}" text-anchor="middle">${mo}</text>`;
+  });
+  $("ovChart").innerHTML=g;
+
+  /* where the year stands */
+  const goal=(rev.goals&&rev.goals.moderate)||0;
+  const rows=[];
+  if(goal) rows.push(["Sold vs $"+(+(goal/1e6).toFixed(2))+"M goal",rs.projected/goal,P(rs.projected/goal)]);
+  rows.push(["Collected of sold",rs.collected/rs.projected,P(rs.collected/rs.projected)]);
+  if(oh.rate!==undefined) rows.push(["Overhead per revenue dollar",oh.rate,P(oh.rate)]);
+  if(ar.total) rows.push(["Receivables overdue",ar.overdue/ar.total,K(ar.overdue)+" · "+P(ar.overdue/ar.total)]);
+  $("ovRows").innerHTML=rows.map(([n,v,t])=>`
+    <div class="prow"><div class="pt"><span>${n}</span><b>${t}</b></div>
+    <div class="bar"><i style="width:${Math.max(0,Math.min(1,v))*100}%"></i></div></div>`).join("");
 }
 </script>
 

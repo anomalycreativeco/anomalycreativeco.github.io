@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """
-Resync the Studio Hub revenue dashboard (analytics.html) from the Excel Deal Tracker.
+Resync the Sales tab of the Studio Hub Financials window (financials.html) from the
+Excel Deal Tracker. The page holds two encrypted payloads; this script owns REV_BLOB
+and never touches FIN_BLOB (that one belongs to sync_financials.py).
 
 Every figure is derived from the raw deal rows on the "2026 ACTUAL" sheet — one row
 per deal — NOT from the "Analytics Dashboard" summary tab. That summary tab keeps
@@ -12,7 +14,7 @@ Rows whose service is "Reimbursement" are pass-through cost, not revenue, and ar
 dropped entirely — see EXCLUDE_SERVICES.
 
 The payload is encrypted with the dashboard passcode (AES-GCM / PBKDF2-SHA256,
-matching the WebCrypto code in the page) and written over the `const BLOB="..."` line.
+matching the WebCrypto code in the page) and written over the `const REV_BLOB="..."` line.
 
 The passcode is never stored in this repo. It is read from, in order:
   1. $HUB_KEY
@@ -22,9 +24,9 @@ Store it once with:
   security add-generic-password -a "$USER" -s anomaly-hub-key -w
 
 Usage:
-  python3 scripts/sync_revenue.py              # write analytics.html
+  python3 scripts/sync_revenue.py              # write financials.html
   python3 scripts/sync_revenue.py --dry-run    # print the payload, touch nothing
-  python3 scripts/sync_revenue.py --push       # write, commit analytics.html, push
+  python3 scripts/sync_revenue.py --push       # write, commit financials.html, push
 """
 
 import argparse
@@ -42,7 +44,7 @@ warnings.filterwarnings("ignore")
 
 # ── config ────────────────────────────────────────────────────────────────────
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PAGE = os.path.join(REPO, "analytics.html")
+PAGE = os.path.join(REPO, "financials.html")
 XLSX = "/Users/danielpan/Dropbox/Anomaly Creative LLC/Deal Tracker.xlsx"
 DEALS = "2026 ACTUAL"          # one row per deal — the source of truth
 SUMMARY = "Analytics Dashboard"  # hand-maintained; used only as a cross-check
@@ -62,13 +64,39 @@ REIMB_FLAG = 14                # "Reimbursement Flag" — cross-check only, see 
 # the service label instead and only use the flag to flag a disagreement.
 EXCLUDE_SERVICES = {"reimbursement"}
 
-# Yearly collection goals for the "projected vs goals" chart.
-GOALS = {"conservative": 800_000, "moderate": 1_000_000, "aggressive": 1_200_000}
+# Yearly collection goals for the "projected vs goals" chart. This repo is public,
+# so the figures are NOT kept here: they live in a private file outside the repo,
+# keyed by year, e.g. {"2026": {"conservative": ..., "moderate": ..., "aggressive": ...}}.
+# "moderate" is the headline goal (the "Road to" capsule). A year may carry only
+# some of the three; the page draws whichever are present.
+GOALS_FILE = os.path.expanduser("~/Dropbox/Anomaly Creative LLC/hub-private/goals.json")
+
+
+def goals_for(year):
+    try:
+        with open(GOALS_FILE, encoding="utf-8") as f:
+            g = json.load(f).get(str(year)) or {}
+    except (OSError, ValueError):
+        g = {}
+    if not g.get("moderate"):
+        sys.exit(f"No headline goal for {year} in {GOALS_FILE} "
+                 f'(expected {{"{year}": {{"moderate": <amount>}}}}).')
+    return {k: int(v) for k, v in g.items()
+            if k in ("conservative", "moderate", "aggressive") and v}
+
+
+def deals_sheet(wb):
+    """This year's "<year> ACTUAL" sheet once it exists, else the newest one there is."""
+    want = f"{dt.date.today().year} ACTUAL"
+    if want in wb.sheetnames:
+        return want
+    have = sorted(n for n in wb.sheetnames if re.fullmatch(r"\d{4} ACTUAL", n.strip()))
+    return have[-1] if have else DEALS
 
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
           "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
-PBKDF2_ITERS = 150_000  # must match analytics.html
+PBKDF2_ITERS = 150_000  # must match financials.html
 
 
 # ── passcode ──────────────────────────────────────────────────────────────────
@@ -94,7 +122,7 @@ def get_passcode() -> str:
 def gate_hash_from_page(html: str) -> str:
     m = re.search(r'const GATE_HASH="([0-9a-f]{64})"', html)
     if not m:
-        sys.exit("Could not find GATE_HASH in analytics.html.")
+        sys.exit("Could not find GATE_HASH in financials.html.")
     return m.group(1)
 
 
@@ -125,6 +153,7 @@ def reimb_flag_set(r):
 def build_payload():
     import openpyxl
     wb = openpyxl.load_workbook(XLSX, data_only=True)
+    DEALS = deals_sheet(wb)
     if DEALS not in wb.sheetnames:
         sys.exit(f'Sheet "{DEALS}" not found in {XLSX}')
 
@@ -199,7 +228,8 @@ def build_payload():
                            key=lambda x: -x[1]),
         "clientRanking": sorted(([k, round(v)] for k, v in by_client.items()),
                                 key=lambda x: -x[1]),
-        "goals": GOALS,
+        "year": year,
+        "goals": goals_for(year),
     }
 
     # cross-check against the hand-maintained summary tab and say so if they diverge
@@ -225,7 +255,7 @@ def build_payload():
     return payload, notes
 
 
-# ── crypto (mirrors the WebCrypto code in analytics.html) ─────────────────────
+# ── crypto (mirrors the WebCrypto code in financials.html) ─────────────────────
 def encrypt(payload: dict, passcode: str) -> str:
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     salt, nonce = os.urandom(16), os.urandom(12)
@@ -243,7 +273,7 @@ def decrypt(blob: str, passcode: str) -> dict:
 
 def previous_payload(html: str, passcode: str):
     """The payload currently published, so we can report what changed. None if unreadable."""
-    m = re.search(r'const BLOB="([^"]*)"', html)
+    m = re.search(r'const REV_BLOB="([^"]*)"', html)
     try:
         return decrypt(m.group(1), passcode) if m else None
     except Exception:
@@ -260,7 +290,7 @@ def run_rate(p):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true", help="print the payload, write nothing")
-    ap.add_argument("--push", action="store_true", help="commit analytics.html and push")
+    ap.add_argument("--push", action="store_true", help="commit financials.html and push")
     args = ap.parse_args()
 
     payload, notes = build_payload()
@@ -295,14 +325,14 @@ def main():
     if decrypt(blob, passcode) != payload:          # round-trip before we touch the page
         sys.exit("Encrypt/decrypt round-trip failed — refusing to write.")
 
-    new_html, n = re.subn(r'const BLOB="[^"]*"', 'const BLOB="' + blob + '"', html, count=1)
+    new_html, n = re.subn(r'const REV_BLOB="[^"]*"', 'const REV_BLOB="' + blob + '"', html, count=1)
     if n != 1:
-        sys.exit("Could not locate the BLOB line in analytics.html.")
+        sys.exit("Could not locate the BLOB line in financials.html.")
     with open(PAGE, "w", encoding="utf-8") as f:
         f.write(new_html)
 
     s = payload["summary"]
-    print(f"analytics.html resynced — as of {payload['asOf']}: "
+    print(f"financials.html resynced — as of {payload['asOf']}: "
           f"${s['collected']:,} collected of ${s['projected']:,} projected, "
           f"{s['clients']} clients, {payload['elapsed']} months elapsed.")
     print(f"run rate: ${avg:,.0f} x 12 = ${rr:,.0f}")
@@ -319,10 +349,10 @@ def main():
 
     if args.push:
         git = ["git", "-C", REPO]
-        if not subprocess.run(git + ["diff", "--quiet", "--", "analytics.html"]).returncode:
-            print("No change to analytics.html — nothing to push.")
+        if not subprocess.run(git + ["diff", "--quiet", "--", "financials.html"]).returncode:
+            print("No change to financials.html — nothing to push.")
             return
-        subprocess.run(git + ["add", "analytics.html"], check=True)
+        subprocess.run(git + ["add", "financials.html"], check=True)
         subprocess.run(
             git + ["commit", "-m", f"Revenue dashboard: resync from Deal Tracker ({payload['asOf']})"],
             check=True,
