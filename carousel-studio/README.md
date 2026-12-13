@@ -64,8 +64,8 @@ stills stacked per slide, one transcript line on each. Slides only: no captions 
    Decline drops a carousel; its reasons teach the grader.
 8. **Upload and tell Slack** (M3). Into the client's output folder, one folder per carousel named
    by topic, files `topic-01.png …`. One Slack message per batch, headed "Carousel Studio · client",
-   in the studio-wide notifications channel (#api-notifications; client settings → Slack, where
-   emptying it falls back to each client's own channel). A refused post is kept, retried every few
+   in the studio's Slack channel (one setting for every hub app: hub gear → Settings → Connections;
+   client settings → Slack can switch Carousel Studio to each client's own channel instead). A refused post is kept, retried every few
    minutes, and its reason shows under Review.
 
 ## Checks
@@ -109,10 +109,8 @@ full-size slides 90 days after upload. The runner only deletes inside its own wo
    `scripts/firestore-carousels.rules` inside `match /databases/{database}/documents { ... }`,
    keep everything already there, Publish.
 3. **Anthropic API key.** console.anthropic.com → API keys → Create key. Copy it.
-4. **Slack bot token.** api.slack.com/apps → Create New App → From scratch, "Carousel Studio",
-   the Anomaly workspace → OAuth & Permissions → Bot Token Scopes: `chat:write` and
-   `chat:write.public` (posts in public client channels without an invite) → Install to
-   Workspace → copy the Bot User OAuth Token (`xoxb-…`).
+4. **Slack and Frame.io.** Nothing to do. Both go through the hub's shared connection
+   (`shared-connection/README.md`); the runner connects the Mac itself once it is signed in.
 
 **On the M3**
 5. Get the code: in Terminal,

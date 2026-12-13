@@ -88,7 +88,7 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 9pt; b
       <div><div class="k">Walkthrough</div><div class="v">Monday team meeting</div><div class="v2">October 5, 2026</div></div>
       <div><div class="k">Time needed</div><div class="v">About 15 minutes per editor</div><div class="v2">Once, on the Mac that holds your shoot folders</div></div>
     </div>
-    <p class="cover-intro">MLS Studio turns a shoot folder into a finished delivery: AutoHDR edits the photos, a High Res set and an MLS set under 4&nbsp;MB land in the client's Frame.io folder, the client gets a share link, and #api-notifications hears about it. It lives in the Studio Hub under Post-Production. This document walks through the one-time setup on your Mac, a practice run, and what day-to-day use looks like. The values you need to paste are on the last page.</p>
+    <p class="cover-intro">MLS Studio turns a shoot folder into a finished delivery: AutoHDR edits the photos, a High Res set and an MLS set under 4&nbsp;MB land in the client's Frame.io folder, the client gets a share link, and the studio's Slack channel hears about it. It lives in the Studio Hub under Post-Production. This document walks through the one-time setup on your Mac, a practice run, and what day-to-day use looks like. The values you need to paste are on the last page.</p>
     <div class="confidential">Internal. The last page holds studio credentials; keep this file out of shared channels.</div>
   </div>
   <div class="foot">
@@ -134,15 +134,12 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 9pt; b
     <div class="pillar block">
       <div class="n">3</div>
       <div>
-        <div class="sub">Frame.io <span class="tag">3 min</span></div>
+        <div class="sub">Frame.io and Slack <span class="tag">no setup</span></div>
         <ol>
-          <li>Settings → <em>Frame.io</em>. Leave <strong>OAuth Web App</strong> selected.</li>
-          <li>Paste the <strong>Adobe client ID</strong> and <strong>client secret</strong> from the last page. Press <strong>Connect Frame.io</strong> — Adobe's sign-in opens in a new tab; finish it there, then come back to MLS Studio.</li>
-          <li>Adobe asks you to sign in: use <strong>the Adobe ID tied to your Frame.io seat</strong>, then approve. If Adobe says <em>“contact the application developer to gain access to Project …”</em>, your email is not yet on the app's beta-user list; tell Daniel and try again a few minutes after he adds it.</li>
-          <li>A page warns the connection is not private. That is MLS Studio on your own Mac. Safari: <em>Show Details → visit this website</em>. Chrome: <em>Advanced → Proceed to localhost</em>. This happens once.</li>
-          <li>Back in MLS Studio press <strong>Test Frame.io</strong>: your name and “1 account”.</li>
+          <li>Open the <strong>Studio Hub</strong> in Chrome, signed in with your studio Google account, then <strong>Post → MLS Studio</strong>.</li>
+          <li>That is all. The first time you do this, your Mac connects itself to the studio's Frame.io and Slack. In MLS Studio's Settings, <em>Frame.io and Slack</em> then reads “Connected through the Studio Hub”.</li>
         </ol>
-        <div class="warn"><strong>Test says 0 accounts?</strong> You signed in with a different Adobe ID. Press Disconnect, Connect again, and pick the one on your Frame.io seat.</div>
+        <div class="warn"><strong>Still says “Not connected yet”?</strong> You opened MLS Studio at localhost instead of inside the Studio Hub, or the hub is signed in with a personal Google account. Open it from the hub with your studio account.</div>
       </div>
     </div>
   </div>
@@ -160,14 +157,13 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 9pt; b
     <span class="lbl">Setup · Steps 4–5</span>
   </div>
   <div class="content">
-    <h2>Slack, then a practice run</h2>
+    <h2>The hub card, then a practice run</h2>
 
     <div class="pillar block">
       <div class="n">4</div>
       <div>
-        <div class="sub">Slack, then Save <span class="tag">1 min</span></div>
+        <div class="sub">Studio Hub card, then Save <span class="tag">1 min</span></div>
         <ol>
-          <li>Settings → <em>Slack</em>. Paste the <strong>webhook URL</strong> from the last page. Press <strong>Send a test message</strong>; a line appears in #api-notifications.</li>
           <li>Settings → <em>Studio Hub</em>. Paste the <strong>Studio Hub key</strong> from the last page and press <strong>Test hub</strong>. From then on your jobs show on the hub's home page as they run.</li>
           <li>Press <strong>Save</strong>.</li>
         </ol>
@@ -183,7 +179,7 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 9pt; b
           <li><strong>Choose folder…</strong> and pick it. Name it with the three fields: Client <strong>Test</strong>, Address your first name, Shoot type <strong>MLS</strong>.</li>
           <li>Step 2 on the page: switch to <strong>Finished photos — skip HDR</strong>.</li>
           <li>Step 3: in the Frame.io browser click <strong>Studio Hub Tests</strong>. The folder you are standing in is the output folder.</li>
-          <li>Press <strong>Run</strong>. About a minute later the job card says Done, with links to the local folders, the Frame.io folder and the client share link, and #api-notifications gets the note.</li>
+          <li>Press <strong>Run</strong>. About a minute later the job card says Done, with links to the local folders, the Frame.io folder and the client share link, and the studio's Slack channel gets the note.</li>
         </ol>
       </div>
     </div>
@@ -225,8 +221,6 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 9pt; b
     <div class="qa block"><div class="q">The hub card says “MLS Studio isn't running on this Mac”</div><div class="a">It only runs while the Terminal window is open. Run the install line again. Chrome may ask once to allow the site to reach your local network; allow it.</div></div>
     <div class="qa block"><div class="q">A “Restart needed” banner at the top of the page</div><div class="a">The page is newer than the server behind it. Ctrl-C in Terminal, run the start line again, reload.</div></div>
     <div class="qa block"><div class="q">The folder shows fewer photos than it holds</div><div class="a">Videos and other non-photo files are left out on purpose; the scan line lists them. Subfolders are ignored, so run each shoot folder on its own.</div></div>
-    <div class="qa block"><div class="q">The certificate warning has no “proceed” option</div><div class="a">Safari hides it under Show Details; Chrome under Advanced. If a managed browser blocks it, open the address in Safari.</div></div>
-    <div class="qa block"><div class="q">Adobe says “invalid redirect_uri” when connecting</div><div class="a">Nothing on your side; the studio's Adobe credential needs the redirect address <code>https://localhost:8766/callback</code>. Tell Daniel.</div></div>
     <div class="qa block"><div class="q">The AutoHDR test fails</div><div class="a">Usually a stray space at the end of a pasted value. A failed test stores nothing, so paste again and retry.</div></div>
   </div>
   <div class="foot">
@@ -244,25 +238,12 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 9pt; b
   </div>
   <div class="content">
     <h2>Values to paste</h2>
-    <div class="private"><strong>Treat this page like a password.</strong> These values let anyone spend the studio's AutoHDR credits and post to Slack. Share this file by direct message or 1Password, never in a channel or a shared drive. The Adobe sign-in itself is personal and is not on this page.</div>
+    <div class="private"><strong>Treat this page like a password.</strong> These values let anyone spend the studio's AutoHDR credits. Share this file by direct message or 1Password, never in a channel or a shared drive.</div>
 
     <div class="sub">Settings → AutoHDR API app</div>
     <div class="kv">
       <div class="k">Client ID</div><div class="v {{AH_ID_CLASS}}">{{AUTOHDR_CLIENT_ID}}</div>
       <div class="k">Client secret</div><div class="v {{AH_SECRET_CLASS}}">{{AUTOHDR_CLIENT_SECRET}}</div>
-    </div>
-
-    <div class="sub" style="margin-top:14pt">Settings → Frame.io (OAuth Web App)</div>
-    <div class="kv">
-      <div class="k">Client ID</div><div class="v {{FIO_ID_CLASS}}">{{FRAMEIO_CLIENT_ID}}</div>
-      <div class="k">Client secret</div><div class="v {{FIO_SECRET_CLASS}}">{{FRAMEIO_CLIENT_SECRET}}</div>
-      <div class="k">Redirect URI</div><div class="v">https://localhost:8766/callback</div>
-    </div>
-    <p class="note">The ID and secret are the studio's and are the same for everyone. Sign in with your own Adobe ID when Adobe asks.</p>
-
-    <div class="sub" style="margin-top:14pt">Settings → Slack</div>
-    <div class="kv">
-      <div class="k">Webhook URL</div><div class="v {{SLACK_CLASS}}">{{SLACK_WEBHOOK_URL}}</div>
     </div>
 
     <div class="sub" style="margin-top:14pt">Settings → Studio Hub</div>

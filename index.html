@@ -179,6 +179,22 @@ h1 .serif{color:var(--sage);font-size:1.04em}
 .anote{font-size:12px;color:var(--faint);margin-top:11px;line-height:1.5}
 .anote.err{color:var(--red)}
 .anote a{color:var(--sage)}
+/* settings window (gear): a centred popup, not a side sheet */
+#adminOvl .back{background:rgba(0,0,0,.68);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#adminOvl .panel{top:50%;left:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);width:min(880px,calc(100% - 40px));max-height:min(88vh,920px);border:1px solid var(--line);border-radius:24px;padding:34px 38px 30px;box-shadow:0 40px 120px rgba(0,0,0,.65)}
+#adminOvl.open .panel{animation:setIn .24s cubic-bezier(.2,.8,.2,1)}
+@keyframes setIn{from{opacity:0;transform:translate(-50%,-47%) scale(.985)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+#adminOvl .phead h2{font-size:30px}
+#adminList{display:grid;grid-template-columns:1fr 1fr;gap:0 22px;align-items:start}
+.scgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.scgrid .cmac{margin:0}
+.scchan{display:flex;gap:8px;align-items:center}
+.scchan input{flex:1}
+@media(max-width:700px){
+  #adminOvl .panel{top:0;left:0;transform:none;width:100%;height:100%;max-height:none;border:0;border-radius:0;padding:22px 18px;animation:none}
+  #adminList,.scgrid{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){#adminOvl.open .panel{animation:none}}
 /* connections (gear → Connections) */
 .cmac{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
 .cmac .ctop{display:flex;align-items:baseline;gap:8px;justify-content:space-between}
@@ -262,7 +278,7 @@ h1 .serif{color:var(--sage);font-size:1.04em}
       <span id="hubClock">—</span>
       <span class="sep">/</span>
       <button class="kbtn" id="kOpen" title="Jump anywhere (⌘K)"><kbd>⌘K</kbd><span>jump anywhere</span></button>
-      <button class="ibtn" id="gearBtn" title="Access and connections" aria-label="Access and connections" style="display:none">⚙</button>
+      <button class="ibtn" id="gearBtn" title="Settings" aria-label="Settings" style="display:none">⚙</button>
       <div class="uwrap">
         <button class="avatar" id="userChip" title="Account" aria-label="Account"><span id="uAvatar">·</span></button>
         <div class="umenu" id="uMenu"></div>
@@ -337,7 +353,7 @@ h1 .serif{color:var(--sage);font-size:1.04em}
   <div class="back" data-aclose></div>
   <div class="panel">
     <div class="phead">
-      <div><div class="pkick" id="admKick">Founder · Access Control</div><h2 id="admTitle">Who sees what</h2>
+      <div><div class="pkick" id="admKick">Founder · Settings</div><h2 id="admTitle">Who sees what</h2>
         <div class="pdesc" id="admDesc">Per platform: everyone on the team, managers &amp; admins, only you, or specific emails. Contractors you send direct links to are unaffected.</div></div>
       <button class="pclose" data-aclose>✕</button>
     </div>
@@ -348,7 +364,25 @@ h1 .serif{color:var(--sage);font-size:1.04em}
     <div class="anote" id="adminNote"></div>
     </div>
     <div id="admConn" hidden>
-      <div class="pdesc" style="margin:0 0 14px">Keys and sign-ins every hub app uses (Claude, Frame.io, Slack), per studio Mac. Keys you send are sealed in this browser so only that Mac can open them; the hub only ever sees whether each one works.</div>
+      <div class="scgrid">
+        <div class="cmac">
+          <div class="ctop"><b>Slack</b><span class="anote" style="margin:0" id="scSlackWho"></span></div>
+          <div class="crow"><span class="cdot" id="scSlackDot"></span><span class="cd" id="scSlack">Checking…</span></div>
+          <div class="cform"><label for="scChan">Channel every hub app posts to</label>
+            <div class="scchan"><input type="text" id="scChan" autocomplete="off" spellcheck="false" placeholder="#channel"><button class="cbtn" id="scChanSave">Save</button></div></div>
+          <div class="anote" id="scChanNote"></div>
+        </div>
+        <div class="cmac">
+          <div class="ctop"><b>Frame.io</b><span class="anote" style="margin:0" id="scFioWho"></span></div>
+          <div class="crow"><span class="cdot" id="scFioDot"></span><span class="cd" id="scFio">Checking…</span></div>
+          <div class="anote" id="scFioNote"></div>
+        </div>
+      </div>
+      <div class="cmac" style="margin-top:12px">
+        <div class="ctop"><b>Connected Macs</b><button class="cbtn" id="scRefresh">Check again</button></div>
+        <div id="scKeys"><div class="anote">Loading…</div></div>
+      </div>
+      <details style="margin-top:16px"><summary class="anote" style="cursor:pointer;margin:0">Per-Mac keys (the older Studio Connections setup)</summary>
       <div id="connMacs"><div class="anote">Loading…</div></div>
       <div class="cform" style="border-top:1px solid var(--line);margin-top:16px;padding-top:6px">
         <label for="cAnthropic">Claude API key</label><input type="password" id="cAnthropic" autocomplete="off" placeholder="sk-ant-…">
@@ -359,6 +393,7 @@ h1 .serif{color:var(--sage);font-size:1.04em}
         <button class="asave" id="connSend">Send to selected Macs</button>
         <div class="anote" id="connNote">Leave a box empty to keep what each Mac has.</div>
       </div>
+      </details>
     </div>
     <div class="anote" style="border-top:1px solid var(--line);margin-top:16px;padding-top:14px">
       Source ·
@@ -379,7 +414,7 @@ const auth=getAuth(app), db=getFirestore(app);
 const AUTH_USER={get getIdToken(){return auth.currentUser?(()=>auth.currentUser.getIdToken()):null;}};
 
 /* Bump on every deploy. GitHub Pages caches at the edge for ~10 minutes. */
-const APP_VERSION="3.3.1", APP_BUILD="2026-12-13";
+const APP_VERSION="3.4.0", APP_BUILD="2026-12-13";
 
 const esc=v=>String(v==null?"":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const cap=s=>{s=String(s||"").trim();return s?s.charAt(0).toUpperCase()+s.slice(1):"";};
@@ -1095,14 +1130,54 @@ document.getElementById("adminSave").onclick=async()=>{
 let CONN_MACS=[], connUnsub=null, connTimer=null;
 const CONN_ROWS=[["hub","Studio Hub"],["claude","Claude"],["frameio","Frame.io"],["slack","Slack"]];
 const CONN_NAMES={anthropic_api_key:"Claude API key",slack_bot_token:"Slack bot token",frameio_client_id:"Frame.io client ID",frameio_client_secret:"Frame.io client secret",frameio_code:"Frame.io sign-in",check:"check"};
-const ADM_HEAD={access:["Founder · Access Control","Who sees what","Per platform: everyone on the team, managers &amp; admins, only you, or specific emails. Contractors you send direct links to are unaffected."],
-  conn:["Founder · Connections","Studio Macs","Claude, Frame.io and Slack for every hub app, set once per Mac from here."]};
+const ADM_HEAD={access:["Founder · Settings","Who sees what","Per platform: everyone on the team, managers &amp; admins, only you, or specific emails. Contractors you send direct links to are unaffected."],
+  conn:["Founder · Settings","Connections","One Slack connection and one Frame.io sign-in, shared by every hub app."]};
 function admTab(t){
   document.querySelectorAll("#admTabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));
   document.getElementById("admAccess").hidden=t!=="access"; document.getElementById("admConn").hidden=t!=="conn";
   const h=ADM_HEAD[t]; document.getElementById("admKick").textContent=h[0]; document.getElementById("admTitle").textContent=h[1]; document.getElementById("admDesc").innerHTML=h[2];
-  if(t==="conn") watchConn();
+  if(t==="conn"){ loadShared(); watchConn(); }
 }
+
+/* ───────── shared connection: one Slack + one Frame.io sign-in for every hub app (shared-connection/README.md) ───────── */
+async function scCall(path,body){
+  const idt=await auth.currentUser.getIdToken();
+  const r=await fetch(FIO_BRIDGE+path,{method:body?"POST":"GET",headers:{Authorization:"Bearer "+idt,"X-Studio-App":"hub",...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(r.status===404?"The shared connection isn't switched on yet.":(j.message||j.error||("HTTP "+r.status)));
+  return j;
+}
+const scSet=(id,txt)=>{document.getElementById(id).textContent=txt;};
+const scDot=(id,ok)=>{document.getElementById(id).className="cdot "+(ok?"ok":"bad");};
+async function loadShared(){
+  const $=id=>document.getElementById(id);
+  try{
+    const s=await scCall("/connect/status");
+    scDot("scSlackDot",s.slack.ok); scSet("scSlack",s.slack.ok?"Connected":(s.slack.detail||"Not connected")); scSet("scSlackWho",s.slack.ok?(s.slack.bot||"")+" · "+(s.slack.team||""):"");
+    scDot("scFioDot",s.frameio.ok); scSet("scFio",s.frameio.ok?"Connected":(s.frameio.detail||"Not connected")); scSet("scFioWho",s.frameio.ok?(s.frameio.user||""):"");
+    scSet("scFioNote",s.frameio.renewedAt?"Sign-in renewed "+connAgo(s.frameio.renewedAt):"");
+    if(document.activeElement!==$("scChan")) $("scChan").value=s.settings.slack_channel||"";
+  }catch(e){
+    scDot("scSlackDot",false); scDot("scFioDot",false); scSet("scSlack",e.message); scSet("scFio",e.message);
+  }
+  try{
+    const k=(await scCall("/connect/keys")).keys||[];
+    $("scKeys").innerHTML=k.length?k.map(x=>`<div class="crow"><span class="cdot ok"></span><span class="cd"><span style="color:var(--ink)">${esc(x.mac||"A Mac")}</span> · ${esc(x.email||"")} · ${esc(x.app||"")} · ${connAgo(x.at)}</span><button class="cbtn" data-revoke="${esc(x.id)}">Remove</button></div>`).join("")
+      :`<div class="anote">None yet. A Mac connects itself the first time a signed-in team member opens a hub app on it.</div>`;
+  }catch(e){ $("scKeys").innerHTML=`<div class="anote err">${esc(e.message)}</div>`; }
+}
+document.getElementById("scRefresh").onclick=loadShared;
+document.getElementById("scChanSave").onclick=async()=>{
+  const note=document.getElementById("scChanNote");
+  try{ const r=await scCall("/connect/settings",{slack_channel:document.getElementById("scChan").value.trim()}); document.getElementById("scChan").value=r.slack_channel; note.className="anote"; note.textContent="Saved. Every hub app posts to "+r.slack_channel+" from now on."; }
+  catch(e){ note.className="anote err"; note.textContent=e.message; }
+};
+document.getElementById("scKeys").onclick=async e=>{
+  const b=e.target.closest("[data-revoke]"); if(!b) return;
+  if(b.dataset.sure!=="1"){ b.dataset.sure="1"; b.textContent="Remove this Mac?"; return; }
+  b.disabled=true;
+  try{ await scCall("/connect/keys",{revoke:b.dataset.revoke}); loadShared(); }catch(err){ b.textContent=err.message; }
+};
 document.getElementById("admTabs").onclick=e=>{const b=e.target.closest("button[data-t]");if(b) admTab(b.dataset.t);};
 function connAgo(ms){const m=Math.round((Date.now()-(ms||0))/60000);return !ms?"never":m<1?"just now":m<60?m+" min ago":m<1440?Math.round(m/60)+" h ago":Math.round(m/1440)+" d ago";}
 function watchConn(){

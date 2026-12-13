@@ -38,57 +38,32 @@ built on (`external.realestatephotoediting.com/v1`), under your account's credit
 app at <https://new.autohdr.com/api> and paste its client ID + secret into Settings, then press
 *Test AutoHDR*. The app asks for the `photoshoots:read photoshoots:write images:edit` scopes.
 
-**Frame.io.** Frame.io V4 authenticates through Adobe. In
-<https://developer.adobe.com/console> (signed in with the same Adobe ID you use for next.frame.io)
-create a project, add the **Frame.io API**, and choose **OAuth Web App**:
-
-- Default redirect URI: `https://localhost:8766/callback`
-- Redirect URI pattern: `https://localhost:8766/callback$`
-
-**Who can sign in.** An OAuth Web App credential starts "In Development", and Adobe only lets the
-emails on its **Beta users** list sign in; everyone else sees *"Please contact the application
-developer to gain access to Project …"* on Adobe's page. For every new editor: Developer Console →
-the project → Credentials → OAuth Web App → **Beta users** → add the email of the Adobe ID they use
-for Frame.io → Save; it syncs within a few minutes. No review is needed for this. (Promoting the
-credential to production would open it to any Adobe ID but needs Adobe approval.)
-
-Adobe only accepts `https` redirect URIs, even on localhost, so the page runs a second listener on
-port 8766 with a self-signed certificate (generated once into
-`~/Library/Application Support/Anomaly Studio Hub/mls-studio/tls/`). The browser warns once
-during sign-in; proceed, it is this app on your own Mac. Paste the client ID + secret into
-Settings, press *Connect Frame.io* (Adobe's sign-in opens in a new tab), sign in there, come back and press *Test Frame.io*.
+**Frame.io and Slack.** Nothing to set up on the Mac. Both go through the Studio Hub's shared
+connection (`shared-connection/README.md`): the first time MLS Studio is opened inside the Studio
+Hub by a signed-in team member, the Mac gets its own studio key (Keychain service
+`anomaly-studio-hub.connect`) and from then on uploads run as the studio's Frame.io account and
+delivery notes go to the studio's Slack channel. That channel is one setting in the hub (gear,
+Settings, Connections). A Mac that has not connected yet falls back to its own Adobe sign-in if it
+still has one from before 1.23, and skips the Slack note.
 
 Picking the output folder: the Deliver step shows a Frame.io-style browser (projects down the
 left, breadcrumb on top, folder tiles and file thumbnails) with a Finder-style **Columns** toggle.
 The folder you are in is the output folder. Or paste any `next.frame.io/project/…` project or
 folder link into the box above it and press Return; it resolves to that folder.
 
-*Server-to-Server* is only offered for Enterprise plans administered in the Adobe Admin
-Console. The option is kept in Settings for that case; on Pro/Team plans it will not appear in the
-Developer Console.
-
-**Why not the Frame.io connector in claude.ai?** That connector ("Frame.io (Pipedream)") talks to
-the legacy v2 API, which cannot see V4 accounts, so it always reports "no account IDs". It has been
-disabled. Claude sessions use `frameio_mcp.py` instead (below), and Frame.io's official MCP server
-is in private beta (request access in the forum thread "Introducing the Frame.io MCP Server").
-
 ## Slack delivery note
 
-After every Frame.io upload the job posts to Slack: shoot name, counts, destination path, looks
-used, links to the shoot folder / High Res / MLS, AutoHDR shoot id and credits. Set it up once in
-Settings → Slack with an incoming webhook for #api-notifications, where every studio tool reports
-(api.slack.com/apps → the Studio Hub app → Incoming Webhooks → Add New Webhook to Workspace →
-#api-notifications), or a bot token with `chat:write`
-plus a channel name. "Send a test message" posts a one-line check. A Slack failure is logged on
-the job card and never fails the delivery.
+After every Frame.io upload the job posts to the studio's Slack channel: shoot name, counts,
+destination path, looks used, links to the shoot folder / High Res / MLS, AutoHDR shoot id,
+credits and the editor's name. It goes through the hub's shared connection, so there is no Slack
+setting on the Mac beyond the on/off switch. A Slack failure is logged on the job card and never
+fails the delivery.
 
 ## Using it as a team
 
 Each editor runs the server on their own Mac (it has to see their local shoot folder) and does
-the Settings once: the studio's AutoHDR client ID/secret (all credits bill the studio account),
-their own Adobe sign-in for Frame.io (their Adobe ID must be a member of the Anomaly Creative
-Frame.io account **and** be listed as a beta user of the studio's Adobe app — see below), and the
-shared Slack webhook. Everything stays in that Mac's Keychain. Keep the
+the Settings once: the studio's AutoHDR client ID/secret (all credits bill the studio account).
+Frame.io and Slack need nothing: the Mac connects itself when MLS Studio is opened in the hub. Keep the
 `mls-studio` folder in a shared location (the hub repo) so everyone runs the same version.
 
 ## Naming a shoot

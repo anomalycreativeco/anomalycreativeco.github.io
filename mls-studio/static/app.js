@@ -7,7 +7,7 @@
     picked: null, jobs: [], polling: null,
   };
 
-  const APP_VERSION = "1.22";
+  const APP_VERSION = "1.23";
   // theme: the hub passes ?theme=light|dark when it embeds the page; standalone it follows the system unless toggled
   const THEMES = ["auto", "light", "dark"], THEME_LABEL = { auto: "◐", light: "☀", dark: "☾" }, THEME_TITLE = { auto: "Theme: follows the system", light: "Theme: light", dark: "Theme: dark" };
   const params = new URLSearchParams(location.search);
@@ -15,7 +15,21 @@
   let theme = "auto"; try { theme = localStorage.getItem("mls.theme") || "auto"; } catch (e) {}
   if (params.get("theme") === "dark" || params.get("theme") === "light") theme = params.get("theme");
   if (params.get("embedded") === "1") document.body.classList.add("embedded");
-  window.addEventListener("message", (e) => { if (e.data && (e.data.theme === "dark" || e.data.theme === "light")) applyTheme(e.data.theme); });
+  // The Studio Hub page that embeds this one may hand over the signed-in person's sign-in token, once, so this Mac can
+  // get its own key for the studio's shared Frame.io + Slack connection. Only the hub's own pages are listened to.
+  const HUB_PAGES = ["https://anomalycreativeco.github.io", "http://localhost:8790", "http://127.0.0.1:8790"];
+  let enrolling = false;
+  window.addEventListener("message", async (e) => {
+    if (!e.data) return;
+    if (e.data.theme === "dark" || e.data.theme === "light") applyTheme(e.data.theme);
+    if (typeof e.data.studioToken === "string" && HUB_PAGES.includes(e.origin) && !enrolling && state.cfg && !state.cfg.studio_connected) {
+      enrolling = true;
+      try { const d = await api("POST", "/api/studio/enroll", { idToken: e.data.studioToken }); state.cfg = d.config; await loadConfig(); }
+      catch (err) { banner("Couldn't connect this Mac to the studio's Frame.io and Slack: " + esc(err.message)); }
+      enrolling = false;
+    }
+  });
+  const askHubForSignIn = () => { if (window.parent !== window) window.parent.postMessage({ mlsStudio: "sign-in?" }, "*"); };
   applyTheme(theme);
   $("btn-theme").onclick = () => { theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]; try { localStorage.setItem("mls.theme", theme); } catch (e) {} applyTheme(theme); };
   async function api(method, path, body) {
@@ -62,10 +76,11 @@
     if (c.dry_run) banner("<b>Dry run.</b> AutoHDR and Frame.io are simulated; nothing is uploaded and no credits are spent.", "flag");
     if (c.version !== APP_VERSION) { banner("<b>Restart needed.</b> This page is newer than the server behind it. In the terminal press Ctrl-C, run the start command again, then reload this page.", "flag"); return; }
     const ahReady = c.dry_run || (c.autohdr_client_id && c.secrets.autohdr_client_secret);
-    const fioReady = c.dry_run || (c.frameio_client_id && c.secrets.frameio_client_secret && (c.frameio_mode === "s2s" || c.secrets.frameio_connected));
+    const fioReady = c.dry_run || c.studio_connected || (c.frameio_client_id && c.secrets.frameio_client_secret && (c.frameio_mode === "s2s" || c.secrets.frameio_connected));
+    if (!c.studio_connected && !c.dry_run) askHubForSignIn();
     setDot("status-autohdr", ahReady ? null : false, "AutoHDR");
     setDot("status-frameio", fioReady ? null : false, "Frame.io");
-    const slackReady = c.secrets.slack_webhook_url || c.secrets.slack_bot_token;
+    const slackReady = c.studio_connected;
     setDot("status-slack", slackReady ? (c.slack_notify === false ? null : true) : false, "Slack" + (slackReady && c.slack_notify === false ? " · off" : ""));
     if (ahReady) loadModels().catch((e) => { setDot("status-autohdr", false, "AutoHDR"); banner("AutoHDR: " + esc(e.message) + ' — check <a href="#" id="open-settings-link">Settings</a>.'); });
     else banner('AutoHDR and Frame.io keys are not set up yet. Open <a href="#" id="open-settings-link">Settings</a> to add them (one time).');
@@ -463,9 +478,11 @@
     document.querySelector(`input[name=fio-mode][value=${c.frameio_mode || "user"}]`).checked = true;
     $("s-fio-id").value = c.frameio_client_id || ""; $("s-fio-secret").value = ""; $("s-fio-secret").placeholder = c.secrets.frameio_client_secret ? "•••••••• (saved in Keychain)" : "";
     $("s-limit").value = c.mls_limit_kb; $("s-hr-name").value = c.highres_folder_name; $("s-mls-name").value = c.mls_folder_name;
-    $("s-slack-webhook").value = ""; $("s-slack-webhook").placeholder = c.secrets.slack_webhook_url ? "•••••••• (saved in Keychain)" : "https://hooks.slack.com/services/…";
-    $("s-slack-token").value = ""; $("s-slack-token").placeholder = c.secrets.slack_bot_token ? "•••••••• (saved in Keychain)" : "xoxb-… with chat:write";
-    $("s-slack-channel").value = c.slack_channel || "#api-notifications"; $("s-slack-notify").checked = c.slack_notify !== false; $("s-slack-result").textContent = "";
+    $("s-slack-notify").checked = c.slack_notify !== false; $("s-studio-result").textContent = "";
+    $("s-studio-state").textContent = c.studio_connected
+      ? "Connected through the Studio Hub" + (c.studio_email ? " (" + c.studio_email + ")" : "") + ". Uploads go to Frame.io under the studio account and delivery notes go to the studio's Slack channel. There is nothing to set up on this Mac."
+      : "Not connected yet. Open MLS Studio inside the Studio Hub (Post, then MLS Studio) while signed in, and this Mac connects itself. Until then Slack notes are skipped and Frame.io uses this Mac's own sign-in below.";
+    $("s-fio-own").hidden = !!c.studio_connected;
     $("s-fio-result").textContent = c.frameio_shared ? "Connected through Studio Connections. Manage it in the Studio Hub: gear → Connections." : c.secrets.frameio_connected ? "Connected as a Frame.io user." : "";
     $("s-hub-key").value = ""; $("s-hub-key").placeholder = c.secrets.hub_sync_key ? "•••••••• (saved in Keychain)" : "from Daniel";
     $("s-editor-name").value = c.editor_name || ""; $("s-hub-sync").checked = c.hub_sync !== false; $("s-hub-result").textContent = "";
@@ -477,11 +494,11 @@
       autohdr_client_id: $("s-ah-id").value.trim(), autohdr_client_secret: $("s-ah-secret").value.trim(),
       frameio_mode: document.querySelector("input[name=fio-mode]:checked").value, frameio_client_id: $("s-fio-id").value.trim(), frameio_client_secret: $("s-fio-secret").value.trim(),
       mls_limit_kb: +$("s-limit").value || 3999, highres_folder_name: $("s-hr-name").value.trim() || "High Res", mls_folder_name: $("s-mls-name").value.trim() || "MLS",
-      slack_webhook_url: $("s-slack-webhook").value.trim(), slack_bot_token: $("s-slack-token").value.trim(), slack_channel: $("s-slack-channel").value.trim() || "#api-notifications", slack_notify: $("s-slack-notify").checked,
+      slack_notify: $("s-slack-notify").checked,
       hub_sync_key: $("s-hub-key").value.trim(), editor_name: $("s-editor-name").value.trim(), hub_sync: $("s-hub-sync").checked,
     };
     state.cfg = await api("POST", "/api/config", body);
-    $("s-ah-secret").value = ""; $("s-fio-secret").value = ""; $("s-slack-webhook").value = ""; $("s-slack-token").value = ""; $("s-hub-key").value = "";
+    $("s-ah-secret").value = ""; $("s-fio-secret").value = ""; $("s-hub-key").value = "";
     if (!silent) { $("settings").close(); await loadConfig(); }
   }
   $("btn-settings").onclick = openSettings;
@@ -513,10 +530,9 @@
       else { $("s-fio-result").innerHTML = `The browser blocked the sign-in tab. <a href="${url}" target="_blank" rel="noopener">Open the Adobe sign-in</a>, finish it there, then come back here.`; watchFrameioConnect(mark); }
     } catch (e) { if (tab) tab.close(); $("s-fio-result").textContent = e.message; }
   };
-  $("s-slack-test").onclick = async () => { $("s-slack-result").textContent = "Sending…"; try { await saveSettings(true); const d = await api("POST", "/api/slack/test"); $("s-slack-result").innerHTML = `<span class="ok">✓ posted via ${esc(d.via)} — check ${d.via === "webhook" ? "the channel this webhook was made for (the studio uses #api-notifications)" : esc($("s-slack-channel").value.trim() || "#api-notifications")}</span>`; } catch (e) { $("s-slack-result").innerHTML = `<span style="color:var(--bad)">${esc(e.message)}</span>`; } };
+  $("s-studio-test").onclick = async () => { $("s-studio-result").textContent = "Checking…"; try { const d = await api("POST", "/api/studio/test"); const bad = []; if (!d.slack.ok) bad.push("Slack: " + (d.slack.detail || "not connected")); if (!d.frameio.ok) bad.push("Frame.io: " + (d.frameio.detail || "not connected")); $("s-studio-result").innerHTML = bad.length ? `<span style="color:var(--bad)">${esc(bad.join(" · "))}</span>` : `<span class="ok">✓ Frame.io and Slack are both connected.</span>`; } catch (e) { $("s-studio-result").innerHTML = `<span style="color:var(--bad)">${esc(e.message)}</span>`; } };
   $("s-hub-test").onclick = async () => { $("s-hub-result").textContent = "Reporting…"; try { await saveSettings(true); const d = await api("POST", "/api/hub/test"); $("s-hub-result").innerHTML = `<span class="ok">✓ ${esc(d.message)}</span>`; } catch (e) { $("s-hub-result").innerHTML = `<span class="err">${esc(e.message)}</span>`; } };
   $("s-hub-clear").onclick = async () => { await api("POST", "/api/config", { hub_clear: true }); state.cfg = await api("GET", "/api/config"); openSettings(); $("s-hub-result").textContent = "Removed."; };
-  $("s-slack-clear").onclick = async () => { await api("POST", "/api/config", { slack_clear: true }); state.cfg = await api("GET", "/api/config"); openSettings(); $("s-slack-result").textContent = "Removed."; };
   $("s-fio-disconnect").onclick = async () => { await api("POST", "/api/config", { frameio_disconnect: true }); $("s-fio-result").textContent = "Disconnected."; state.cfg = await api("GET", "/api/config"); };
 
   // ---------------------------------------------------------------- wiring --

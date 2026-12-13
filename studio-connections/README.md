@@ -1,5 +1,10 @@
 # Studio Connections
 
+> **Superseded for Slack and Frame.io (2026-12-13).** Those two now go through the one
+> **shared connection** (`shared-connection/README.md`): no Mac holds a Slack token or a Frame.io
+> sign-in. What is described below still works where it is installed, but new apps must not use it
+> for Slack or Frame.io.
+
 One place per studio Mac for the keys and sign-ins every hub app uses: **Claude** (Anthropic API
 key), **Frame.io** (Adobe sign-in), **Slack** (bot token) and the **Studio Hub** itself (Google
 sign-in as an owner account). MLS Studio, Carousel Studio and any new app read them from here and

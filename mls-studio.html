@@ -106,7 +106,7 @@ a{color:var(--green-deep)}
     </div>
     <div class="row">
       <button class="btn primary" id="retry">Check again</button>
-      <span class="small">Setup for a new Mac (AutoHDR app, Adobe sign-in for Frame.io, Slack) is inside the app under Settings; the studio's step-by-step page is <a href="https://claude.ai/artifact/7Vghn539atfcdZo2jbs1h8" target="_blank" rel="noopener">Connecting Frame.io &amp; AutoHDR</a>.</span>
+      <span class="small">Setup for a new Mac (the AutoHDR key) is inside the app under Settings; Frame.io and Slack connect themselves when you open MLS Studio here; the studio's step-by-step page is <a href="https://claude.ai/artifact/7Vghn539atfcdZo2jbs1h8" target="_blank" rel="noopener">Connecting Frame.io &amp; AutoHDR</a>.</span>
     </div>
   </div>
 </div>
@@ -160,6 +160,20 @@ a{color:var(--green-deep)}
   window.addEventListener("storage",e=>{ if(e.key==="hub-theme"&&live) app.contentWindow.postMessage({theme:e.newValue||"light"},base); });
   check();
 })();
+</script>
+<script type="module">
+// Shared connection: a copy of MLS Studio that has no studio key yet asks this page for the signed-in person's
+// sign-in token, and trades it for its own key (shared-connection/README.md). Nothing is sent unless it asks.
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+const base="http://localhost:"+(new URLSearchParams(location.search).get("port")||"8765");
+const auth=getAuth(initializeApp({apiKey:"AIzaSyDqSNiF9EP_rV2rDRo1lf7IFqrKVPQ6tgw",authDomain:"anomaly-post-pipeline.firebaseapp.com",projectId:"anomaly-post-pipeline",appId:"1:657647176747:web:cee710794e2b04a3572e6e"}));
+let user=null; const ready=new Promise(r=>onAuthStateChanged(auth,u=>{user=u;r();}));
+addEventListener("message",async e=>{
+  if(e.origin!==base||!e.data||e.data.mlsStudio!=="sign-in?") return;
+  await ready; if(!user) return;
+  try{ document.getElementById("app").contentWindow.postMessage({studioToken:await user.getIdToken()},base); }catch(err){}
+});
 </script>
 </body>
 </html>

@@ -31,7 +31,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-APP_VERSION = "1.22"  # bump whenever a route changes so an open page can ask for a restart
+APP_VERSION = "1.23"  # bump whenever a route changes so an open page can ask for a restart
 PORT = int(os.environ.get("MLS_STUDIO_PORT", "8765"))
 CALLBACK_PORT = int(os.environ.get("MLS_STUDIO_CALLBACK_PORT", "8766"))  # HTTPS, Adobe requires https even on localhost
 DRY_RUN = os.environ.get("MLS_STUDIO_DRYRUN", "") not in ("", "0", "false") or "--dry-run" in sys.argv
@@ -58,6 +58,10 @@ IMS_AUTHORIZE_URL = "https://ims-na1.adobelogin.com/ims/authorize/v2"
 FRAMEIO_S2S_SCOPE = "openid AdobeID frame.s2s.all"
 FRAMEIO_USER_SCOPE = "openid email profile offline_access additional_info.roles"
 
+# --- Shared Connection: the Studio Hub's one Slack + Frame.io connection (shared-connection/README.md) ---
+STUDIO_CONNECT_URL = os.environ.get("STUDIO_CONNECT_URL") or "https://anomaly-frameio-bridge.weathered-bird-9848.workers.dev"
+STUDIO_KEYCHAIN = "anomaly-studio-hub.connect" + (".test" if os.environ.get("MLS_STUDIO_DATA_DIR") else "")
+
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".heic", ".tif", ".tiff"}
 RAW_EXTS = {".cr2", ".cr3", ".nef", ".arw", ".dng", ".raf", ".orf", ".rw2", ".pef"}
 ALL_EXTS = IMAGE_EXTS | RAW_EXTS
@@ -76,7 +80,7 @@ DEFAULT_CONFIG = {
     "highres_folder_name": "High Res",
     "mls_folder_name": "MLS",
     "slack_notify": True,             # post to Slack after a Frame.io delivery
-    "slack_channel": "#api-notifications",   # used with a bot token; a webhook already targets its channel
+    "studio_email": "",               # who connected this Mac to the hub's shared Slack + Frame.io connection
     "clients": [],                    # client names used before, newest first (suggestions for the naming fields)
     "shoot_types": [],                # shoot types typed by hand, on top of the standard list in the page
     "client_by_project": {},          # Frame.io project id -> the client name last used with it
@@ -150,6 +154,75 @@ def kc_set(key, value):
 def kc_delete(key):
     subprocess.run(["security", "delete-generic-password", "-s", KEYCHAIN_SERVICE, "-a", key],
                    capture_output=True)
+
+
+# ------------------------------------------------- Shared Connection (hub) --
+def studio_key():
+    """This Mac's key for the Studio Hub's shared Slack + Frame.io connection, or None. The Mac gets it by
+    itself the first time MLS Studio is opened inside the Studio Hub by a signed-in team member."""
+    r = subprocess.run(["security", "find-generic-password", "-s", STUDIO_KEYCHAIN, "-a", "studio_key", "-w"],
+                       capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
+
+
+def studio_call(method, path, json_body=None, timeout=120):
+    key = studio_key()
+    if not key:
+        raise ApiError("This Mac isn't connected to the studio's Frame.io and Slack yet. Open MLS Studio inside the Studio Hub once and it connects itself.")
+    return http_json(method, STUDIO_CONNECT_URL + path, {"X-Studio-Key": key, "X-Studio-App": "mls-studio"}, json_body, timeout=timeout)
+
+
+def studio_why(body):
+    if isinstance(body, dict) and isinstance(body.get("message") or body.get("error"), str):
+        return body.get("message") or body["error"]
+    return err_text(body)
+
+
+def studio_status():
+    st, body, _ = studio_call("GET", "/connect/status", timeout=30)
+    if st != 200:
+        raise ApiError("The studio's shared connection answered %s: %s" % (st, studio_why(body)), st, body)
+    return body
+
+
+def studio_enroll(id_token):
+    """The hub page hands over the signed-in person's ID token; the shared connection checks it and gives
+    this Mac its own key, which goes to the Keychain. Nothing is typed, nothing is kept in a file."""
+    if studio_key():
+        return False
+    cfg = get_config()
+    if not (cfg.get("editor_name") or "").strip():        # keep the name this Mac already shows on the hub
+        try:
+            keep = hub_identity(cfg)["name"]
+        except Exception:  # noqa
+            keep = ""
+    else:
+        keep = ""
+    mac = subprocess.run(["scutil", "--get", "ComputerName"], capture_output=True, text=True).stdout.strip() or "A studio Mac"
+    st, body, _ = http_json("POST", STUDIO_CONNECT_URL + "/connect/enroll",
+                            {"Authorization": "Bearer " + id_token, "X-Studio-App": "mls-studio"},
+                            {"mac": mac, "app": "mls-studio"}, timeout=30)
+    if st != 200 or not body.get("key"):
+        raise ApiError("Couldn't connect this Mac to the studio's Frame.io and Slack (%s): %s" % (st, studio_why(body)), st, body)
+    subprocess.run(["security", "add-generic-password", "-U", "-s", STUDIO_KEYCHAIN, "-a", "studio_key", "-w", body["key"]],
+                   check=True, capture_output=True)
+    with _lock:
+        cfg = get_config()
+        cfg["studio_email"] = body.get("email") or ""
+        if keep and keep != (os.environ.get("USER") or "editor"):
+            cfg["editor_name"] = keep
+        save_json(CONFIG_PATH, cfg)
+    _hub["identity"] = None
+    retire_own_slack()
+    log("Connected to the studio's shared Frame.io and Slack as %s." % (body.get("email") or "a studio account"))
+    return True
+
+
+def retire_own_slack():
+    """Slack goes through the shared connection now; this Mac's own webhook or token is no longer used."""
+    if studio_key():
+        kc_delete("slack_webhook_url")
+        kc_delete("slack_bot_token")
 
 
 class ApiError(Exception):
@@ -444,6 +517,10 @@ class FrameIO:
     def __init__(self, cfg):
         self.cfg = cfg
         self.mode = cfg.get("frameio_mode", "user")
+        self.shared = bool(studio_key())             # the Studio Hub's shared connection: no sign-in on this Mac
+        if self.shared:
+            self.sc, self.mode = None, "shared"
+            return
         self.sc = studio_connections() if self.mode == "user" else None
         if self.sc and self.sc.frameio_ready():      # the shared sign-in (Studio Connections)
             self.client_id, self.client_secret = self.sc.frameio_client_id(), "shared"
@@ -491,6 +568,17 @@ class FrameIO:
 
     def call(self, method, path, json_body=None, ok=(200, 201)):
         url = path if path.startswith("http") else FRAMEIO_API + path
+        if self.shared:
+            rel = url[len(FRAMEIO_API):]
+            for attempt in range(8):
+                st, body, hdrs = studio_call(method, "/fio" + rel, json_body)
+                if st == 429:
+                    time.sleep(min(int(hdrs.get("Retry-After", "3") or 3), 60))
+                    continue
+                if st in ok:
+                    return body
+                raise ApiError("Frame.io %s %s -> %s: %s" % (method, rel.split("?")[0], st, studio_why(body) if st in (401, 403, 502) else err_text(body)), st, body)
+            raise ApiError("Frame.io %s %s: still rate-limited after retries" % (method, rel.split("?")[0]))
         for attempt in range(8):
             st, body, hdrs = http_json(method, url, {"Authorization": "Bearer " + self.token()}, json_body)
             if st == 429:
@@ -846,11 +934,10 @@ def public_config():
         "autohdr_client_secret": bool(kc_get("autohdr_client_secret")),
         "frameio_client_secret": bool(kc_get("frameio_client_secret")),
         "frameio_connected": bool(kc_get("frameio_refresh_token")),
-        "slack_webhook_url": bool(kc_get("slack_webhook_url")),
-        "slack_bot_token": bool(kc_get("slack_bot_token")),
         "hub_sync_key": bool(kc_get("hub_sync_key")),
     }
-    sc = studio_connections()
+    cfg["studio_connected"] = bool(studio_key())     # the hub's shared Frame.io + Slack connection
+    sc = None if cfg["studio_connected"] else studio_connections()
     if sc and sc.frameio_ready():                    # Frame.io comes from Studio Connections
         cfg["frameio_shared"] = True
         cfg["frameio_client_id"] = cfg.get("frameio_client_id") or sc.frameio_client_id()
@@ -941,7 +1028,9 @@ def hub_identity(cfg):
     if _hub["identity"] and _hub["identity"]["src"] == (cfg.get("editor_name") or ""):
         return _hub["identity"]
     name = (cfg.get("editor_name") or "").strip()
-    if not name and kc_get("frameio_refresh_token"):
+    if not name and studio_key():                    # shared connection: Frame.io is the studio account, not the editor
+        name = re.split(r"[.@_-]", cfg.get("studio_email") or "")[0].capitalize()
+    elif not name and kc_get("frameio_refresh_token"):
         try:
             me = frameio_client().me() or {}
             name = (me.get("name") or me.get("email") or "").strip()
@@ -1557,28 +1646,19 @@ def step_frameio(job, cfg):
 
 
 def slack_configured():
-    return bool(kc_get("slack_webhook_url") or kc_get("slack_bot_token"))
+    return bool(studio_key())
 
 
 def slack_post(text, blocks=None, cfg=None):
-    """Incoming webhook first (channel fixed at creation); bot token + channel as the alternative."""
-    cfg = cfg or get_config()
-    webhook, token = kc_get("slack_webhook_url"), kc_get("slack_bot_token")
+    """Post to the studio's Slack channel through the hub's shared connection. Which channel that is gets
+    set once, in the Studio Hub, for every app."""
     payload = {"text": text}
     if blocks:
         payload["blocks"] = blocks
-    if webhook:
-        st, body, _ = http_json("POST", webhook, json_body=payload)
-        if st != 200:
-            raise ApiError("Slack webhook refused the message (%s): %s" % (st, err_text(body)))
-        return "webhook"
-    if token:
-        payload["channel"] = cfg.get("slack_channel") or "#api-notifications"
-        st, body, _ = http_json("POST", "https://slack.com/api/chat.postMessage", {"Authorization": "Bearer " + token}, json_body=payload)
-        if st != 200 or not body.get("ok"):
-            raise ApiError("Slack rejected the message: %s" % (body.get("error") or err_text(body)))
-        return "bot"
-    raise ApiError("Slack is not set up. Open Settings and add an incoming webhook URL for #api-notifications.")
+    st, body, _ = studio_call("POST", "/slack/post", payload, timeout=30)
+    if st != 200 or not body.get("ok"):
+        raise ApiError(studio_why(body), st, body)
+    return body.get("posted_to") or "the studio channel"
 
 
 def slack_reedit_message(job, cfg):
@@ -1604,7 +1684,7 @@ def slack_reedit_message(job, cfg):
         ctx.append("%d could not be re-edited" % len(r["restyle_failed"]))
     if r.get("restyle_lost_edits"):
         ctx.append("%d lost an edit made after the first look (check them)" % len(r["restyle_lost_edits"]))
-    ctx.append("%d min · MLS Studio" % max(1, int((time.time() - job.get("created", time.time())) / 60)))
+    ctx.append("%d min · MLS Studio · %s" % (max(1, int((time.time() - job.get("created", time.time())) / 60)), hub_identity(cfg)["name"]))
     blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": "  ·  ".join(ctx)}]})
     return text, blocks
 
@@ -1651,7 +1731,7 @@ def slack_delivery_message(job, cfg):
     if r.get("credits_charged") is not None:
         ctx.append("%s credits" % r["credits_charged"])
     started, finished = job.get("created"), time.time()
-    ctx.append("%d min · MLS Studio" % max(1, int((finished - started) / 60)))
+    ctx.append("%d min · MLS Studio · %s" % (max(1, int((finished - started) / 60)), hub_identity(cfg)["name"]))
     blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": "  ·  ".join(ctx)}]})
     if failed:
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": ":warning: %d photo%s could not get under the MLS limit: %s" % (len(failed), "" if len(failed) == 1 else "s", ", ".join(failed))}})
@@ -1660,14 +1740,14 @@ def slack_delivery_message(job, cfg):
 
 def step_notify(job, cfg):
     if not cfg.get("slack_notify", True) or not slack_configured():
-        jlog(job, "Slack not set up; skipping the notification.")
+        jlog(job, "Slack note skipped (switched off, or this Mac isn't connected through the Studio Hub yet).")
         return
     text, blocks = slack_delivery_message(job, cfg)
     try:
-        via = slack_post(text, blocks, cfg)
+        slack_post(text, blocks, cfg)
         job["results"]["slack_posted"] = True
         jset(job)
-        jlog(job, "Posted the delivery note to Slack (%s)." % ("via webhook" if via == "webhook" else cfg.get("slack_channel", "#api-notifications")))
+        jlog(job, "Posted the delivery note to the studio's Slack channel.")
     except ApiError as e:
         job["results"]["slack_error"] = str(e)
         jset(job)
@@ -1950,10 +2030,16 @@ class Handler(BaseHTTPRequestHandler):
             if not ok:
                 raise ApiError(msg)
             return self.send_json({"ok": True, "message": msg})
-        if path == "/api/slack/test":
-            via = slack_post("MLS Studio is connected. Delivery notes will land here once a shoot is uploaded to Frame.io.",
-                             [{"type": "section", "text": {"type": "mrkdwn", "text": ":white_check_mark: *MLS Studio is connected.* Delivery notes will land here once a shoot is uploaded to Frame.io."}}])
-            return self.send_json({"ok": True, "via": via})
+        if path == "/api/studio/enroll":
+            origin = self.headers.get("Origin") or ""
+            if origin and origin not in ("http://localhost:%d" % PORT, "http://127.0.0.1:%d" % PORT):
+                return self.send_json({"error": "Not allowed from this page."}, 403)
+            token = body.get("idToken") or ""
+            if not isinstance(token, str) or len(token) < 100:
+                raise ApiError("No Studio Hub sign-in was passed along. Reload the Studio Hub and open MLS Studio again.")
+            return self.send_json({"ok": True, "new": studio_enroll(token), "config": public_config()})
+        if path == "/api/studio/test":
+            return self.send_json(studio_status())
         if path == "/api/open":
             subprocess.run(["open", body.get("path", "")])
             return self.send_json({"ok": True})
@@ -2014,20 +2100,17 @@ class Handler(BaseHTTPRequestHandler):
             cfg = get_config()
             for k in ("autohdr_client_id", "frameio_mode", "frameio_client_id", "frameio_account_id", "mls_limit_kb",
                       "default_indoor_model_id", "default_outdoor_model_id", "frameio_last_folder",
-                      "highres_folder_name", "mls_folder_name", "slack_notify", "slack_channel", "hub_sync", "editor_name", "auto_update"):
+                      "highres_folder_name", "mls_folder_name", "slack_notify", "hub_sync", "editor_name", "auto_update"):
                 if k in body:
                     cfg[k] = body[k]
             save_json(CONFIG_PATH, cfg)
-        for k in ("autohdr_client_secret", "frameio_client_secret", "slack_webhook_url", "slack_bot_token", "hub_sync_key"):
+        for k in ("autohdr_client_secret", "frameio_client_secret", "hub_sync_key"):
             if body.get(k):
                 kc_set(k, re.sub(r"\s+", "", body[k]))
         if body.get("hub_clear"):
             kc_delete("hub_sync_key")
         if "editor_name" in body:
             _hub["identity"] = None
-        if body.get("slack_clear"):
-            kc_delete("slack_webhook_url")
-            kc_delete("slack_bot_token")
         if body.get("frameio_disconnect"):
             kc_delete("frameio_access_token")
             kc_delete("frameio_refresh_token")
@@ -2169,6 +2252,7 @@ def main():
             j["log"].append("%s  Server restarted while this job was running. Press Resume." % datetime.now().strftime("%H:%M:%S"))
         JOBS[j["id"]] = j
     persist_jobs()
+    retire_own_slack()
     start_hub_worker()
     hub_touch()
     start_callback_server()

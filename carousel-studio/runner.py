@@ -31,7 +31,7 @@ sys.path.insert(0, os.path.join(HERE, "engine"))
 sys.path.insert(0, HERE)
 import store as ST  # noqa: E402
 
-VERSION = "1.0"
+VERSION = "1.1"
 PORT = int(os.environ.get("CAROUSEL_STUDIO_PORT", "8767"))
 DATA = os.environ.get("CAROUSEL_STUDIO_DATA") or os.path.expanduser("~/Library/Application Support/Anomaly Studio Hub/carousel-studio")
 KC = "anomaly-studio-hub.carousel-studio"
@@ -44,15 +44,6 @@ LOG = []
 STATE = {"job": None, "started": time.time(), "last_beat": 0}
 UPLOAD_LOCK = threading.Lock()       # one upload at a time
 FINISHED = ("ready", "complete", "archived")   # video statuses after the studio Mac is done with it
-DEFAULT_NOTIFY ="#api-notifications"   # where hub tools post, unless client settings say otherwise
-SLACK_WHY = {"not_in_channel": "the Carousel Studio app isn't in that channel. In Slack, open the channel and type /invite @Carousel Studio",
-             "channel_not_found": "Slack can't find that channel (or the app can't see it). Check the channel name under Clients, and invite @Carousel Studio if it's private or shared",
-             "is_archived": "that Slack channel is archived",
-             "invalid_auth": "the Slack token on the studio Mac stopped working; put a new one on the studio Mac's settings page",
-             "token_revoked": "the Slack token on the studio Mac was revoked; put a new one on the studio Mac's settings page",
-             "missing_scope": "the Slack app is missing a permission (chat:write)"}
-
-
 def log(msg):
     line = "%s %s" % (time.strftime("%H:%M:%S"), msg)
     LOG.append(line)
@@ -107,8 +98,25 @@ def secret(shared_name, local_name):
 
 def frameio():
     sys.path.insert(0, os.path.join(REPO, "mls-studio"))
-    import server as mls  # reuses MLS Studio's Frame.io sign-in on this Mac
+    import server as mls  # Frame.io through the hub's shared connection (this Mac's studio key)
     return mls.FrameIO(mls.get_config())
+
+
+def studio():
+    """The Studio Hub's shared Slack + Frame.io connection (shared-connection/README.md)."""
+    d = os.path.join(REPO, "shared-connection")
+    if d not in sys.path:
+        sys.path.insert(0, d)
+    import studio_connect
+    studio_connect.APP = "carousel-studio"
+    return studio_connect
+
+
+def studio_connected():
+    try:
+        return bool(studio().studio_key())
+    except Exception:  # noqa
+        return False
 
 
 # ---------------------------------------------------------------- helpers
@@ -155,7 +163,29 @@ class Runner:
     def refresh_keys(self):
         """Keys can change from the hub (Connections) while the runner is running."""
         self.api_key = "" if self.stub else secret("anthropic_api_key", "anthropic_key")
-        self.slack_token = secret("slack_bot_token", "slack_token")
+        self.ensure_studio_key()
+
+    def ensure_studio_key(self):
+        """Slack and Frame.io go through the hub's shared connection. The first time, this Mac trades its own
+        hub sign-in for a studio key (kept in the Keychain); after that there is nothing to do."""
+        self.slack_ready = studio_connected()
+        if self.slack_ready or self.local or not isinstance(self.db, ST.FirestoreUserStore):
+            return
+        if time.time() - getattr(self, "_enroll_tried", 0) < 300:
+            return
+        self._enroll_tried = time.time()
+        try:
+            sc = studio()
+            req = urllib.request.Request(sc.BASE + "/connect/enroll", data=json.dumps({"mac": self.c["mac"], "app": "carousel-studio"}).encode(),
+                                         headers={"Authorization": "Bearer " + self.db.token(), "Content-Type": "application/json",
+                                                  "X-Studio-App": "carousel-studio", "User-Agent": sc.UA})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                res = json.load(r)
+            sc.save_key(res["key"])
+            self.slack_ready = True
+            log("connected this Mac to the studio's shared Slack and Frame.io")
+        except Exception as e:  # noqa
+            log("couldn't connect to the studio's shared Slack and Frame.io yet: %s" % e)
 
     # ---------------------------------------------------------- store shortcuts
     def vset(self, vid, **f):
@@ -198,7 +228,7 @@ class Runner:
         self.db.set("carouselRunner/status", {
             "at": stamp(), "mac": self.c["mac"], "version": VERSION, "mode": self.mode,
             "job": STATE["job"], "queued": queued, "freeGb": free, "usedGb": round(folder_size(wd) / 1e9, 1),
-            "claude": bool(self.api_key), "slack": bool(self.slack_token), "log": LOG[-40:]}, merge=False)
+            "claude": bool(self.api_key), "slack": bool(self.slack_ready), "log": LOG[-40:]}, merge=False)
 
     def recover(self):
         """Jobs this Mac was in the middle of when it stopped (restart, update, crash): put them back at
@@ -1102,23 +1132,24 @@ class Runner:
             text = "%d carousel%s %s been uploaded to <%s|%s>:\n%s" % (
                 n, "" if n == 1 else "s", "has" if n == 1 else "have", q["url"], q["path"],
                 "\n".join("• " + i["topic"] for i in q["items"]))
-            # one studio-wide channel for every hub tool (hub: client settings → Slack), unless set to empty
+            # the studio's Slack channel (one setting for every hub app: hub → Settings → Connections),
+            # unless Carousel Studio is set to use each client's own channel
             note = self.db.get("carouselSettings/notify") or {}
-            everyone = note["slackChannel"] if "slackChannel" in note else DEFAULT_NOTIFY
+            everyone = note.get("slackChannel") != ""
             if everyone:
-                sl["channel"] = everyone
+                sl["channel"] = "default"
                 text = "*Carousel Studio · %s*\n%s" % (ccfg.get("name") or key, text)
             err = None
             if sl.get("mode", "batch") == "off" or not sl.get("channel"):
                 pass                         # Slack off for this client: nothing to send
-            elif not self.slack_token:
-                err = "Slack isn't set up on the studio Mac (no token on its settings page)"
+            elif not self.local and not (self.slack_ready or self.ensure_studio_key() or self.slack_ready):
+                err = "The studio Mac isn't connected to the studio's Slack yet (it connects itself once it is signed in to the hub)"
             elif self.local:
                 log("[local test] would post to %s: %s" % (sl["channel"], text.replace("\n", " | ")))
             else:
-                code = self.slack_post(sl["channel"], text)
-                if code:
-                    err = "Slack didn't post to %s: %s" % (sl["channel"], SLACK_WHY.get(code, code))
+                why = self.slack_post(sl["channel"], text)
+                if why:
+                    err = "Slack didn't post to %s: %s" % ("the studio channel" if everyone else sl["channel"], why)
             if err:
                 # keep the batch and try again after the next quiet spell; the hub shows why
                 log(err)
@@ -1127,14 +1158,13 @@ class Runner:
                 self.db.set("carouselSlackQueue/" + key, {"items": [], "last": stamp(), "sent": stamp(), "lastText": text, "error": None})
 
     def slack_post(self, channel, text):
-        req = urllib.request.Request("https://slack.com/api/chat.postMessage",
-                                     data=json.dumps({"channel": channel, "text": text, "unfurl_links": False}).encode(),
-                                     headers={"Authorization": "Bearer " + self.slack_token, "Content-Type": "application/json; charset=utf-8"})
-        with urllib.request.urlopen(req, timeout=30) as r:
-            res = json.load(r)
-        if not res.get("ok"):
-            return res.get("error") or "refused"
-        log("posted to %s" % channel)
+        """Through the hub's shared connection. Returns None when posted, else why not (plain words)."""
+        sc = studio()
+        try:
+            res = sc.slack_post(text, channel=None if channel == "default" else channel)
+        except sc.ConnectError as e:
+            return str(e)
+        log("posted to %s" % res.get("posted_to", "Slack"))
         return None
 
     # ---------------------------------------------------------- storage
@@ -1420,25 +1450,24 @@ input,textarea{width:100%;box-sizing:border-box;background:#1E2123;border:1px so
 button{background:#F7C531;color:#111;border:0;border-radius:999px;padding:10px 18px;font-weight:700;margin-top:12px;cursor:pointer}
 .ok{color:#8FB3AC}.no{color:#E0785C}pre{white-space:pre-wrap;font-size:12px;color:#9BA1A5;max-height:300px;overflow:auto}
 </style></head><body><main><h1>Carousel Studio runner</h1><p class="m" id="st">Loading...</p>
-<div class="c"><b>Keys</b><p class="m">Claude, Slack and Frame.io are managed for every hub app in the Studio Hub (gear → Connections) when Studio Connections is installed on this Mac; those win. The boxes here are a fallback, saved in this Mac's Keychain. Leave a box empty to keep what's there.</p>
+<div class="c"><b>Keys</b><p class="m">Saved in this Mac's Keychain. Leave a box empty to keep what's there.</p>
 <label for="ak">Anthropic API key (drafting and the face check)</label><input id="ak" type="password" autocomplete="off">
 <label>Studio Hub account this Mac works as</label><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button id="gsign" type="button" style="margin-top:0">Sign in with Google</button><span class="m" id="acct"></span></div>
 <p class="m" style="font-size:13px;margin:6px 0 0">Use an owner account (info@ or daniel@). The runner reads and writes Carousel Studio's data as that account; the hub's rules still apply. No key file needed.</p>
 <details style="margin-top:8px"><summary class="m">Or a Firestore service account key (only if your organization allows keys)</summary><textarea id="sa" rows="3"></textarea></details>
-<label for="sk">Slack bot token (xoxb-..., scopes chat:write and chat:write.public)</label><input id="sk" type="password" autocomplete="off">
 <label for="wd">Work folder for videos and slides</label><input id="wd">
 <button id="save">Save</button> <span id="msg" class="m"></span></div>
-<div class="c"><b>Frame.io</b><p class="m">Uses this Mac's Frame.io sign-in from Studio Connections (Studio Hub → gear → Connections), or MLS Studio's if Studio Connections isn't installed.</p></div>
+<div class="c"><b>Slack and Frame.io</b><p class="m">Both go through the Studio Hub's shared connection (hub → Settings → Connections). This Mac connects itself once it is signed in above.</p></div>
 <div class="c"><b>Log</b><pre id="log"></pre></div></main>
 <script>
 const $=s=>document.querySelector(s);
 async function load(){const r=await fetch('/api/status',{headers:{'X-Carousel-Runner':'1'}});const s=await r.json();
-$('#st').innerHTML='';const t=document.createElement('span');t.textContent=`Version ${s.version} on ${s.mac} · ${s.mode==='firestore'?'connected to the hub':'local test database'} · Claude ${s.claude?'ready':'not set'} · Slack ${s.slack?'ready':'not set'}`;$('#st').append(t);
+$('#st').innerHTML='';const t=document.createElement('span');t.textContent=`Version ${s.version} on ${s.mac} · ${s.mode==='firestore'?'connected to the hub':'local test database'} · Claude ${s.claude?'ready':'not set'} · Slack and Frame.io ${s.slack?'connected':'not connected yet'}`;$('#st').append(t);
 $('#acct').textContent=s.account?('Signed in as '+s.account):'Not signed in';
 if(!$('#wd').value)$('#wd').value=s.workdir;$('#log').textContent=(s.log||[]).join('\\n');}
-$('#save').onclick=async()=>{const body={anthropic_key:$('#ak').value.trim(),firestore_sa:$('#sa').value.trim(),slack_token:$('#sk').value.trim(),workdir:$('#wd').value.trim()};
+$('#save').onclick=async()=>{const body={anthropic_key:$('#ak').value.trim(),firestore_sa:$('#sa').value.trim(),workdir:$('#wd').value.trim()};
 const r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json','X-Carousel-Runner':'1'},body:JSON.stringify(body)});
-$('#msg').textContent=r.ok?'Saved. Restart the runner to switch databases.':'Could not save';$('#ak').value=$('#sa').value=$('#sk').value='';load();};
+$('#msg').textContent=r.ok?'Saved. Restart the runner to switch databases.':'Could not save';$('#ak').value=$('#sa').value='';load();};
 load();setInterval(load,5000);
 </script>
 <script type="module">
@@ -1502,7 +1531,7 @@ def make_handler(runner):
                     return
                 return self._send(200, {"version": VERSION, "mac": runner.c["mac"], "mode": runner.mode, "workdir": runner.c["workdir"],
                                         "account": getattr(runner.db, "email", None) or kc_get("firebase_email") or None,
-                                        "claude": bool(runner.api_key), "slack": bool(runner.slack_token), "job": STATE["job"], "log": LOG[-80:]})
+                                        "claude": bool(runner.api_key), "slack": bool(runner.slack_ready), "job": STATE["job"], "log": LOG[-80:]})
             if u.path.startswith("/db/") and runner.mode == "local":
                 if not self._guard():
                     return
@@ -1529,7 +1558,7 @@ def make_handler(runner):
             n = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(n) or b"{}")
             if u.path == "/api/settings":
-                for k in ("anthropic_key", "firestore_sa", "slack_token", "firebase_refresh", "firebase_email"):
+                for k in ("anthropic_key", "firestore_sa", "firebase_refresh", "firebase_email"):
                     if body.get(k):
                         if k == "firestore_sa":
                             json.loads(body[k])

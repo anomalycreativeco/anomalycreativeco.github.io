@@ -384,9 +384,9 @@ pre.log{white-space:pre-wrap;font-size:12px;color:var(--mid);max-height:260px;ov
         <div class="f w"><textarea id="apList" rows="3" placeholder="name@anomalycreativestudio.com"></textarea></div>
         <div class="row" style="margin-top:8px"><button class="btn sm" id="apSave">Save approvers</button><span class="small muted" id="apSaved"></span></div></div>
       <div class="card" style="margin-top:14px"><h2>Slack</h2>
-        <div class="row" style="align-items:flex-end;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--line)"><div class="f" style="flex:1;min-width:220px"><label for="nCh">All Carousel Studio messages go to (every client; empty = each client's own channel below)</label><input id="nCh" placeholder="#api-notifications"></div><button class="btn sm" id="nSave">Save</button><span class="small muted" id="nSaved"></span></div>
+        <div class="row" style="align-items:flex-end;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--line)"><div class="f" style="flex:1;min-width:220px"><label for="nCh">Carousel Studio messages go to</label><select id="nCh"><option value="studio">The studio Slack channel (hub Settings, Connections)</option><option value="">Each client's own channel, below</option></select></div><button class="btn sm" id="nSave">Save</button><span class="small muted" id="nSaved"></span></div>
         <div class="fields">
-        <div class="f" id="cChWrap"><label for="cCh">This client's channel (used only when the box above is empty)</label><input id="cCh" placeholder="#client-channel"></div>
+        <div class="f" id="cChWrap"><label for="cCh">This client's channel</label><input id="cCh" placeholder="#client-channel"></div>
         <div class="f" id="cChAll"><label>Posts in</label><p class="small" style="margin:10px 0 0" id="cChAllTxt"></p></div>
         <div class="f"><label for="cSl">Send</label><select id="cSl"><option value="batch">One message per batch of uploads</option><option value="off">Don't post</option></select></div>
         <div class="f w"><label>Message preview</label><div class="msg" id="cMsg"></div></div>
@@ -517,10 +517,10 @@ const isManager=()=>isOwner()||["manager","admin"].includes(S.role);   // the hu
 const isLead=()=>isManager()||isApprover();
 const stamp=()=>Date.now();
 const DEFAULT_CLIENT="josh";      // Create opens on Josh Holyfield
-/* Where Slack messages go: one studio-wide channel for every hub tool (#api-notifications unless changed in
-   client settings), or each client's own channel when that's set to empty. Same rule as the runner. */
-const DEFAULT_NOTIFY="#api-notifications";
-const notifyAll=()=>S.notify&&"slackChannel" in S.notify?S.notify.slackChannel:DEFAULT_NOTIFY;
+/* Where Slack messages go: the studio's one Slack channel (set for every hub app in the hub's Settings,
+   Connections), or each client's own channel when Carousel Studio is switched to that. Same rule as the runner. */
+const STUDIO_CHANNEL="the studio Slack channel";
+const notifyAll=()=>S.notify&&S.notify.slackChannel===""?"":STUDIO_CHANNEL;
 const slackChannelFor=k=>notifyAll()||((S.clients[k]||{}).slack||{}).channel||"";
 const clientName=k=>(S.clients[k]||{}).name||k;
 const videoTitle=v=>v?(v.title||(v.source||{}).name||v.id):"";
@@ -1223,10 +1223,10 @@ function preview(){
   const tps=S.carousels.filter(x=>x.client===S.client).sort((a,b)=>ms(b.updatedAt)-ms(a.updatedAt)).slice(0,3).map(x=>x.topic);
   const ex=tps.length?tps:["First topic","Second topic"];
   $("#cMsg").textContent=`${notifyAll()?`Carousel Studio · ${clientName(S.client)}\n`:""}${ex.length} carousels have been uploaded to ${out||"(no folder set)"}:\n${ex.map(t=>"• "+t).join("\n")}`;
-  if(document.activeElement!==$("#nCh"))$("#nCh").value=notifyAll();
+  if(document.activeElement!==$("#nCh"))$("#nCh").value=notifyAll()?"studio":"";
   // with a studio-wide channel set, each client's own channel isn't used: don't show it
   $("#cChWrap").hidden=!!notifyAll();$("#cChAll").hidden=!notifyAll();
-  $("#cChAllTxt").textContent=notifyAll()?`${notifyAll()}, like every client (set above)`:"";
+  $("#cChAllTxt").textContent=notifyAll()?"The studio Slack channel, like every client (set above)":"";
 }
 $("#s-clients").addEventListener("input",e=>{
   // the approvers list and the studio-wide channel save on their own buttons, not with the client
@@ -1263,8 +1263,8 @@ $("#cSave").onclick=async()=>{
 };
 $("#nSave").onclick=async()=>{
   if(!isOwner())return;
-  const ch=$("#nCh").value.trim();
-  try{await DB.set("carouselSettings/notify",{slackChannel:ch,updatedAt:stamp(),updatedBy:USER_EMAIL},true);$("#nSaved").textContent=ch?`Saved: everything goes to ${ch}`:"Saved: each client's own channel";}
+  const ch=$("#nCh").value;
+  try{await DB.set("carouselSettings/notify",{slackChannel:ch,updatedAt:stamp(),updatedBy:USER_EMAIL},true);$("#nSaved").textContent=ch?"Saved: everything goes to the studio Slack channel":"Saved: each client's own channel";}
   catch(err){$("#nSaved").textContent="Couldn't save: "+(err.message||err);}
 };
 $("#cCheck").onclick=async()=>{const u=$("#cOut").value.trim();if(!u.startsWith("http"))return($("#cOutR").textContent="Paths are checked when the first carousel uploads; links can be checked now.");await queue({type:"resolve_folder",client:S.client,url:u});$("#cOutR").textContent="Asked the studio Mac to check this link…";};

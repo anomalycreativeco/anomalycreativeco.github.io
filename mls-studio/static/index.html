@@ -343,7 +343,7 @@ footer{border-top:1px solid var(--line);padding-top:14px;font-size:11.5px;color:
   <div class="lane"><span class="lbl">Jobs</span></div>
   <div id="jobs" style="display:flex;flex-direction:column;gap:12px"></div>
 
-  <footer>Runs entirely on this Mac. AutoHDR, Frame.io and Slack keys live in the macOS Keychain; nothing is sent anywhere except to those three services.</footer>
+  <footer>Runs entirely on this Mac. The AutoHDR key lives in the macOS Keychain. Frame.io and Slack go through the Studio Hub's shared connection, so this Mac holds no key for either.</footer>
 </div>
 
 <dialog id="reedit-dlg">
@@ -386,7 +386,15 @@ footer{border-top:1px solid var(--line);padding-top:14px;font-size:11.5px;color:
     </div>
 
     <div class="sect">
-      <h4>Frame.io (Adobe Developer Console)</h4>
+      <h4>Frame.io and Slack</h4>
+      <p class="small" id="s-studio-state"></p>
+      <div class="row">
+        <label class="switch"><input type="checkbox" id="s-slack-notify" checked> <span>Post a Slack note after each delivery</span></label>
+        <button class="btn" id="s-studio-test">Test connection</button>
+        <span class="small" id="s-studio-result"></span>
+      </div>
+      <details id="s-fio-own">
+        <summary class="small">This Mac's own Frame.io sign-in (only used until the Mac is connected through the Studio Hub)</summary>
       <p class="small">In <a href="https://developer.adobe.com/console" target="_blank" rel="noopener">developer.adobe.com/console</a> create a project, add the <b>Frame.io API</b>, then pick a credential:</p>
       <div class="row">
         <label class="check"><input type="radio" name="fio-mode" value="user"> OAuth Web App — sign in once as yourself (Pro and Team plans). Default redirect URI: <code id="s-redirect"></code></label>
@@ -409,22 +417,7 @@ footer{border-top:1px solid var(--line);padding-top:14px;font-size:11.5px;color:
       <div class="row">
         <p class="small">Adobe says <b>“contact the application developer to gain access to Project …”</b>? The studio's Adobe app only lets listed people sign in. Ask Daniel to add the email of your Adobe ID to the app's <b>Beta users</b> (Adobe Developer Console → the project → Credentials → OAuth Web App → Beta users), wait a few minutes, then press Connect again.</p>
       </div>
-    </div>
-
-    <div class="sect">
-      <h4>Slack</h4>
-      <p class="small">Posts a delivery note to <b>#api-notifications</b> (where every studio tool reports) after every Frame.io upload. In <a href="https://api.slack.com/apps" target="_blank" rel="noopener">api.slack.com/apps</a>: open the <b>Studio Hub</b> app → <b>Incoming Webhooks</b> → <b>Add New Webhook to Workspace</b> → pick <b>#api-notifications</b> → copy the URL. A webhook always posts to the channel it was made for.</p>
-      <div class="grid2">
-        <label class="f">Incoming webhook URL <input type="password" id="s-slack-webhook" autocomplete="off" placeholder="https://hooks.slack.com/services/…"></label>
-        <label class="f">Bot token (alternative) <input type="password" id="s-slack-token" autocomplete="off" placeholder="xoxb-… with chat:write"></label>
-        <label class="f">Channel (bot token only) <input type="text" id="s-slack-channel" placeholder="#api-notifications"></label>
-      </div>
-      <div class="row">
-        <label class="switch"><input type="checkbox" id="s-slack-notify" checked> <span>Post after each delivery</span></label>
-        <button class="btn" id="s-slack-test">Send a test message</button>
-        <button class="btn sm danger" id="s-slack-clear">Remove</button>
-        <span class="small" id="s-slack-result"></span>
-      </div>
+      </details>
     </div>
 
     <div class="sect">
@@ -432,7 +425,7 @@ footer{border-top:1px solid var(--line);padding-top:14px;font-size:11.5px;color:
       <p class="small">Shows this Mac's jobs on the Studio Hub home page (the <b>MLS Studio · in progress</b> card) so the whole team can see what is running. Daniel shares the hub key with the other setup values.</p>
       <div class="grid2">
         <label class="f">Studio Hub key <input type="password" id="s-hub-key" autocomplete="off" placeholder="from Daniel"></label>
-        <label class="f">Your name on the hub <input type="text" id="s-editor-name" autocomplete="off" placeholder="blank = your Frame.io name"></label>
+        <label class="f">Your name on the hub <input type="text" id="s-editor-name" autocomplete="off" placeholder="blank = your first name"></label>
       </div>
       <div class="row">
         <label class="switch"><input type="checkbox" id="s-hub-sync" checked> <span>Report job progress to the hub</span></label>

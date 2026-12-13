@@ -38,6 +38,7 @@ APP="$HOME/Applications/Carousel Studio"
 mkdir -p "$APP"
 rsync -a --delete --exclude "__pycache__" "$HERE/" "$APP/carousel-studio/"
 rsync -a --delete --exclude "__pycache__" "${HERE:h}/mls-studio/" "$APP/mls-studio/"
+rsync -a --delete --exclude "__pycache__" "${HERE:h}/shared-connection/" "$APP/shared-connection/"
 cp "${HERE:h}/carousels.html" "${HERE:h}/logomark.png" "${HERE:h}/logomark-white.png" "$APP/"   # page to try before it's live
 PLIST="$HOME/Library/LaunchAgents/com.anomaly.carousel-studio.plist"
 sed -e "s#__PY__#$PY#g" -e "s#__RUNNER__#$APP/carousel-studio/runner.py#g" -e "s#__LOGS__#$DATA/logs#g" \
@@ -48,5 +49,5 @@ launchctl load "$PLIST"
 echo "4/4 Settings"
 sleep 3
 open http://localhost:8767
-echo "Done. On that page: Sign in with Google (info@ or daniel@), paste the Anthropic key and the Slack bot token, then restart:"
+echo "Done. On that page: Sign in with Google (info@ or daniel@), paste the Anthropic key, then restart:"
 echo "  launchctl kickstart -k gui/$(id -u)/com.anomaly.carousel-studio"
