@@ -767,11 +767,7 @@ function computeNeeds(){
         out.push({text:`<b>${esc(clientName(t.clientAbbr))}</b> ${proj(t)} is due ${dueWord(t.dueDate)} and has no editor`,sev:"amber",score:78,who:"Unassigned",where:"Pipeline",open:pipe("list","?view=list&client="+encodeURIComponent(t.clientAbbr||""))});
       });
     }
-    const weekAgo=ymdOf(addDays(new Date(),-7));
-    LASTTASKS.filter(t=>t.type==="filming"&&t.dueDate&&t.dueDate<=today&&t.dueDate>=weekAgo&&!t.footageUrl&&scope(t)).forEach(t=>{
-      const d=daysSince(t.dueDate);
-      out.push({text:`<b>${esc(clientName(t.clientAbbr))}</b> shoot from ${d===0?"today":esc(weekdayOf(t.dueDate))} has no footage linked`,sev:d>=3?"red":"amber",score:80+d*4,who:who(t),where:"Pipeline",open:pipe("filming","?view=filming")});
-    });
+    // (The "shoot has no footage linked" item went with the pipeline's Filming panel, removed in pipeline v2.29.0.)
     if(team&&CLIENTS.length&&Object.keys(HUB_SCHEDULE).length){
       const t0=new Date(); t0.setHours(0,0,0,0);
       const ws=weekStartSun(t0), we=addDays(ws,6);
