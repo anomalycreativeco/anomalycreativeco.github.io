@@ -129,6 +129,34 @@ def frameio_upload(link, path):
     return {"id": made.get("id"), "url": "https://next.frame.io/project/%s/view/%s" % (where["project"], made.get("id"))}
 
 
+REVIEW_FOLDER = "Captions to check"
+_review = {}
+
+
+def frameio_review_upload(link, path):
+    """Put a captioned file into the holding folder inside the output folder, where it waits for
+    someone to approve it. Returns {"id", "url"}."""
+    where = frameio_folder(link)
+    sub = _review.get(where["folder"])
+    if not sub:
+        kids = _wrap(sc.fio_list, "/accounts/%s/folders/%s/children" % (where["account"], where["folder"]))
+        hit = next((k for k in kids if k.get("type") == "folder" and k.get("name") == REVIEW_FOLDER), None)
+        if not hit:
+            made = _wrap(sc.fio, "POST", "/accounts/%s/folders/%s/folders" % (where["account"], where["folder"]),
+                         {"data": {"name": REVIEW_FOLDER}})
+            hit = made.get("data") or made
+        sub = _review[where["folder"]] = hit["id"]
+    made = _wrap(sc.fio_upload, where["account"], sub, path)
+    return {"id": made.get("id"), "url": "https://next.frame.io/project/%s/view/%s" % (where["project"], made.get("id"))}
+
+
+def frameio_move(link, file_id):
+    """Move an approved file out of the holding folder into the output folder itself."""
+    where = frameio_folder(link)
+    _wrap(sc.fio, "PATCH", "/accounts/%s/files/%s/move" % (where["account"], file_id), {"data": {"parent_id": where["folder"]}})
+    return "https://next.frame.io/project/%s/view/%s" % (where["project"], file_id)
+
+
 # ---------------------------------------------------------------- Slack
 def slack_post(text, channel=None):
     """Post the finished note. No channel means the studio's Slack channel. Returns where it went."""

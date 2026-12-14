@@ -35,7 +35,7 @@ import shared                      # noqa: E402  (the only door to keys, Frame.i
 import store as ST                 # noqa: E402
 from engine import correct, layout, looks, render, transcribe   # noqa: E402
 
-VERSION = "1.2.0"
+VERSION = "1.3.1"
 PORT = int(os.environ.get("CAPTION_PORT", "8769"))
 DATA = os.environ.get("CAPTION_DATA") or os.path.expanduser("~/Library/Application Support/Anomaly Studio Hub/captioning-bot")
 WORK = os.environ.get("CAPTION_WORK") or os.path.expanduser("~/Movies/Captioning Bot")
@@ -145,7 +145,7 @@ class Runner:
         jobs = self.db.query("captionJobs", "status", "queued")
         if not jobs:
             return None
-        jobs.sort(key=lambda x: (0 if x[1].get("kind") == "list" else 1, x[1].get("order") or x[1].get("createdAt") or 0))
+        jobs.sort(key=lambda x: (0 if x[1].get("kind") == "list" or x[1].get("approve") else 1, x[1].get("order") or x[1].get("createdAt") or 0))
         return jobs[0]
 
     def run_job(self, jid, job):
@@ -190,6 +190,23 @@ class Runner:
         wdir = os.path.join(WORK, "source", jid)
         os.makedirs(wdir, exist_ok=True)
         redo = bool(job.get("redo"))
+
+        # someone looked at the captioned video and approved it: only now does it go to Frame.io
+        if job.get("approve"):
+            out = dict(job.get("output") or {})
+            if out.get("dest") and out.get("waiting"):
+                self.jset(jid, status="sending", progress=0)
+                if out.get("frameioId"):       # held in a Frame.io folder by an earlier version
+                    out["url"] = shared.frameio_move(out["dest"], out["frameioId"])
+                else:
+                    if not os.path.exists(out.get("path") or ""):
+                        raise RuntimeError("The captioned file is no longer on the studio Mac. Press Edit words and Re-draw captions to make it again.")
+                    up = shared.frameio_upload(out["dest"], out["path"])
+                    out.update(frameioId=up["id"], url=up["url"])
+                out["waiting"] = False
+            self.jset(jid, status="done", progress=1, output=out, approve=False, error="", approvedAt=ST.now_ms())
+            log("approved %s" % job.get("name"))
+            return
 
         # 1. the video
         if src.get("kind") == "frameio":
@@ -253,10 +270,8 @@ class Runner:
         dest = job.get("output_folder") or ((ccfg.get("frameio") or {}).get("output") or job.get("folder")
                                             if src.get("kind") == "frameio" else None)
         if dest:
-            self.jset(jid, status="sending", progress=0)
-            up = shared.frameio_upload(dest, out_path)
-            output.update(frameioId=up["id"], url=up["url"])
-        self.jset(jid, status="done", progress=1, output=output, notes=notes, error="", redo=False,
+            output.update(dest=dest, waiting=True)     # stays on the studio Mac until someone approves it in the hub
+        self.jset(jid, status="review" if dest else "done", progress=1, output=output, notes=notes, error="", redo=False,
                   doneAt=ST.now_ms(), seconds=round(info["duration"], 1))
         log("done %s -> %s" % (job.get("name"), out_name))
 
@@ -272,9 +287,9 @@ class Runner:
         if not b:
             return
         jobs = [j for _, j in self.db.query("captionJobs", "batch", bid) if j.get("kind") != "list"]
-        done = [j for j in jobs if j.get("status") == "done"]
+        done = [j for j in jobs if j.get("status") in ("done", "review")]
         failed = [j for j in jobs if j.get("status") == "failed"]
-        open_ = [j for j in jobs if j.get("status") not in ("done", "failed", "cancelled")]
+        open_ = [j for j in jobs if j.get("status") not in ("done", "review", "failed", "cancelled")]
         f = {"total": len(jobs), "done": len(done), "failed": len(failed),
              "cost": round(sum(j.get("cost") or 0 for j in jobs), 4), "updatedAt": ST.now_ms()}
         if jobs and not open_ and not b.get("finishedAt"):
@@ -294,7 +309,10 @@ class Runner:
         for j in failed[:5]:
             lines.append("• %s: %s" % (j.get("name"), j.get("error")))
         where = b.get("output") or ((ccfg.get("frameio") or {}).get("output") if b.get("source") == "frameio" else None)
-        lines.append("Results: %s" % (where or "on the studio Mac, in Movies / Captioning Bot / captioned"))
+        if where:
+            lines.append("They are on the studio Mac, waiting for a look in the Studio Hub (Post, Captioning Bot). Once approved they go to: %s" % where)
+        else:
+            lines.append("Results: on the studio Mac, in Movies / Captioning Bot / captioned")
         text = "\n".join(lines)
         # One note per finished batch, always to the studio Slack channel (Daniel, 2026-12-13).
         if not self.slack_on:
