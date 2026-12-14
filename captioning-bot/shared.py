@@ -13,6 +13,7 @@ already holds for Carousel Studio (agreed with Daniel, 2026-12-13, for the Claud
   - the Mac's Google sign-in to the hub, used to read and write the caption queue
 
 To rewire when any of this changes: only this file changes."""
+import json
 import os
 import subprocess
 import sys
@@ -155,6 +156,44 @@ def frameio_move(link, file_id):
     where = frameio_folder(link)
     _wrap(sc.fio, "PATCH", "/accounts/%s/files/%s/move" % (where["account"], file_id), {"data": {"parent_id": where["folder"]}})
     return "https://next.frame.io/project/%s/view/%s" % (where["project"], file_id)
+
+
+# ---------------------------------------------------------------- the copy people watch before approving
+# A small copy of each captioned video goes to the hub's own storage, so anyone on the team can
+# watch it in the hub before it is approved. It is removed again when the video is approved.
+PREVIEW_BUCKET = "https://firebasestorage.googleapis.com/v0/b/anomaly-post-pipeline.firebasestorage.app/o"
+
+
+def _preview_name(job_id):
+    return urllib.parse.quote("vault/caption-preview-%s/preview.mp4" % job_id, safe="")
+
+
+def preview_put(db, job_id, video, ffmpeg, work_dir):
+    """Make a small copy of `video`, store it, and return the address the hub page plays."""
+    import urllib.request
+    small = os.path.join(work_dir, "preview.mp4")
+    made = subprocess.run([ffmpeg, "-y", "-v", "error", "-i", video, "-vf", "scale=540:-2", "-c:v", "h264_videotoolbox",
+                           "-b:v", "1500k", "-c:a", "copy", "-movflags", "+faststart", small], capture_output=True)
+    if made.returncode != 0 or not os.path.exists(small):
+        raise RuntimeError("the small copy could not be made")
+    with open(small, "rb") as f:
+        req = urllib.request.Request("%s?uploadType=media&name=%s" % (PREVIEW_BUCKET, _preview_name(job_id)), data=f.read(),
+                                     method="POST", headers={"Authorization": "Firebase " + db.token(), "Content-Type": "video/mp4"})
+    with urllib.request.urlopen(req, timeout=600) as r:
+        tok = (json.load(r).get("downloadTokens") or "").split(",")[0]
+    os.remove(small)
+    if not tok:
+        raise RuntimeError("the hub's storage gave no address for the copy")
+    return "%s/%s?alt=media&token=%s" % (PREVIEW_BUCKET, _preview_name(job_id), tok)
+
+
+def preview_delete(db, job_id):
+    import urllib.request
+    try:
+        urllib.request.urlopen(urllib.request.Request("%s/%s" % (PREVIEW_BUCKET, _preview_name(job_id)), method="DELETE",
+                                                      headers={"Authorization": "Firebase " + db.token()}), timeout=60)
+    except Exception:  # noqa: already gone, or storage is unreachable; nothing depends on it
+        pass
 
 
 # ---------------------------------------------------------------- Slack

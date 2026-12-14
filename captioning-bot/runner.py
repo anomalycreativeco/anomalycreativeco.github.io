@@ -35,7 +35,7 @@ import shared                      # noqa: E402  (the only door to keys, Frame.i
 import store as ST                 # noqa: E402
 from engine import correct, layout, looks, render, transcribe   # noqa: E402
 
-VERSION = "1.3.1"
+VERSION = "1.4.0"
 PORT = int(os.environ.get("CAPTION_PORT", "8769"))
 DATA = os.environ.get("CAPTION_DATA") or os.path.expanduser("~/Library/Application Support/Anomaly Studio Hub/captioning-bot")
 WORK = os.environ.get("CAPTION_WORK") or os.path.expanduser("~/Movies/Captioning Bot")
@@ -192,7 +192,9 @@ class Runner:
         redo = bool(job.get("redo"))
 
         # someone looked at the captioned video and approved it: only now does it go to Frame.io
-        if job.get("approve"):
+        # (the page may only set status and redo, so a queued video that is waiting and is not a
+        # re-draw is an approval)
+        if job.get("approve") or ((job.get("output") or {}).get("waiting") and not redo):
             out = dict(job.get("output") or {})
             if out.get("dest") and out.get("waiting"):
                 self.jset(jid, status="sending", progress=0)
@@ -204,6 +206,8 @@ class Runner:
                     up = shared.frameio_upload(out["dest"], out["path"])
                     out.update(frameioId=up["id"], url=up["url"])
                 out["waiting"] = False
+            if out.pop("preview", None) and self.mode != "local":
+                shared.preview_delete(self.db, jid)
             self.jset(jid, status="done", progress=1, output=out, approve=False, error="", approvedAt=ST.now_ms())
             log("approved %s" % job.get("name"))
             return
@@ -271,6 +275,12 @@ class Runner:
                                             if src.get("kind") == "frameio" else None)
         if dest:
             output.update(dest=dest, waiting=True)     # stays on the studio Mac until someone approves it in the hub
+            if self.mode != "local":
+                try:
+                    self.jset(jid, status="sending", progress=0)
+                    output["preview"] = shared.preview_put(self.db, jid, out_path, render.FFMPEG, wdir)
+                except Exception as e:  # noqa: the video is still made; it can be watched at the studio Mac
+                    notes.append("The copy for watching in the hub could not be made (%s)." % plain_error(e))
         self.jset(jid, status="review" if dest else "done", progress=1, output=output, notes=notes, error="", redo=False,
                   doneAt=ST.now_ms(), seconds=round(info["duration"], 1))
         log("done %s -> %s" % (job.get("name"), out_name))

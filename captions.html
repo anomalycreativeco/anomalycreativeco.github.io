@@ -221,7 +221,7 @@ input[type=range]{accent-color:#6f8a85}
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="2.4.0";
+const APP_VERSION="2.4.1";
 const HELPER=location.hostname==="localhost"&&/^87\d\d$/.test(location.port)?location.origin:"http://localhost:8769";                       // the runner on the studio Mac
 const P=new URLSearchParams(location.search);
 /* LOCAL: the runner's own copy of the page, or ?local=1 on a preview. Everything stays on the studio Mac:
@@ -387,7 +387,7 @@ $("#run").onclick=async()=>{
 };
 
 /* ───────── the queue: grouped by what state a video is in ───────── */
-const STATUS={queued:["Waiting",""],fetching:["Getting the video","go"],listening:["Listening","go"],fixing:["Checking the words","go"],drawing:["Drawing captions","go"],sending:["Sending to Frame.io","go"],review:["Ready to check","wait"],done:["Done","ok"],failed:["Could not be done","bad"],cancelled:["Removed",""]};
+const STATUS={queued:["Waiting",""],fetching:["Getting the video","go"],listening:["Listening","go"],fixing:["Checking the words","go"],drawing:["Drawing captions","go"],sending:["Finishing up","go"],review:["Ready to check","wait"],done:["Done","ok"],failed:["Could not be done","bad"],cancelled:["Removed",""]};
 const WORKING=["queued","fetching","listening","fixing","drawing","sending"];
 const DONE_SHOWN=25;
 let lastQ="";
@@ -409,25 +409,25 @@ function drawQueue(){
 }
 function jobRow(j){
   const fin=j.status==="done"||j.status==="review";
-  const [label,cls]=j.approve&&j.status==="queued"?["Sending to Frame.io","go"]:STATUS[j.status]||[j.status,""], live=cls==="go";
+  const out=j.output||{}, approving=j.status==="queued"&&(j.approve||(out.waiting&&!j.redo));
+  const [label,cls]=approving?["Sending to Frame.io","go"]:STATUS[j.status]||[j.status,""], live=cls==="go";
   const fixes=(j.changes||[]).length, flags=(j.flags||[]).length;
   const who=(CLIENTS.find(c=>c.id===j.client)||{}).name||"";
   let sub=j.status==="failed"?j.error:fin?[fixes?fixes+" word"+(fixes===1?"":"s")+" fixed":"",flags?flags+" spot"+(flags===1?"":"s")+" to listen to":"",j.edit?"edited":"",...(j.notes||[])].filter(Boolean).join(" · "):"";
   if(fin&&j.ai&&j.ai!=="ok") sub=j.ai+" "+sub;
-  if(j.status==="review"&&!HELP) sub=[sub,"Watch it at the studio Mac"].filter(Boolean).join(" · ");
+  if(j.status==="review"&&!HELP&&!out.preview) sub=[sub,"Watch it at the studio Mac"].filter(Boolean).join(" · ");
   if(j.status!=="failed") sub=[who,sub].filter(Boolean).join(" · ");
-  const out=j.output||{};
   return `<div class="job${j.status==="review"?" rev":""}"><div class="grow"><div class="nm">${esc(j.name)}</div>
       ${sub?`<div class="sub${j.status==="failed"?" err":""}">${esc(sub)}</div>`:""}
       ${live?`<div class="bar"><i style="width:${Math.round((j.progress||0)*100)}%"></i></div>`:""}</div>
     ${j.status==="review"?"":`<span class="pill ${cls}">${label}</span>`}
-    <div class="acts">${fin?`${out.url?`<a class="btn sm" href="${esc(out.url)}" target="_blank" rel="noopener">Open</a>`:j.status==="review"&&HELP?`<a class="btn sm" href="${HELPER}/video?job=${j.id}&v=${j.edit||0}" target="_blank" rel="noopener">Watch</a>`:HELP?`<button class="btn sm" data-act="reveal" data-id="${j.id}">Show file</button>`:""}<button class="btn sm" data-act="edit" data-id="${j.id}">Edit words</button>${j.status==="review"?`<button class="btn sm go" data-act="approve" data-id="${j.id}">Approve</button>`:""}`:""}
+    <div class="acts">${fin?`${out.url?`<a class="btn sm" href="${esc(out.url)}" target="_blank" rel="noopener">Open</a>`:j.status!=="review"&&HELP?`<button class="btn sm" data-act="reveal" data-id="${j.id}">Show file</button>`:""}<button class="btn sm" data-act="edit" data-id="${j.id}">${j.status==="review"?"Watch and edit":"Edit words"}</button>${j.status==="review"?`<button class="btn sm go" data-act="approve" data-id="${j.id}">Approve</button>`:""}`:""}
       ${j.status==="failed"&&j.source&&(j.source.file||j.source.fileId)?`<button class="btn sm" data-act="retry" data-id="${j.id}">Try again</button>`:""}
-      ${j.status==="queued"&&!j.approve?`<button class="btn sm" data-act="cancel" data-id="${j.id}">Remove</button>`:""}</div></div>`;
+      ${j.status==="queued"&&!approving?`<button class="btn sm" data-act="cancel" data-id="${j.id}">Remove</button>`:""}</div></div>`;
 }
 $("#queue").onclick=async e=>{
   const b=e.target.closest("[data-act]"); if(!b) return; const id=b.dataset.id, j=JOBS.find(x=>x.id===id);
-  const approve=x=>api.set("captionJobs/"+x.id,{status:"queued",approve:true,progress:0},true);
+  const approve=x=>api.set("captionJobs/"+x.id,{status:"queued",redo:false,progress:0},true).catch(err=>say("That could not be approved: "+err.message,true));
   if(b.dataset.act==="approve") approve(j);
   if(b.dataset.act==="approveAll") JOBS.filter(x=>x.status==="review").forEach(approve);
   if(b.dataset.act==="edit") openEdit(j);
@@ -453,14 +453,18 @@ async function openEdit(j){
   const fixedAt=new Set((j.changes||[]).map(c=>c.at)), heardAt={}; (j.changes||[]).forEach(c=>heardAt[c.at]=c.heard);
   const flags=j.flags||[], c=CLIENTS.find(x=>x.id===j.client)||{name:"this client"};
   const flagged=w=>flags.some(f=>w.s>=f.at-0.01&&w.s<f.at+Math.max(0.6,(f.heard||"").split(" ").length*0.45));
-  const body=`<div class="edit"><div>${HELP&&!(j.output||{}).url?`<video id="ev" src="${HELPER}/video?job=${j.id}&v=${j.edit||0}" controls playsinline></video>`:(j.output||{}).url?`<a class="btn sm" href="${esc(j.output.url)}" target="_blank" rel="noopener">Open the video in Frame.io</a>`:""}
+  const O=j.output||{}, vsrc=O.url?"":O.preview||(HELP?`${HELPER}/video?job=${j.id}&v=${j.edit||0}`:"");
+  const body=`<div class="edit"><div>${vsrc?`<video id="ev" src="${esc(vsrc)}" controls playsinline></video>`:O.url?`<a class="btn sm" href="${esc(O.url)}" target="_blank" rel="noopener">Open the video in Frame.io</a>`:`<div class="empty">This video can only be watched at the studio Mac.</div>`}
       <div class="fld" style="margin-top:14px"><span class="lbl">Start captions at (seconds)</span><input class="inp" id="startAt" type="number" min="0" step="0.1" value="${j.startAt||0}" style="width:110px;max-width:110px"></div></div>
     <div style="display:flex;flex-direction:column;gap:12px">
       <div class="key"><span><i></i>fixed by the bot</span><span><i class="a"></i>changed by you</span><span><i class="f"></i>listen to this</span></div>
       ${flags.map(f=>`<div class="flagrow" data-t="${f.at}">${clock(f.at)} · ${esc(f.note)}</div>`).join("")}
       <div class="words" id="words">${W.map((w,i)=>`<span class="w${fixedAt.has(w.s)?" fixed":""}${flagged(w)?" flag":""}${w.b?" brk":""}" contenteditable="plaintext-only" spellcheck="false" data-i="${i}" title="${clock(w.s)}${heardAt[w.s]?" · heard: "+esc(heardAt[w.s]):""}">${esc(w.w)}</span>`).join(" ")}</div>
       <div class="learn" id="learn"></div></div></div>`;
-  const s=sheet(j.name,body,`<button class="btn primary" id="save">Re-draw captions</button><span class="msg" id="eMsg">Click a word to change it. Clear a word to remove it.</span>`,true);
+  const s=sheet(j.name,body,`${j.status==="review"?`<button class="btn go" id="okay">Approve</button>`:""}<button class="btn${j.status==="review"?"":" primary"}" id="save">Re-draw captions</button><span class="msg" id="eMsg">Click a word to change it. Clear a word to remove it.</span>`,true);
+  if(s.el.querySelector("#okay")) s.el.querySelector("#okay").onclick=async()=>{
+    try{ await api.set("captionJobs/"+j.id,{status:"queued",redo:false,progress:0},true); s.close(); }
+    catch(e){ s.el.querySelector("#eMsg").textContent="That could not be approved: "+e.message; s.el.querySelector("#eMsg").className="msg err"; } };
   const v=s.el.querySelector("#ev"), words=s.el.querySelector("#words");
   const seek=t=>{ if(v){ v.currentTime=Math.max(0,t-0.15); v.play().catch(()=>{}); } };
   s.el.querySelectorAll(".flagrow").forEach(f=>f.onclick=()=>seek(+f.dataset.t));
