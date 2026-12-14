@@ -35,7 +35,7 @@ import shared                      # noqa: E402  (the only door to keys, Frame.i
 import store as ST                 # noqa: E402
 from engine import correct, layout, looks, render, transcribe   # noqa: E402
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 PORT = int(os.environ.get("CAPTION_PORT", "8769"))
 DATA = os.environ.get("CAPTION_DATA") or os.path.expanduser("~/Library/Application Support/Anomaly Studio Hub/captioning-bot")
 WORK = os.environ.get("CAPTION_WORK") or os.path.expanduser("~/Movies/Captioning Bot")
@@ -287,14 +287,14 @@ class Runner:
             lines.append("• %s: %s" % (j.get("name"), j.get("error")))
         where = b.get("output") or ((ccfg.get("frameio") or {}).get("output") if b.get("source") == "frameio" else None)
         lines.append("Results: %s" % (where or "on the studio Mac, in Movies / Captioning Bot / captioned"))
-        text, channel = "\n".join(lines), (ccfg.get("slack") or "").strip()
-        where = channel or "the studio Slack channel"
+        text = "\n".join(lines)
+        # One note per finished batch, always to the studio Slack channel (Daniel, 2026-12-13).
         if not self.slack_on:
-            return {"note": text, "noteStatus": "Slack notes are switched off, so this was not sent to %s." % where}
+            return {"note": text, "noteStatus": "Slack notes are switched off, so this was not sent."}
         try:
-            return {"note": text, "noteStatus": "Sent to %s." % shared.slack_post(text, channel)}
+            return {"note": text, "noteStatus": "Sent to %s." % shared.slack_post(text)}
         except Exception as e:  # noqa: a Slack problem never fails the batch
-            return {"note": text, "noteStatus": "Not sent to %s: %s" % (where, plain_error(e))}
+            return {"note": text, "noteStatus": "Not sent to Slack: %s" % plain_error(e)}
 
     # ---------------------------------------------------------- housekeeping
     def cleanup(self):

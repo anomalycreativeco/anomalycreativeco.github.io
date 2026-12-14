@@ -182,7 +182,7 @@ input[type=checkbox]{accent-color:#91ABA5;width:16px;height:16px;flex:none}
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="2.1.0";
+const APP_VERSION="2.1.1";
 const HELPER=location.hostname==="localhost"&&/^87\d\d$/.test(location.port)?location.origin:"http://localhost:8769";                       // the runner on the studio Mac
 const P=new URLSearchParams(location.search);
 /* LOCAL: the runner's own copy of the page, or ?local=1 on a preview. Everything stays on the studio Mac:
@@ -470,7 +470,7 @@ function openClient(c,isNew){
     </div></div></div>
     <div class="fld"><span class="lbl">Frame.io folder to take videos from</span><input class="inp" id="cSrc" value="${esc((c.frameio||{}).source||"")}" placeholder="Paste the folder's link"></div>
     <div class="fld"><span class="lbl">Frame.io folder for captioned videos</span><input class="inp" id="cOut" value="${esc((c.frameio||{}).output||"")}" placeholder="Paste the folder's link"></div>
-    <div class="fld"><span class="lbl">Slack channel for the finished note</span><input class="inp" id="cSlack" value="${esc(c.slack||"")}" placeholder="#client-channel" style="max-width:260px"></div>`;
+`;
   const s=sheet(isNew?"New client":c.name+": look and terms",body,`<button class="btn" id="cSave">Save</button>${!isNew&&c.id!=="general"&&OWNERS.includes(ME)?`<button class="btn danger" id="cDel">Delete client</button>`:""}<span class="msg" id="cMsg"></span>`);
   const q=id=>s.el.querySelector(id);
   const look=()=>({font:q("#lFont").value,size:+q("#lSize").value||72,letterSpacing:+q("#lTrack").value||0,text:q("#lText").value,outline:+q("#lOutline").value||0,outlineColor:"#000000",shadow:+q("#lShadow").value||0,highlight:{mode:q("#lHl").value,color:q("#lHlc").value},position:+q("#lPos").value,wordsPerLine:+q("#lWpl").value||3,lines:+q("#lLines").value,maxWidth:86,casing:q("#lCase").value,punctuation:q("#lPunc").value});
@@ -498,7 +498,7 @@ function openClient(c,isNew){
     const id=isNew?slug(name):c.id; if(isNew&&CLIENTS.some(x=>x.id===id)){ q("#cMsg").textContent="That client already exists."; q("#cMsg").className="msg err"; return; }
     const h={}; heard.forEach(([a,b])=>{ if(a.trim()&&b.trim()) h[a.trim().toLowerCase()]=b.trim(); });
     q("#cSave").disabled=true;
-    try{ await api.set("captionClients/"+id,{name,about:q("#cAbout").value.trim(),terms,heard:h,look:look(),frameio:{source:q("#cSrc").value.trim(),output:q("#cOut").value.trim()},slack:q("#cSlack").value.trim(),updatedAt:now(),updatedBy:ME});
+    try{ await api.set("captionClients/"+id,{name,about:q("#cAbout").value.trim(),terms,heard:h,look:look(),frameio:{source:q("#cSrc").value.trim(),output:q("#cOut").value.trim()},updatedAt:now(),updatedBy:ME});
       localStorage.setItem("capClient",id); $("#client").value=id; s.close(); }
     catch(e){ q("#cMsg").textContent=e.message; q("#cMsg").className="msg err"; q("#cSave").disabled=false; }
   };
