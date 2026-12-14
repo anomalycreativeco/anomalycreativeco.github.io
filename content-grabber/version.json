@@ -1,9 +1,9 @@
 {
- "version": "1.0",
- "notes": "First release: paste a reel, Short or YouTube link, get the sound as an MP3 and the full-size video.",
- "released": "2026-12-13",
+ "version": "1.1",
+ "notes": "A slow first start of the link fetcher no longer sticks as a failure, and a real failure now says why.",
+ "released": "2026-12-14",
  "files": {
-  "server.py": "713d4b59bbeb34be38bed1206a95cf05196444bd69cdd98159b7758ed51c9fde"
+  "server.py": "da05bdf1392a8cd3cd63bd3ec053c28184bc4c5ac03f287004e43ffd194362c8"
  },
  "tools": {
   "ffmpeg": {

@@ -44,7 +44,7 @@ import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-APP_VERSION = "1.0"          # the only place the version lives; release.sh writes version.json from it
+APP_VERSION = "1.1"          # the only place the version lives; release.sh writes version.json from it
 APP_NAME = "Content Grabber"
 LABEL = "com.anomaly.content-grabber"
 HUB = "https://anomalycreativeco.github.io"
@@ -144,21 +144,44 @@ def ffmpeg():
 _ver_cache = {}
 
 
+_ver_why = {}
+
+
 def tool_version(path, args, rx):
-    """Version a tool reports about itself, or "" when it is missing or will not run. Cached per file change."""
+    """Version a tool reports about itself, or "" when it is missing or will not run. Only a good answer is cached:
+    the first start of yt-dlp on a Mac can be slow (macOS checks it), and one slow start must not stick as a failure."""
     try:
         st = os.stat(path)
     except OSError:
+        _ver_why[path] = "the file is not there"
         return ""
     key = (path, st.st_mtime_ns, st.st_size)
-    if key not in _ver_cache:
+    if _ver_cache.get(key):
+        return _ver_cache[key]
+    why = ""
+    for wait in (90, 240):
         try:
-            out = subprocess.run([path] + args, capture_output=True, text=True, timeout=60)
+            out = subprocess.run([path] + args, capture_output=True, text=True, timeout=wait)
             m = re.search(rx, out.stdout + out.stderr)
-            _ver_cache[key] = m.group(1) if m else ""
-        except Exception:
-            _ver_cache[key] = ""
-    return _ver_cache[key]
+            if m:
+                _ver_cache[key] = m.group(1)
+                _ver_why.pop(path, None)
+                return m.group(1)
+            last = ((out.stderr or out.stdout).strip().splitlines() or [""])[-1][:160]
+            why = "it stopped with code %s%s" % (out.returncode, (": " + last) if last else "")
+        except subprocess.TimeoutExpired:
+            why = "it did not answer within %d seconds" % wait
+        except Exception as e:
+            why = str(e)[:160]
+    _ver_why[path] = why
+    log("%s will not start: %s" % (os.path.basename(path), why))
+    return ""
+
+
+def why_not(path):
+    """One plain clause on why a tool would not start, with the Mac's system version, for the message Daniel gets."""
+    import platform
+    return "%s; macOS %s, %s" % (_ver_why.get(path) or "no reason given", platform.mac_ver()[0] or "?", platform.machine() or "?")
 
 
 def ytdlp_version():
@@ -209,9 +232,9 @@ def ensure_tools(man=None, say=log):
                 raise RuntimeError("The yt-dlp download did not match its checksum. Nothing was installed.")
             write_atomic(ytdlp(), data, 0o755)
         if not ffmpeg_version():
-            raise RuntimeError("The converter (FFmpeg) is missing or will not start on this Mac.")
+            raise RuntimeError("The converter (FFmpeg) will not start on this Mac (%s)" % why_not(ffmpeg()))
         if not ytdlp_version():
-            raise RuntimeError("The Instagram fetcher (yt-dlp) is missing or will not start on this Mac.")
+            raise RuntimeError("The link fetcher (yt-dlp) will not start on this Mac (%s)" % why_not(ytdlp()))
         SETUP.update(state="ready", message="")
 
 
@@ -957,7 +980,7 @@ def worker():
             job.update(status="failed", step="", error={"kind": e.kind, "text": e.text})
             log("failed (%s): %s" % (e.kind, job["input"][:80]))
         except Exception as e:
-            job.update(status="failed", step="", error={"kind": "unknown", "text": "Something went wrong inside the downloader: %s. Try again. If it keeps happening, tell Daniel." % str(e)[:200]})
+            job.update(status="failed", step="", error={"kind": "unknown", "text": "Something went wrong inside the downloader: %s. Try again. If it keeps happening, tell Daniel." % str(e)[:340]})
             log("crashed: %r" % e)
         job["finished"] = int(time.time() * 1000)
         save_history()
