@@ -72,13 +72,13 @@ EXCLUDE_SERVICES = {"reimbursement"}
 GOALS_FILE = os.path.expanduser("~/Dropbox/Anomaly Creative LLC/hub-private/goals.json")
 
 
-def goals_for(year):
+def goals_for(year, required=True):
     try:
         with open(GOALS_FILE, encoding="utf-8") as f:
             g = json.load(f).get(str(year)) or {}
     except (OSError, ValueError):
         g = {}
-    if not g.get("moderate"):
+    if not g.get("moderate") and required:
         sys.exit(f"No headline goal for {year} in {GOALS_FILE} "
                  f'(expected {{"{year}": {{"moderate": <amount>}}}}).')
     return {k: int(v) for k, v in g.items()
@@ -150,10 +150,33 @@ def reimb_flag_set(r):
     return bool(v)
 
 
+def year_sheets(wb):
+    """Every "<year> ACTUAL" sheet in the workbook."""
+    return sorted(n for n in wb.sheetnames if re.fullmatch(r"\d{4} ACTUAL", n.strip()))
+
+
 def build_payload():
+    """This year's payload, with every other year the tracker holds under "years"
+    so the page can switch between them."""
     import openpyxl
     wb = openpyxl.load_workbook(XLSX, data_only=True)
-    DEALS = deals_sheet(wb)
+    main = deals_sheet(wb)
+    payload, notes = build_year(wb, main, primary=True)
+    others = {}
+    for name in year_sheets(wb):
+        if name == main:
+            continue
+        try:
+            p, _ = build_year(wb, name, primary=False)
+        except SystemExit:
+            continue                      # an empty year tab is not worth a switch
+        others[str(p["year"])] = p
+    if others:
+        payload["years"] = others
+    return payload, notes
+
+
+def build_year(wb, DEALS, primary):
     if DEALS not in wb.sheetnames:
         sys.exit(f'Sheet "{DEALS}" not found in {XLSX}')
 
@@ -208,7 +231,8 @@ def build_payload():
     year = max((r[MONTH].year for r in wb[DEALS].iter_rows(min_row=2, values_only=True)
                 if len(r) > MONTH and isinstance(r[MONTH], (dt.datetime, dt.date))),
                default=today.year)
-    elapsed = 12 if year < today.year else max(1, min(12, today.month - 1))
+    future = year > today.year            # a year that has not started: no finished months
+    elapsed = 12 if year < today.year else 0 if future else max(1, min(12, today.month - 1))
 
     payload = {
         "asOf": dt.date.fromtimestamp(os.path.getmtime(XLSX)).strftime("%b %-d, %Y"),
@@ -229,8 +253,10 @@ def build_payload():
         "clientRanking": sorted(([k, round(v)] for k, v in by_client.items()),
                                 key=lambda x: -x[1]),
         "year": year,
-        "goals": goals_for(year),
+        "goals": goals_for(year, required=primary),
     }
+    if future:
+        payload["future"] = True
 
     # cross-check against the hand-maintained summary tab and say so if they diverge
     notes = []
@@ -242,7 +268,7 @@ def build_payload():
     if flag_mismatch:
         notes.append(f'{flag_mismatch} row(s) have the "Reimbursement Flag" set but no '
                      f'"Reimbursement" service label, so they still count as revenue')
-    if SUMMARY in wb.sheetnames:
+    if primary and SUMMARY in wb.sheetnames:
         ad = wb[SUMMARY]
         for label, got in (("Total Projected Revenue", total_p),
                            ("Total Collected Revenue", total_c)):
