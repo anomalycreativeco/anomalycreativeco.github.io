@@ -136,6 +136,7 @@ class Painter:
         self.k = k
         self.size = float(look.get("size", 64)) * k
         self.track = float(look.get("letterSpacing", 0)) / 100.0   # in hundredths of the font size
+        self.word_gap = float(look.get("wordSpacing", 100)) / 100.0   # percent of the font's normal space
         self.stroke = int(round(float(look.get("outline", 0)) * k))
         self.shadow = float(look.get("shadow", 0)) * k
         self.gap = float(look.get("lineGap", 1.12))
@@ -166,7 +167,7 @@ class Painter:
         size = self.size
         while True:   # a long line shrinks to fit instead of running off the picture
             font = load_font(self.look.get("font"), size)
-            space = font.getlength(" ") + self.track * font.size
+            space = max(0.0, font.getlength(" ") * self.word_gap + self.track * font.size)
             widths = [[self._text_w(font, w) for w in line] for line in lines]
             totals = [sum(ws) + space * (len(ws) - 1) for ws in widths]
             if max(totals) <= self.max_w or size < self.size * 0.55:

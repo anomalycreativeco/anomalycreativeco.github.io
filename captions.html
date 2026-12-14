@@ -182,7 +182,7 @@ input[type=checkbox]{accent-color:#91ABA5;width:16px;height:16px;flex:none}
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="2.1.1";
+const APP_VERSION="2.1.2";
 const HELPER=location.hostname==="localhost"&&/^87\d\d$/.test(location.port)?location.origin:"http://localhost:8769";                       // the runner on the studio Mac
 const P=new URLSearchParams(location.search);
 /* LOCAL: the runner's own copy of the page, or ?local=1 on a preview. Everything stays on the studio Mac:
@@ -441,7 +441,7 @@ async function openEdit(j){
 }
 
 /* ───────── a client's look and terms ───────── */
-const LOOK0={font:"Avenir Next Heavy",size:72,letterSpacing:0,text:"#FFFFFF",outline:5,outlineColor:"#000000",shadow:6,highlight:{mode:"color",color:"#F7C531"},position:70,wordsPerLine:3,lines:1,maxWidth:86,casing:"asis",punctuation:"hide"};
+const LOOK0={font:"Avenir Next Heavy",size:72,letterSpacing:0,wordSpacing:100,text:"#FFFFFF",outline:5,outlineColor:"#000000",shadow:6,highlight:{mode:"color",color:"#F7C531"},position:70,wordsPerLine:3,lines:1,maxWidth:86,casing:"asis",punctuation:"hide"};
 function openClient(c,isNew){
   const L={...LOOK0,...(c.look||{}),highlight:{...LOOK0.highlight,...((c.look||{}).highlight||{})}};
   let terms=[...(c.terms||[])], heard=Object.entries(c.heard||{});
@@ -463,7 +463,8 @@ function openClient(c,isNew){
         <div class="fld"><span class="lbl">Highlight color</span><input class="inp" id="lHlc" type="color" value="${esc(L.highlight.color)}" style="padding:2px;height:36px"></div></div>
       <div class="grid3"><div class="fld"><span class="lbl">Words per line</span><input class="inp" id="lWpl" type="number" min="1" max="8" value="${L.wordsPerLine}"></div>
         <div class="fld"><span class="lbl">Lines</span><select class="inp" id="lLines">${opt(1,L.lines,"One")}${opt(2,L.lines,"Two")}</select></div>
-        <div class="fld"><span class="lbl">Letter spacing</span><input class="inp" id="lTrack" type="number" min="-10" max="20" value="${L.letterSpacing}"></div></div>
+        <div class="fld"><span class="lbl">Letter spacing</span><input class="inp" id="lTrack" type="number" min="-15" max="20" step="0.5" value="${L.letterSpacing}"></div></div>
+      <div class="grid3"><div class="fld"><span class="lbl">Gap between words %</span><input class="inp" id="lGap" type="number" min="0" max="200" step="5" value="${L.wordSpacing}"></div></div>
       <div class="grid2"><div class="fld"><span class="lbl">Capitals</span><select class="inp" id="lCase">${opt("asis",L.casing,"As spoken")}${opt("upper",L.casing,"ALL CAPS")}${opt("lower",L.casing,"all lowercase")}</select></div>
         <div class="fld"><span class="lbl">Commas and periods</span><select class="inp" id="lPunc">${opt("hide",L.punctuation,"Hidden")}${opt("keep",L.punctuation,"Shown")}</select></div></div>
       <div class="fld"><span class="lbl">How far down the picture: <span id="lPosV"></span></span><input id="lPos" type="range" min="10" max="92" value="${L.position}"></div>
@@ -473,12 +474,12 @@ function openClient(c,isNew){
 `;
   const s=sheet(isNew?"New client":c.name+": look and terms",body,`<button class="btn" id="cSave">Save</button>${!isNew&&c.id!=="general"&&OWNERS.includes(ME)?`<button class="btn danger" id="cDel">Delete client</button>`:""}<span class="msg" id="cMsg"></span>`);
   const q=id=>s.el.querySelector(id);
-  const look=()=>({font:q("#lFont").value,size:+q("#lSize").value||72,letterSpacing:+q("#lTrack").value||0,text:q("#lText").value,outline:+q("#lOutline").value||0,outlineColor:"#000000",shadow:+q("#lShadow").value||0,highlight:{mode:q("#lHl").value,color:q("#lHlc").value},position:+q("#lPos").value,wordsPerLine:+q("#lWpl").value||3,lines:+q("#lLines").value,maxWidth:86,casing:q("#lCase").value,punctuation:q("#lPunc").value});
+  const look=()=>({font:q("#lFont").value,size:+q("#lSize").value||72,letterSpacing:+q("#lTrack").value||0,wordSpacing:q("#lGap").value===""?100:+q("#lGap").value,text:q("#lText").value,outline:+q("#lOutline").value||0,outlineColor:"#000000",shadow:+q("#lShadow").value||0,highlight:{mode:q("#lHl").value,color:q("#lHlc").value},position:+q("#lPos").value,wordsPerLine:+q("#lWpl").value||3,lines:+q("#lLines").value,maxWidth:86,casing:q("#lCase").value,punctuation:q("#lPunc").value});
   function preview(){ const l=look(), pv=q("#pv"), k=100/1080;
     const sample=(terms.slice(0,2).join(" and ")||"Captions look")+" like this on screen";
     let ws=sample.split(" "); if(l.casing==="upper") ws=ws.map(w=>w.toUpperCase()); if(l.casing==="lower") ws=ws.map(w=>w.toLowerCase());
     const per=l.wordsPerLine*l.lines, page=ws.slice(0,per), lines=l.lines===2?[page.slice(0,Math.ceil(page.length/2)),page.slice(Math.ceil(page.length/2))]:[page];
-    pv.style.cssText=`top:${l.position}%;font-family:"${l.font}",-apple-system,sans-serif;font-weight:700;font-size:${l.size*k}cqw;letter-spacing:${l.letterSpacing/100}em;color:${l.text};`+
+    pv.style.cssText=`top:${l.position}%;font-family:"${l.font}",-apple-system,sans-serif;font-weight:700;font-size:${l.size*k}cqw;letter-spacing:${l.letterSpacing/100}em;word-spacing:${(l.wordSpacing-100)/100*0.28}em;color:${l.text};`+
       (l.outline?`-webkit-text-stroke:${l.outline*k*2}cqw #000;paint-order:stroke fill;`:"")+(l.shadow?`text-shadow:0 ${l.shadow*k*.5}cqw ${l.shadow*k*2}cqw rgba(0,0,0,.75);`:"");
     pv.innerHTML=lines.map((ln,li)=>ln.map((w,i)=>{ const on=li===0&&i===1&&l.highlight.mode!=="none";
       return on?(l.highlight.mode==="box"?`<span style="background:${l.highlight.color};border-radius:.18em;padding:0 .14em;-webkit-text-stroke:0">${esc(w)}</span>`:`<span style="color:${l.highlight.color}">${esc(w)}</span>`):esc(w); }).join(" ")).join("<br>");
