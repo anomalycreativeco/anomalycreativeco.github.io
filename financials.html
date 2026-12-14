@@ -429,9 +429,9 @@
 
       <div class="fc s8">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px">
-          <div><div class="lbl">Sold vs booked, by month</div>
-          <div class="sub">The tracker counts trades at full value, Ares, and each deal in the month it was sold. QuickBooks counts what was invoiced.</div></div>
-          <div class="legend" style="margin:0">
+          <div><div class="lbl" id="ovChartTitle">Sold vs booked, by month</div>
+          <div class="sub" id="ovChartSub">The tracker counts trades at full value, Ares, and each deal in the month it was sold. QuickBooks counts what was invoiced.</div></div>
+          <div class="legend" style="margin:0" id="ovChartLegend">
             <span class="lg"><i style="background:var(--bar2);box-shadow:inset 0 0 0 1px var(--gridline)"></i>Deal Tracker</span>
             <span class="lg"><i style="background:var(--ink)"></i>QuickBooks</span>
           </div>
@@ -519,8 +519,8 @@
           <div class="legend" style="margin:0">
             <span class="lg"><i style="background:var(--ink);border-radius:99px;width:14px;height:3px"></i>Projected</span>
             <span class="lg" data-g="conservative"><i style="background:var(--g1);border-radius:99px;width:14px;height:3px"></i>Conservative</span>
-            <span class="lg" data-g="moderate"><i style="background:var(--g2);border-radius:99px;width:14px;height:3px"></i>Goal</span>
-            <span class="lg" data-g="aggressive"><i style="background:var(--g3);border-radius:99px;width:14px;height:3px"></i>Aggressive</span>
+            <span class="lg" data-g="moderate"><i style="background:var(--g2);border-radius:99px;width:14px;height:3px"></i>On pace</span>
+            <span class="lg" data-g="aggressive"><i style="background:var(--g3);border-radius:99px;width:14px;height:3px"></i>Stretch</span>
           </div>
         </div>
         <svg class="chart" id="goalChart" viewBox="0 0 1180 280" style="margin-top:14px"></svg>
@@ -963,10 +963,25 @@ function render(d){
 
   /* actual vs goals */
   if(d.goals){
+    document.querySelectorAll("[data-g]").forEach(e=>{e.style.display=d.goals[e.dataset.g]?"":"none";});
+    document.getElementById("goalChart").innerHTML=goalSVG(d,1180,280);
+  }
+
+  /* run rate — trailing mean of projected collections, annualised.
+     The window is the user's choice, so this lives in its own function and
+     re-runs on change rather than forcing a full dashboard re-render. */
+  RRDATA=d;
+  renderRunRate(d);
+  renderRest(d);
+}
+
+/* projected running total against the year's goals; also drawn on the Overview
+   for a year that has no books yet */
+function goalSVG(d,W3,H3){
+  {
     const G=[["conservative","var(--g1)"],["moderate","var(--g2)"],["aggressive","var(--g3)"]].filter(([k])=>d.goals[k]);
     const only1=G.length===1;
-    document.querySelectorAll("[data-g]").forEach(e=>{e.style.display=d.goals[e.dataset.g]?"":"none";});
-    const W3=1180,H3=280,pL=56,pR=150,pB=28,pT=30;
+    const pL=56,pR=150,pB=28,pT=30;
     // "actual" = cumulative PROJECTED collections (Daniel only projects what he's confident executes).
     // Summed first so the scale fits it as well as the goals: when it ran past the aggressive goal
     // (Nov 2026) the end point sat on the top edge of the chart and its value label was clipped off.
@@ -991,20 +1006,13 @@ function render(d){
     // Right-hand labels in one column: the three goals plus the projected end value. Sorted top to
     // bottom and nudged 14px apart, so two values that land close together (projected vs aggressive)
     // never overlap, and nothing is drawn above the chart's top edge.
-    const labels=G.map(([k,col])=>({y:gy(d.goals[k]),txt:shortM(d.goals[k])+" "+(only1?"Goal":k[0].toUpperCase()+k.slice(1)),col,w:600,fs:9}));
+    const labels=G.map(([k,col])=>({y:gy(d.goals[k]),txt:shortM(d.goals[k])+" "+(only1?"Goal":({conservative:"Conservative",moderate:"On pace",aggressive:"Stretch"})[k]),col,w:600,fs:9}));
     labels.push({y:ly,txt:fmtK(run)+" Projected",col:"var(--ink)",w:700,fs:11});
     labels.sort((a,b)=>a.y-b.y);
     labels.forEach((l,i)=>{ if(i&&l.y-labels[i-1].y<14) l.y=labels[i-1].y+14; });
     labels.forEach(l=>{ s+=`<text x="${gx(11)+12}" y="${l.y+3}" style="fill:${l.col};font-weight:${l.w};font-size:${l.fs}px">${l.txt}</text>`; });
-    document.getElementById("goalChart").innerHTML=s;
+    return s;
   }
-
-  /* run rate — trailing mean of projected collections, annualised.
-     The window is the user's choice, so this lives in its own function and
-     re-runs on change rather than forcing a full dashboard re-render. */
-  RRDATA=d;
-  renderRunRate(d);
-  renderRest(d);
 }
 
 let RRDATA=null;
@@ -1089,7 +1097,7 @@ function renderRest(d){
     <span class="nm">${n}</span><span class="amt">${fmt$(v)}</span></div>`).join("");
 }
 
-return {render};
+return {render,goalSVG};
 })();
 
 /* ── Books tab: the QuickBooks view (was the whole of financials.html) ── */
@@ -1444,7 +1452,7 @@ function renderOverview(rev,fin){
   const same=FINYEAR===(rev.year||FINYEAR);   // QuickBooks covers one year; other years show the tracker alone
   ASOF.overview="Deal Tracker · "+rev.asOf+(same?"   ·   QuickBooks · "+fin.asOf:"");
 
-  $("ovSoldLbl").textContent=rev.future?"Projected for "+rev.year:"Sold this year";
+  $("ovSoldLbl").textContent=rev.future?"Projected":"Sold this year";
   $("ovSold").textContent=K(rs.projected);
   $("ovSoldSub").innerHTML=`<b>${rs.clients} clients</b>`;
   $("ovCollected").textContent=K(rs.collected);
@@ -1461,6 +1469,12 @@ function renderOverview(rev,fin){
     ["ovNet","ovMargin","ovCash"].forEach(id=>{$(id).textContent="—";$(id+"Sub").innerHTML=`<b>no ${rev.year} books yet</b>`;});
   }
 
+  /* a year with no books yet: the projection against its goals takes the chart's place */
+  const goals=rev.goals||{}, GN=[["conservative","Conservative"],["moderate","On pace"],["aggressive","Stretch"]].filter(([k])=>goals[k]);
+  $("ovChartTitle").textContent=same?"Sold vs booked, by month":rev.year+" projected vs goal"+(GN.length>1?"s":"");
+  $("ovChartSub").textContent=same?"The tracker counts trades at full value, Ares, and each deal in the month it was sold. QuickBooks counts what was invoiced.":"running total of what the Deal Tracker has projected for the year";
+  $("ovChartLegend").style.display=same?"":"none";
+  $("ovChart").setAttribute("viewBox",same?"0 0 760 260":"0 0 900 300");
   /* sold vs booked, month by month */
   const W=760,H=260,pL=50,pB=26,pT=10,cw=(W-pL-10)/12;
   const sold=rev.projected, booked=same?(fin.monthlyIncome||[]):[];
@@ -1476,12 +1490,13 @@ function renderOverview(rev,fin){
     if(b>0) g+=`<rect x="${x+cw/2+2}" y="${y(b)}" width="${bw}" height="${H-pB-y(b)}" rx="5" style="fill:var(--ink)"/>`;
     g+=`<text x="${x+cw/2}" y="${H-8}" text-anchor="middle">${mo}</text>`;
   });
-  $("ovChart").innerHTML=g;
+  $("ovChart").innerHTML=(!same&&GN.length)?Sales.goalSVG(rev,900,300):g;
 
   /* where the year stands */
   const goal=(rev.goals&&rev.goals.moderate)||0;
   const rows=[];
-  if(goal) rows.push(["Sold vs $"+(+(goal/1e6).toFixed(2))+"M goal",rs.projected/goal,P(rs.projected/goal)]);
+  if(same){ if(goal) rows.push(["Sold vs $"+(+(goal/1e6).toFixed(2))+"M goal",rs.projected/goal,P(rs.projected/goal)]); }
+  else GN.forEach(([k,n])=>rows.push([n+" goal, $"+(+(goals[k]/1e6).toFixed(2))+"M",rs.projected/goals[k],P(rs.projected/goals[k])]));
   rows.push(["Collected of sold",collRate,P(collRate)]);
   if(same&&oh.rate!==undefined) rows.push(["Overhead per revenue dollar",oh.rate,P(oh.rate)]);
   if(same&&ar.total) rows.push(["Receivables overdue",ar.overdue/ar.total,K(ar.overdue)+" · "+P(ar.overdue/ar.total)]);
