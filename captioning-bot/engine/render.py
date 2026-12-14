@@ -204,6 +204,13 @@ class Painter:
         self.H = int(self.size * self.gap * lines + self.pad * 2)
         self.H += self.H % 2
 
+    def _cast(self, distance):
+        """Where a shadow lands: `distance` pixels away at the look's angle (0 is straight up,
+        clockwise, so the usual 145 throws it down and a little to the right)."""
+        import math
+        a = math.radians(float(self.look.get("shadowAngle", 145)))
+        return (int(round(math.sin(a) * distance)), int(round(-math.cos(a) * distance)))
+
     def _text_w(self, font, text):
         return font.getlength(text) + self.track * font.size * max(0, len(text) - 1)
 
@@ -273,15 +280,13 @@ class Painter:
             sh = Image.new("RGBA", (self.W, self.H), (0, 0, 0, 0))
             sh.putalpha(alpha.point(lambda a: int(a * 0.75)))
             sh = sh.filter(ImageFilter.GaussianBlur(self.shadow))
-            off = int(round(self.shadow * 0.5))
-            img.alpha_composite(sh, (0, off))
+            img.alpha_composite(sh, self._cast(self.shadow * 0.6))
         if lift:
-            r = max(self.shadow, 4.0 * self.k)
+            # a true drop shadow: thrown to one side and barely blurred, so it never reads as an outline
             sh = Image.new("RGBA", (self.W, self.H), _rgba(self.look.get("liftColor") or _opposite(self.look.get("text")), 0))
-            sh.putalpha(text_layer.split()[3])
-            sh = sh.filter(ImageFilter.GaussianBlur(r))
-            sh.putalpha(sh.split()[3].point(lambda a: min(255, int(a * 1.7))))
-            img.alpha_composite(sh, (0, int(round(r * 0.6))))
+            sh.putalpha(text_layer.split()[3].point(lambda a: int(a * 0.85)))
+            sh = sh.filter(ImageFilter.GaussianBlur(1.6 * self.k))
+            img.alpha_composite(sh, self._cast(max(4.0 * self.k, self.size * 0.07)))
         img.alpha_composite(box_layer)
         img.alpha_composite(text_layer)
         return img
