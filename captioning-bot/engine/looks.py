@@ -10,6 +10,8 @@ GENERAL = {
     "wordsPerLine": 3, "lines": 1, "maxWidth": 86,
     "casing": "asis",          # asis | upper | lower
     "punctuation": "hide",     # hide | keep
+    "autoShadow": True,        # add a drop shadow to a phrase when the picture behind it is close to the text colour
+    "waitForTitle": False,     # full-screen video with a title typed over it: start captions once the title is gone
 }
 
 

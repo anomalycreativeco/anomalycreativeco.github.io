@@ -182,7 +182,7 @@ input[type=checkbox]{accent-color:#91ABA5;width:16px;height:16px;flex:none}
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="2.1.2";
+const APP_VERSION="2.2.2";
 const HELPER=location.hostname==="localhost"&&/^87\d\d$/.test(location.port)?location.origin:"http://localhost:8769";                       // the runner on the studio Mac
 const P=new URLSearchParams(location.search);
 /* LOCAL: the runner's own copy of the page, or ?local=1 on a preview. Everything stays on the studio Mac:
@@ -445,6 +445,7 @@ const LOOK0={font:"Avenir Next Heavy",size:72,letterSpacing:0,wordSpacing:100,te
 function openClient(c,isNew){
   const L={...LOOK0,...(c.look||{}),highlight:{...LOOK0.highlight,...((c.look||{}).highlight||{})}};
   let terms=[...(c.terms||[])], heard=Object.entries(c.heard||{});
+  const AUTO=L.autoShadow===false?"off":(L.autoShadowNear>100?"early":"on");
   const fonts=(RUNNER&&RUNNER.fonts)||[L.font], opt=(v,cur,t)=>`<option value="${esc(v)}"${v==cur?" selected":""}>${esc(t||v)}</option>`;
   const body=`
     <div class="fld"><span class="lbl">Client name</span><input class="inp" id="cName" value="${esc(c.name||"")}"></div>
@@ -464,17 +465,20 @@ function openClient(c,isNew){
       <div class="grid3"><div class="fld"><span class="lbl">Words per line</span><input class="inp" id="lWpl" type="number" min="1" max="8" value="${L.wordsPerLine}"></div>
         <div class="fld"><span class="lbl">Lines</span><select class="inp" id="lLines">${opt(1,L.lines,"One")}${opt(2,L.lines,"Two")}</select></div>
         <div class="fld"><span class="lbl">Letter spacing</span><input class="inp" id="lTrack" type="number" min="-15" max="20" step="0.5" value="${L.letterSpacing}"></div></div>
-      <div class="grid3"><div class="fld"><span class="lbl">Gap between words %</span><input class="inp" id="lGap" type="number" min="0" max="200" step="5" value="${L.wordSpacing}"></div></div>
+      <div class="grid3"><div class="fld"><span class="lbl">Gap between words %</span><input class="inp" id="lGap" type="number" min="0" max="200" step="5" value="${L.wordSpacing}"></div>
+        <div class="fld"><span class="lbl">When words blend into the picture</span><select class="inp" id="lAuto">${opt("on",AUTO,"Add a drop shadow")}${opt("early",AUTO,"Add it sooner (thin fonts)")}${opt("off",AUTO,"Leave as is")}</select></div>
+        <div class="fld"><span class="lbl">Full-screen video with a title</span><select class="inp" id="lTitle">${opt("wait",L.waitForTitle?"wait":"now","Start after the title")}${opt("now",L.waitForTitle?"wait":"now","Caption from the start")}</select></div></div>
       <div class="grid2"><div class="fld"><span class="lbl">Capitals</span><select class="inp" id="lCase">${opt("asis",L.casing,"As spoken")}${opt("upper",L.casing,"ALL CAPS")}${opt("lower",L.casing,"all lowercase")}</select></div>
         <div class="fld"><span class="lbl">Commas and periods</span><select class="inp" id="lPunc">${opt("hide",L.punctuation,"Hidden")}${opt("keep",L.punctuation,"Shown")}</select></div></div>
       <div class="fld"><span class="lbl">How far down the picture: <span id="lPosV"></span></span><input id="lPos" type="range" min="10" max="92" value="${L.position}"></div>
+      <div class="fld"><span class="lbl">How far down on videos with black bars (leave empty to use the same)</span><input class="inp" id="lPosB" type="number" min="10" max="92" value="${L.positionBars??""}" style="width:110px;max-width:110px"></div>
     </div></div></div>
     <div class="fld"><span class="lbl">Frame.io folder to take videos from</span><input class="inp" id="cSrc" value="${esc((c.frameio||{}).source||"")}" placeholder="Paste the folder's link"></div>
     <div class="fld"><span class="lbl">Frame.io folder for captioned videos</span><input class="inp" id="cOut" value="${esc((c.frameio||{}).output||"")}" placeholder="Paste the folder's link"></div>
 `;
   const s=sheet(isNew?"New client":c.name+": look and terms",body,`<button class="btn" id="cSave">Save</button>${!isNew&&c.id!=="general"&&OWNERS.includes(ME)?`<button class="btn danger" id="cDel">Delete client</button>`:""}<span class="msg" id="cMsg"></span>`);
   const q=id=>s.el.querySelector(id);
-  const look=()=>({font:q("#lFont").value,size:+q("#lSize").value||72,letterSpacing:+q("#lTrack").value||0,wordSpacing:q("#lGap").value===""?100:+q("#lGap").value,text:q("#lText").value,outline:+q("#lOutline").value||0,outlineColor:"#000000",shadow:+q("#lShadow").value||0,highlight:{mode:q("#lHl").value,color:q("#lHlc").value},position:+q("#lPos").value,wordsPerLine:+q("#lWpl").value||3,lines:+q("#lLines").value,maxWidth:86,casing:q("#lCase").value,punctuation:q("#lPunc").value});
+  const look=()=>({font:q("#lFont").value,size:+q("#lSize").value||72,letterSpacing:+q("#lTrack").value||0,wordSpacing:q("#lGap").value===""?100:+q("#lGap").value,text:q("#lText").value,outline:+q("#lOutline").value||0,outlineColor:"#000000",shadow:+q("#lShadow").value||0,highlight:{mode:q("#lHl").value,color:q("#lHlc").value},position:+q("#lPos").value,wordsPerLine:+q("#lWpl").value||3,lines:+q("#lLines").value,maxWidth:86,casing:q("#lCase").value,punctuation:q("#lPunc").value,autoShadow:q("#lAuto").value!=="off",...(q("#lAuto").value==="early"?{autoShadowNear:130}:{}),waitForTitle:q("#lTitle").value==="wait",...(q("#lPosB").value===""?{}:{positionBars:+q("#lPosB").value})});
   function preview(){ const l=look(), pv=q("#pv"), k=100/1080;
     const sample=(terms.slice(0,2).join(" and ")||"Captions look")+" like this on screen";
     let ws=sample.split(" "); if(l.casing==="upper") ws=ws.map(w=>w.toUpperCase()); if(l.casing==="lower") ws=ws.map(w=>w.toLowerCase());

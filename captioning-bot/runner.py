@@ -35,7 +35,7 @@ import shared                      # noqa: E402  (the only door to keys, Frame.i
 import store as ST                 # noqa: E402
 from engine import correct, layout, looks, render, transcribe   # noqa: E402
 
-VERSION = "1.1.1"
+VERSION = "1.2.0"
 PORT = int(os.environ.get("CAPTION_PORT", "8769"))
 DATA = os.environ.get("CAPTION_DATA") or os.path.expanduser("~/Library/Application Support/Anomaly Studio Hub/captioning-bot")
 WORK = os.environ.get("CAPTION_WORK") or os.path.expanduser("~/Movies/Captioning Bot")
@@ -225,6 +225,14 @@ class Runner:
 
         # 3. draw
         self.jset(jid, status="drawing", progress=0, **fields)
+        if job.get("startAt") is None and look.get("waitForTitle"):
+            # a full-screen video with a title typed over it: no captions until the title is gone
+            top, bottom = render.footage_area(video, info)
+            hold = render.title_clears(video, info) if (top, bottom) == (0, info["h"]) else 0.0
+            if hold > float(look.get("titleHoldMax", 15)):
+                hold = 0.0      # on screen that long, it is part of the layout, not an opening title
+            job["startAt"] = hold
+            fields["startAt"] = hold
         start_at = float(job.get("startAt") or 0)
         pages = [p for p in layout.paginate(words, look, breaks) if p["s"] >= start_at]
         edit = int(job.get("edit") or 0)

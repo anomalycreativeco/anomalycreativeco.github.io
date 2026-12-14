@@ -83,6 +83,60 @@ def footage_area(video, info):
     return int(best[0] * info["h"] / sh), int(best[1] * info["h"] / sh)
 
 
+def title_clears(video, info, look_for=45.0):
+    """Seconds until a title typed over the picture goes away, or 0 when there is no such title
+    (or it never leaves). A title is thin bright lettering, centred, in the middle part of the
+    picture, that sits perfectly still from the first frame."""
+    import numpy as np
+    sw, sh, rate = 180, 320, 4.0
+    span = min(look_for, info["duration"])
+    out = subprocess.run([FFMPEG, "-v", "error", "-t", "%.2f" % span, "-i", video, "-an",
+                          "-vf", "fps=%g,scale=%d:%d:flags=area,format=gray" % (rate, sw, sh),
+                          "-f", "rawvideo", "-"], capture_output=True).stdout
+    n = len(out) // (sw * sh)
+    if n < 12:
+        return 0.0
+    thin = np.zeros((n, sh, sw), dtype=bool)
+    for i in range(n):
+        g = Image.frombytes("L", (sw, sh), out[i * sw * sh:(i + 1) * sw * sh])
+        opened = g.filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MaxFilter(5))
+        ga, oa = np.asarray(g, dtype=np.int16), np.asarray(opened, dtype=np.int16)
+        thin[i] = (ga - oa > 60) & (ga > 170)
+    still = thin[:5].all(axis=0)
+    still[:int(sh * 0.25)] = False
+    still[int(sh * 0.78):] = False
+    rows = still.sum(axis=1)
+    if still.sum() < 60:
+        return 0.0
+    # the densest run of rows (small gaps allowed) is the title block
+    best, cur, gap, start = (0, 0, 0), 0, 0, None
+    for r in range(sh + 1):
+        v = rows[r] if r < sh else 0
+        if v >= 2:
+            start = r if start is None else start
+            cur += int(v)
+            gap = 0
+        elif start is not None:
+            gap += 1
+            if gap > 5 or r == sh:
+                if cur > best[0]:
+                    best = (cur, start, r - gap + 1)
+                cur, gap, start = 0, 0, None
+    count, r0, r1 = best
+    block = np.zeros_like(still)
+    block[r0:r1] = still[r0:r1]
+    xs = np.nonzero(block)[1]
+    if count < 60 or len(xs) == 0:
+        return 0.0
+    if abs(xs.mean() - sw / 2.0) > sw * 0.07 or (xs.max() - xs.min()) < sw * 0.35:
+        return 0.0
+    here = np.array([(thin[i] & block).sum() / float(count) for i in range(n)])
+    for i in range(5, n - 1):
+        if here[i] < 0.35 and here[i + 1] < 0.35:
+            return round(i / rate, 2)
+    return 0.0
+
+
 # ---------------------------------------------------------------- fonts
 _FACES = None
 
@@ -162,17 +216,29 @@ class Painter:
             draw.text((x, y), ch, font=font, fill=fill, stroke_width=stroke, stroke_fill=stroke_fill, anchor="ls")
             x += font.getlength(ch) + self.track * font.size
 
-    def page(self, lines, active):
-        """lines: [[word text, ...], ...]; active: index of the lit word across the page, or None."""
+    def _fit(self, lines):
         size = self.size
+        lines[:] = [[w.replace("'", "\u2019") for w in line] for line in lines]   # a real apostrophe sits closer
         while True:   # a long line shrinks to fit instead of running off the picture
             font = load_font(self.look.get("font"), size)
             space = max(0.0, font.getlength(" ") * self.word_gap + self.track * font.size)
             widths = [[self._text_w(font, w) for w in line] for line in lines]
             totals = [sum(ws) + space * (len(ws) - 1) for ws in widths]
             if max(totals) <= self.max_w or size < self.size * 0.55:
-                break
+                return font, space, widths, totals
             size *= 0.94
+
+    def extent(self, lines):
+        """(left, right, top, bottom) of the words inside the strip, in pixels."""
+        totals = self._fit(lines)[3]
+        half = max(totals) / 2.0
+        block = self.size * self.gap * len(lines)
+        return (self.W / 2.0 - half, self.W / 2.0 + half, (self.H - block) / 2.0, (self.H + block) / 2.0)
+
+    def page(self, lines, active, lift=False):
+        """lines: [[word text, ...], ...]; active: index of the lit word across the page, or None.
+        lift: the picture behind this phrase is close to the text colour, so add a drop shadow."""
+        font, space, widths, totals = self._fit(lines)
         img = Image.new("RGBA", (self.W, self.H), (0, 0, 0, 0))
         text_layer = Image.new("RGBA", (self.W, self.H), (0, 0, 0, 0))
         draw = ImageDraw.Draw(text_layer)
@@ -209,9 +275,57 @@ class Painter:
             sh = sh.filter(ImageFilter.GaussianBlur(self.shadow))
             off = int(round(self.shadow * 0.5))
             img.alpha_composite(sh, (0, off))
+        if lift:
+            r = max(self.shadow, 4.0 * self.k)
+            sh = Image.new("RGBA", (self.W, self.H), _rgba(self.look.get("liftColor") or _opposite(self.look.get("text")), 0))
+            sh.putalpha(text_layer.split()[3])
+            sh = sh.filter(ImageFilter.GaussianBlur(r))
+            sh.putalpha(sh.split()[3].point(lambda a: min(255, int(a * 1.7))))
+            img.alpha_composite(sh, (0, int(round(r * 0.6))))
         img.alpha_composite(box_layer)
         img.alpha_composite(text_layer)
         return img
+
+
+def _opposite(hex_color):
+    r, g, b, _ = _rgba(hex_color)
+    return "#000000" if (0.299 * r + 0.587 * g + 0.114 * b) > 110 else "#FFFFFF"
+
+
+def blending(video, info, painter, pages, y):
+    """For each page, True when the picture behind the words is close enough to the text colour
+    that the words are hard to read. One quick pass over the strip of picture the captions sit on."""
+    look = painter.look
+    if look.get("autoShadow", True) is False or painter.stroke >= 2 or not pages:
+        return [False] * len(pages)
+    sw, sh, rate = 96, 12, 5.0
+    out = subprocess.run([FFMPEG, "-v", "error", "-i", video, "-an",
+                          "-vf", "fps=%g,crop=%d:%d:0:%d,scale=%d:%d:flags=area,format=gray" % (rate, painter.W, painter.H, y, sw, sh),
+                          "-f", "rawvideo", "-"], capture_output=True).stdout
+    frames = len(out) // (sw * sh)
+    r, g, b, _ = _rgba(look.get("text"))
+    text_lum = 0.299 * r + 0.587 * g + 0.114 * b
+    near = float(look.get("autoShadowNear", 70))      # how close in brightness counts as blending in
+    share = float(look.get("autoShadowShare", 0.22))  # how much of the phrase's backdrop has to blend
+    flags = []
+    for p in pages:
+        lines = [[w["w"] for w in l] for l in p["lines"]]
+        x0, x1, y0, y1 = painter.extent(lines)
+        c0, c1 = max(0, int(x0 * sw / painter.W)), min(sw, int(x1 * sw / painter.W) + 1)
+        r0, r1 = max(0, int(y0 * sh / painter.H)), min(sh, int(y1 * sh / painter.H) + 1)
+        f0, f1 = int(p["s"] * rate), min(frames, int(p["e"] * rate) + 1)
+        worst = 0.0
+        for f in range(f0, f1):
+            base = f * sw * sh
+            close = total = 0
+            for row in range(r0, r1):
+                seg = out[base + row * sw + c0: base + row * sw + c1]
+                total += len(seg)
+                close += sum(1 for v in seg if abs((v - 16) * 255.0 / 219.0 - text_lum) < near)
+            if total:
+                worst = max(worst, close / float(total))
+        flags.append(worst >= share)
+    return flags
 
 
 def _states(pages, mode):
@@ -229,7 +343,7 @@ def _states(pages, mode):
     return out
 
 
-def preview_frame(video, pages, look, at, out_png):
+def preview_frame(video, pages, look, at, out_png, auto=True):
     """One still of the captioned video at a moment, for checking a look."""
     info = probe(video)
     top, bottom = footage_area(video, info)
@@ -238,16 +352,20 @@ def preview_frame(video, pages, look, at, out_png):
     raw = subprocess.run([FFMPEG, "-v", "error", "-ss", "%.2f" % at, "-i", video, "-frames:v", "1",
                           "-f", "rawvideo", "-pix_fmt", "rgba", "-"], capture_output=True).stdout
     frame = Image.frombytes("RGBA", (info["w"], info["h"]), raw)
+    lift = blending(video, info, painter, pages, y) if auto else [False] * len(pages)
     for s, e, pi, wi in _states(pages, painter.hl_mode):
         if s <= at < e:
-            frame.alpha_composite(painter.page([[w["w"] for w in l] for l in pages[pi]["lines"]], wi), (0, y))
+            frame.alpha_composite(painter.page([[w["w"] for w in l] for l in pages[pi]["lines"]], wi, lift[pi]), (0, y))
             break
     frame.convert("RGB").save(out_png)
     return out_png
 
 
 def _strip_y(look, painter, top, bottom, height):
-    centre = top + (bottom - top) * float(look.get("position", 72)) / 100.0
+    pos = look.get("position", 72)
+    if (top > 0 or bottom < height) and look.get("positionBars") not in (None, ""):
+        pos = look["positionBars"]      # videos with black bars can sit at their own height
+    centre = top + (bottom - top) * float(pos) / 100.0
     y = int(round(centre - painter.H / 2.0))
     y = max(top, min(y, bottom - painter.H)) if bottom - top >= painter.H else max(0, min(y, height - painter.H))
     return y - (y % 2)
@@ -261,6 +379,7 @@ def burn(video, pages, look, out_path, progress=None, log_path=None):
     painter = Painter(look, info["w"])
     y = _strip_y(look, painter, top, bottom, info["h"])
     states = _states(pages, painter.hl_mode)
+    lift = blending(video, info, painter, pages, y)
     blank = bytes(painter.W * painter.H * 4)
     cache = {}
 
@@ -269,7 +388,7 @@ def burn(video, pages, look, out_path, progress=None, log_path=None):
         if key not in cache:
             if len(cache) > 400:
                 cache.clear()
-            cache[key] = painter.page([[w["w"] for w in l] for l in pages[pi]["lines"]], wi).tobytes()
+            cache[key] = painter.page([[w["w"] for w in l] for l in pages[pi]["lines"]], wi, lift[pi]).tobytes()
         return cache[key]
 
     src_rate = info["bitrate"] or 10_000_000
@@ -312,4 +431,4 @@ def burn(video, pages, look, out_path, progress=None, log_path=None):
         raise RenderError("The captioned file did not match the original's length or lost its sound, so it was not kept.")
     os.replace(tmp, out_path)
     return {"w": info["w"], "h": info["h"], "duration": check["duration"], "footage": [top, bottom],
-            "hdr": info["hdr"], "pages": len(pages)}
+            "hdr": info["hdr"], "pages": len(pages), "lifted": sum(1 for x in lift if x)}
