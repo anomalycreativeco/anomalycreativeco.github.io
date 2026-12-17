@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Anomaly · Shoot Tracker</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="logomark.png">
+<style>
+/* Shoot Tracker. Tokens, sheet, cards and chart tones are the Financials page's, so the two read as one family. */
+  :root{
+    --ink:#1c1e1f; --body:#3c4043; --muted:#8b9095; --faint:#b9bec2;
+    --dark:#2a2c2d; --dark-2:#1f2122;
+    --frost:rgba(255,255,255,.62); --frost-2:rgba(255,255,255,.42);
+    --frostline:rgba(255,255,255,.65);
+    --line:rgba(28,30,31,.08);
+    --gridline:rgba(28,30,31,.08);
+    --pill:rgba(255,255,255,.7); --pillline:rgba(255,255,255,.8);
+    --pagebg:linear-gradient(160deg,#e8eaed 0%,#dfe2e6 45%,#d4d8dd 100%);
+    --liquid:#1c1e1f; --liquid-2:#3c4043;
+    --bar2:#ffffff; --g1:#9aa1a7; --g2:#6d7378; --g3:#3c4043;
+    --pos:#3f7d68; --neg:#a8574b;
+    /* text that sits on top of an --ink fill; --dark-2 is also dark in light
+       mode, so it cannot be reused here without the label disappearing */
+    --oncontrast:#f4f6f7;
+    --r:26px;
+    --sans:"Creatodisplay","Creato Display",system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;
+    --mono:ui-monospace,"SF Mono","Menlo",monospace;
+    --ease:cubic-bezier(.2,.7,.2,1);
+  }
+  html[data-theme="dark"]{
+    --ink:#eef1f1; --body:#c2c8c8; --muted:#8b9494; --faint:#5a6363;
+    --dark:#232626; --dark-2:#191c1c;
+    --frost:rgba(32,36,37,.6); --frost-2:rgba(26,29,30,.44);
+    --frostline:rgba(255,255,255,.09);
+    --line:rgba(255,255,255,.08);
+    --gridline:rgba(255,255,255,.08);
+    --pill:rgba(40,44,45,.75); --pillline:rgba(255,255,255,.1);
+    --pagebg:linear-gradient(160deg,#151a1b 0%,#101415 45%,#0a0d0e 100%);
+    --liquid:#91ABA5; --liquid-2:#6D8F88;
+    --bar2:rgba(255,255,255,.28); --g1:#6f7878; --g2:#9aa4a4; --g3:#ccd4d4;
+    --pos:#7fb8a2; --neg:#d08d80;
+    --oncontrast:#14181a;
+  }
+  html[data-theme="dark"] .blob{opacity:.22}
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{
+    font-family:var(--sans);color:var(--body);-webkit-font-smoothing:antialiased;min-height:100vh;
+    background:var(--pagebg) fixed;overflow-x:hidden;transition:background .4s;
+  }
+  html{overflow-x:hidden}
+  ::selection{background:var(--dark);color:#fff}
+  a{text-decoration:none;color:inherit}
+  button{font-family:inherit}
+
+  .blobs{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+  .blob{position:absolute;border-radius:50%;filter:blur(70px);opacity:.55}
+  .b1{width:640px;height:640px;left:-160px;top:-180px;background:radial-gradient(circle at 35% 35%, #ffffff, #c7ccd2 60%, transparent 75%)}
+  .b2{width:720px;height:560px;right:-200px;top:10%;background:radial-gradient(circle at 60% 40%, #f4f6f8, #b9c0c7 55%, transparent 78%)}
+  .b3{width:560px;height:560px;left:28%;bottom:-220px;background:radial-gradient(circle at 45% 55%, #eef0f3, #c0c6cc 58%, transparent 76%)}
+  .b4{width:300px;height:300px;right:26%;bottom:8%;background:radial-gradient(circle at 50% 40%, #ffffff, #cdd3d8 62%, transparent 80%)}
+
+  .wrap{position:relative;z-index:1;max-width:1320px;margin:0 auto;padding:30px 26px 120px}
+
+  .sheet{
+    background:var(--frost-2);backdrop-filter:blur(28px);-webkit-backdrop-filter:blur(28px);
+    border:1px solid var(--frostline);border-radius:38px;
+    box-shadow:0 40px 90px -40px rgba(30,34,38,.35), inset 0 1px 0 rgba(255,255,255,.6);
+    padding:24px;
+  }
+
+
+  .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
+  .fc,.dc{border-radius:var(--r);padding:22px;position:relative;min-width:0}
+  .fc{background:var(--frost);backdrop-filter:blur(18px);border:1px solid var(--frostline);box-shadow:0 18px 40px -26px rgba(30,34,38,.35)}
+  .dc{background:linear-gradient(165deg,var(--dark),var(--dark-2));color:#e8eaec;box-shadow:0 24px 50px -26px rgba(20,22,24,.6)}
+  .lbl{font-size:15px;font-weight:700;color:var(--ink);letter-spacing:-.01em}
+  .dc .lbl{color:#f2f4f5}
+  .sub{font-size:11px;color:var(--muted);margin-top:3px;letter-spacing:.02em}
+  .dc .sub{color:rgba(255,255,255,.55)}
+  .mono{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+  .dc .mono{color:rgba(255,255,255,.5)}
+  .s4{grid-column:span 4}.s5{grid-column:span 5}.s7{grid-column:span 7}.s8{grid-column:span 8}.s12{grid-column:span 12}
+  @media(max-width:1000px){.s4,.s5,.s7,.s8{grid-column:span 12}}
+  @media(max-width:640px){.wrap{padding:16px 12px 60px}.sheet{padding:14px;border-radius:26px}}
+  [hidden]{display:none !important}
+
+  /* one mark per person, in the Financials chart tones: black, grey, white */
+  :root{--s-eddie:var(--ink);--s-sam:var(--g2);--s-montana:#c5cacf;--s-daniel:#92ABA7}
+  html[data-theme="dark"]{--s-sam:#a3a9ad;--s-montana:#596062;--s-daniel:#5fa393}
+  .sw{width:9px;height:9px;border-radius:3px;flex:none;display:inline-block}
+  .dc .sw.p-eddie{background:#fff !important}
+
+  /* person tiles */
+  .people{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+  @media(max-width:1000px){.people{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:560px){.people{grid-template-columns:1fr}}
+  .kpi{cursor:pointer;text-align:left;font:inherit;border:1px solid var(--frostline);transition:transform .25s var(--ease)}
+  .kpi.dc{border-color:transparent}
+  html[data-theme="dark"] .kpi.dc{border-color:rgba(255,255,255,.55)}
+  .kpi:hover{transform:translateY(-2px)}
+  .kpi .who{display:flex;align-items:center;gap:8px}
+  .kpi .v{font-size:clamp(38px,3.6vw,50px);font-weight:700;letter-spacing:-.03em;line-height:1;color:var(--ink);margin-top:22px}
+  .dc.kpi .v{color:#fff}
+  .kpi .d{font-family:var(--mono);font-size:9px;letter-spacing:.14em;text-transform:uppercase;margin-top:9px;color:var(--muted)}
+  .dc.kpi .d{color:rgba(255,255,255,.45)}
+  .facts{margin-top:18px}
+  .facts div{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:12px;color:var(--body)}
+  .facts b{font-family:var(--mono);font-size:11.5px;font-weight:400;color:var(--ink)}
+  .dc .facts div{border-top-color:rgba(255,255,255,.1);color:rgba(255,255,255,.62)}
+  .dc .facts b{color:#fff}
+  .facts .pace{font-weight:700;color:var(--ink)}
+  .dc .facts .pace{color:#fff}
+
+  /* chart */
+  .chead{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+  .lg{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--muted)}
+  .seg{display:flex;padding:3px;border-radius:99px;background:var(--pill);border:1px solid var(--pillline)}
+  .seg button{cursor:pointer;font-size:11.5px;font-weight:600;color:var(--body);background:none;border:none;border-radius:99px;padding:6px 13px;transition:all .25s var(--ease)}
+  .seg button.on{background:var(--ink);color:var(--oncontrast)}
+  .plot{position:relative;margin-top:14px}
+  .chart{width:100%;display:block;overflow:visible}
+  .chart text{font-family:var(--mono);font-size:9px;fill:var(--muted)}
+  .bar{cursor:pointer}
+  .tip{position:absolute;z-index:5;pointer-events:none;background:var(--dark);color:#e8eaec;border-radius:14px;box-shadow:0 20px 44px -14px rgba(20,22,24,.7);padding:10px 13px;font-size:12px;min-width:150px}
+  .tip h4{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;font-weight:400;color:rgba(255,255,255,.55);margin-bottom:6px}
+  .tip div{display:flex;align-items:center;gap:7px;color:rgba(255,255,255,.8);padding:1px 0}
+  .tip div b{margin-left:auto;color:#fff;font-family:var(--mono);font-weight:400}
+  .tip .sw.e{background:#fff}.tip .sw.s{background:#8b9494}.tip .sw.m{background:#566060}.tip .sw.d{background:#92ABA7}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:14px}
+  th,td{text-align:right;padding:7px 10px;border-top:1px solid var(--line);font-family:var(--mono);font-size:11px;color:var(--body)}
+  th:first-child,td:first-child{text-align:left;font-family:var(--sans);font-size:12.5px;color:var(--ink)}
+  thead th{border-top:none;font-family:var(--mono) !important;font-size:9.5px !important;letter-spacing:.12em;text-transform:uppercase;color:var(--muted) !important;font-weight:400}
+
+  /* clients: thin progress rows, as on the Financials overview */
+  .prow{margin-top:13px;cursor:pointer}
+  .prow .pt{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:rgba(255,255,255,.8);margin-bottom:5px}
+  .prow .pt span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .prow .pt b{font-family:var(--mono);font-size:10px;color:rgba(255,255,255,.55);font-weight:400;flex:none}
+  .prow .pbar{height:6px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden}
+  .prow .pbar i{display:block;height:100%;border-radius:99px;background:#fff}
+  .foot{font-family:var(--mono);font-size:9.5px;letter-spacing:.06em;color:rgba(255,255,255,.4);margin-top:16px}
+  .prow:first-child{margin-top:8px}
+  .prow.on .pt span{color:#fff;font-weight:700}
+  .prow.none .pt span{color:rgba(255,255,255,.5)}
+  .prow.none .pbar i{background:rgba(255,255,255,.4)}
+  .more{margin-top:16px;cursor:pointer;font-family:var(--mono);font-size:10px;letter-spacing:.08em;color:rgba(255,255,255,.7);background:rgba(255,255,255,.08);border:none;border-radius:99px;padding:6px 13px}
+
+  /* lists */
+  .lhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .badge{font-family:var(--mono);font-size:10px;letter-spacing:.08em;color:var(--muted);background:var(--pill);border-radius:99px;padding:5px 12px}
+  .chip{cursor:pointer}
+  .scroll{max-height:460px;overflow:auto;margin-top:8px;padding-right:8px;scrollbar-width:thin}
+  .col{display:flex;flex-direction:column}
+  .col .fill{flex:1 1 0;min-height:240px;max-height:none}
+  @media(max-width:1000px){.col .fill{flex:none;max-height:320px}}
+  .wk{display:flex;justify-content:space-between;margin:18px 0 2px}
+  .wk:first-child{margin-top:6px}
+  .row{display:grid;grid-template-columns:88px 62px minmax(0,1fr);gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:12.5px;align-items:baseline}
+  .row .d,.row .s{font-family:var(--mono);font-size:10.5px;color:var(--muted)}
+  .row .t{color:var(--ink);font-weight:600}
+  .row .w{color:var(--muted);font-weight:400}
+  .need{padding:10px 0;border-top:1px solid var(--line)}
+  .need:first-child{border-top:none}
+  .need .t{font-size:12.5px;color:var(--ink);font-weight:600}
+  .need .y{font-size:11.5px;color:var(--muted);margin-top:3px;line-height:1.5}
+  .empty{color:var(--muted);font-size:12px;padding:14px 0}
+
+  /* entrance */
+  @keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+  body.enter .topbar{animation:rise .6s var(--ease) .05s backwards}
+  body.enter .sheet{animation:rise .7s var(--ease) .15s backwards}
+  body.enter .grid>*{animation:rise .6s var(--ease) backwards}
+  body.enter .grid>*:nth-child(1){animation-delay:.30s}
+  body.enter .grid>*:nth-child(2){animation-delay:.36s}
+  body.enter .grid>*:nth-child(3){animation-delay:.42s}
+  body.enter .grid>*:nth-child(4){animation-delay:.50s}
+  body.enter .grid>*:nth-child(5){animation-delay:.58s}
+  body.enter .grid>*:nth-child(n+6){animation-delay:.66s}
+
+  .topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:11px}
+  .bdg{width:34px;height:34px;border-radius:50%;background:#92ABA7;flex:none;display:grid;place-items:center;box-shadow:0 1px 4px rgba(28,33,31,.25)}
+  .bdg img{width:19px;height:19px;object-fit:contain}
+  .brand-name b{display:block;font-size:13px;letter-spacing:.14em;color:var(--ink);font-weight:700;line-height:1.15;text-transform:uppercase}
+  .brand-name span{font-size:11px;color:var(--muted);letter-spacing:.04em}
+  .tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .range{display:flex;align-items:center;gap:6px;padding:3px 3px 3px 14px;border-radius:99px;background:var(--pill);border:1px solid var(--pillline);box-shadow:0 8px 20px -12px rgba(30,34,38,.4)}
+  .range input{font-family:inherit;background:transparent;border:0;font-size:12.5px;font-weight:600;color:var(--body);padding:6px 0;color-scheme:light}
+  html[data-theme="dark"] .range input{color-scheme:dark}
+  .range .to{font-size:11px;color:var(--muted)}
+  .range button{cursor:pointer;font-size:12.5px;font-weight:600;color:var(--body);background:none;border:none;border-radius:99px;padding:8px 15px;transition:all .25s var(--ease)}
+  .range button:hover{color:var(--ink)}
+  .range #allTime{background:var(--ink);color:var(--oncontrast)}
+  .outbtn{width:38px;height:38px;border-radius:50%;cursor:pointer;display:grid;place-items:center;background:var(--pill);border:1px solid var(--pillline);color:var(--muted);box-shadow:0 8px 20px -12px rgba(30,34,38,.4);transition:all .25s var(--ease)}
+  .outbtn:hover{color:var(--ink);transform:translateY(-2px)}
+  .outbtn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .asof{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);text-align:right;margin:0 6px 12px;min-height:12px}
+  .asof.stale{color:var(--neg)}
+
+  .gate{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:#050505 url("login-bg.jpg") center 30%/cover no-repeat}
+  .gate::before{content:"";position:absolute;inset:0;background:radial-gradient(120% 100% at 50% 40%, rgba(5,5,5,.4) 0%, rgba(5,5,5,.85) 80%, rgba(5,5,5,.95) 100%)}
+  .gate.off{display:none}
+  .gcard{position:relative;text-align:center;width:min(340px,90vw)}
+  .gcard img{width:60px;height:60px;object-fit:contain;margin-bottom:18px}
+  .gcard .gk{font-family:var(--mono);font-size:10.5px;letter-spacing:.28em;text-transform:uppercase;color:rgba(255,255,255,.72);margin-bottom:6px}
+  .gcard h2{font-size:22px;color:#fff;font-weight:700;margin-bottom:22px}
+  .gbtn{width:100%;height:48px;border-radius:14px;cursor:pointer;font-weight:600;font-size:14px;display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#111417;border:1px solid rgba(255,255,255,.3);transition:all .25s var(--ease)}
+  .gbtn:hover{transform:translateY(-2px)}
+  .gbtn .gdot{width:16px;height:16px;border-radius:50%;background:conic-gradient(#ea4335 0 25%,#fbbc05 0 50%,#34a853 0 75%,#4285f4 0)}
+  .gmsg{margin-top:14px;font-size:12px;color:rgba(255,255,255,.72);min-height:16px;line-height:1.5}
+  .gmsg.err{color:#ff8a70}
+  .gout{margin-top:12px;background:transparent;border:1px solid rgba(255,255,255,.3);color:rgba(255,255,255,.7);border-radius:99px;padding:8px 18px;font-size:12px;cursor:pointer;display:none}
+  .gout.show{display:inline-block}
+  .gback{display:block;margin-top:16px;font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.5)}
+  .gback:hover{color:#fff}
+  @media(max-width:640px){ .row{grid-template-columns:80px minmax(0,1fr)} .row .s{display:none} .outbtn{min-width:44px;min-height:44px} }
+</style>
+</head>
+<body>
+
+<div class="gate" id="gate">
+  <div class="gcard">
+    <img src="logomark-white.png" alt="">
+    <div class="gk">Anomaly Creative &amp; Co.</div>
+    <h2 id="gateTitle">Shoot Tracker</h2>
+    <button class="gbtn" id="signin"><span class="gdot"></span>Continue with Google</button>
+    <div class="gmsg" id="gateMsg"></div>
+    <button class="gout" id="gOut">Sign out</button>
+    <a class="gback" href="index.html">← Studio Hub</a>
+  </div>
+</div>
+
+<div class="blobs"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="blob b4"></div></div>
+
+<div class="wrap" id="app" hidden>
+  <div class="topbar">
+    <a class="brand" href="index.html" title="Studio Hub">
+      <span class="bdg"><img src="logomark-white.png" alt="Anomaly"></span>
+      <div class="brand-name"><b>Anomaly</b><span>Shoot Tracker</span></div>
+    </a>
+    <div class="tools">
+      <div class="range">
+        <input type="date" id="from" aria-label="From">
+        <span class="to">to</span>
+        <input type="date" id="to" aria-label="To">
+        <button id="allTime">All of 2026</button>
+        <button id="reset" hidden>Reset</button>
+      </div>
+      <button class="outbtn" id="themeBtn" title="Light / dark" style="font-size:14px">◐</button>
+      <button class="outbtn" id="topOut" title="Sign out">
+        <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="asof" id="sync"></div>
+  <div class="sheet"><div class="grid">
+
+    <div class="s12 people" id="people"></div>
+
+    <div class="fc s8">
+      <div class="chead">
+        <div class="lbl">Shoots per week</div>
+        <div class="legend"><span id="legend" class="legend"></span>
+          <div class="seg" id="viewSeg"><button data-v="chart" class="on">Chart</button><button data-v="table">Table</button></div></div>
+      </div>
+      <div class="plot" id="plot"></div>
+      <div id="tableWrap" class="scroll" style="max-height:290px" hidden></div>
+    </div>
+
+    <div class="dc s4 col">
+      <div class="lbl">Shoots by client</div>
+      <div class="scroll fill" id="clients"></div>
+    </div>
+
+    <div class="fc s8">
+      <div class="lhead"><div class="lbl" id="listTitle"></div><span id="weekChip"></span></div>
+      <div class="scroll" id="list"></div>
+    </div>
+
+    <div class="fc s4">
+      <div class="lhead"><div class="lbl">Needs a name</div><span class="badge" id="needCount" hidden></span></div>
+      <div class="scroll" id="needs"></div>
+    </div>
+
+  </div></div>
+</div>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithPopup,GoogleAuthProvider,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,getDoc} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+/* Bump on every deploy. GitHub Pages caches at the edge for ~10 minutes. */
+const APP_VERSION="1.0.0", APP_BUILD="2026-12-14";
+
+/* DEMO: localhost only, ?demo=FILE reads a local JSON file instead of signing in. */
+const DEMO=(location.hostname==="localhost"||location.hostname==="127.0.0.1")?new URLSearchParams(location.search).get("demo"):null;
+
+const app=initializeApp({apiKey:"AIzaSyDqSNiF9EP_rV2rDRo1lf7IFqrKVPQ6tgw",authDomain:"anomaly-post-pipeline.firebaseapp.com",projectId:"anomaly-post-pipeline",appId:"1:657647176747:web:cee710794e2b04a3572e6e"});
+const auth=getAuth(app), db=getFirestore(app);
+/* Staff performance: owners only. The Firestore rule for hub/shoots enforces the same list. */
+const OWNERS=["daniel@anomalycreativestudio.com","info@anomalycreativestudio.com"];
+
+const $=s=>document.querySelector(s);
+const esc=v=>String(v==null?"":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const root=document.documentElement;
+function setTheme(t){ if(t==="dark") root.setAttribute("data-theme","dark"); else root.removeAttribute("data-theme"); localStorage.setItem("hub-theme",t); }
+setTheme(localStorage.getItem("hub-theme")||"light");
+$("#themeBtn").onclick=()=>{ setTheme(root.getAttribute("data-theme")==="dark"?"light":"dark"); };
+
+/* ───────── dates: everything is an Eastern calendar day, "YYYY-MM-DD" ───────── */
+const etToday=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/New_York"}).format(new Date());
+const D=s=>{ const [y,m,d]=s.split("-").map(Number); return new Date(Date.UTC(y,m-1,d)); };
+const S=d=>d.toISOString().slice(0,10);
+const addDays=(s,n)=>{ const d=D(s); d.setUTCDate(d.getUTCDate()+n); return S(d); };
+const monday=s=>addDays(s,-((D(s).getUTCDay()+6)%7));
+const daysBetween=(a,b)=>Math.round((D(b)-D(a))/864e5);
+const fmt=(s,o)=>D(s).toLocaleDateString("en-US",Object.assign({timeZone:"UTC"},o));
+const short=s=>fmt(s,{month:"short",day:"numeric"});
+const dayLabel=s=>fmt(s,{weekday:"short",month:"short",day:"numeric"});
+const one=n=>(Math.round(n*10)/10).toFixed(1);
+
+let DATA=null, AT=0, CREW=[], FROM="", TO="", DEF_FROM="", DEF_TO="", PERSON="", CLIENT=null, WEEK="", VIEW="chart", ALLCLIENTS=false; /* unused */
+const NOCLIENT="No client in the title";
+const color=p=>`var(--s-${p.toLowerCase()})`;
+
+/* a shoot counts once it has ended */
+const ended=s=>s.e*1000<=Date.now();
+const mine=p=>DATA.shoots.filter(s=>s.p.includes(p)&&ended(s));
+const inRange=(s,a,b)=>s.d>=a&&s.d<=b;
+
+function stats(p){
+  const all=mine(p), today=etToday(), tw=monday(today), lw=addDays(tw,-7);
+  const r=all.filter(s=>inRange(s,FROM,TO));
+  const weeks=Math.max(1/7,(daysBetween(FROM,TO)+1)/7);
+  const days=new Set(r.map(s=>s.d)).size;
+  return {total:r.length, days, perWeek:r.length/weeks, daysPerWeek:days/weeks,
+    thisWeek:all.filter(s=>inRange(s,tw,addDays(tw,6))).length,
+    lastWeek:all.filter(s=>inRange(s,lw,addDays(lw,6))).length};
+}
+function weeksInRange(){
+  const out=[]; for(let w=monday(FROM); w<=TO; w=addDays(w,7)) out.push(w); return out;
+}
+const weekCount=(p,w)=>mine(p).filter(s=>inRange(s,w<FROM?FROM:w,addDays(w,6)>TO?TO:addDays(w,6))).length;
+
+/* ───────── render ───────── */
+function renderPeople(){
+  $("#people").innerHTML=CREW.map(p=>{ const s=stats(p), on=p===PERSON&&CLIENT===null;
+    return `<button class="${on?"dc":"fc"} kpi" data-p="${p}">
+      <div class="who"><span class="sw p-${p.toLowerCase()}" style="background:${color(p)}"></span><span class="lbl">${esc(p)}</span></div>
+      <div class="v">${s.total}</div>
+      <div class="d">shoots on ${s.days} days</div>
+      <div class="facts">
+        <div><span>This week</span><b>${s.thisWeek}</b></div>
+        <div><span>Last week</span><b>${s.lastWeek}</b></div>
+        <div><span>Shoots per week</span><b>${one(s.perWeek)}</b></div>
+        <div><span>Shoot days per week</span><b>${one(s.daysPerWeek)}</b></div>
+        <div><span class="pace">Yearly pace</span><b>${Math.round(s.perWeek*52)}</b></div>
+      </div></button>`; }).join("");
+  document.querySelectorAll(".kpi").forEach(b=>b.onclick=()=>{ PERSON=b.dataset.p; CLIENT=null; WEEK=""; renderPeople(); renderClients(); renderList(); });
+}
+
+function niceMax(v){ const steps=[1,2,5,10,20,50]; for(const st of steps){ if(v<=st*5) return {max:Math.max(st,Math.ceil(v/st)*st),step:st}; } return {max:v,step:Math.ceil(v/5)}; }
+function weekRangeLabel(w){ const a=w<FROM?FROM:w, b=addDays(w,6)>TO?TO:addDays(w,6); return short(a)+" to "+short(b); }
+
+function renderChart(){
+  $("#legend").innerHTML=CREW.map(p=>`<span class="lg"><i class="sw" style="background:${color(p)}"></i>${esc(p)}</span>`).join("");
+  const weeks=weeksInRange(), rows=weeks.map(w=>CREW.map(p=>weekCount(p,w)));
+  $("#viewSeg").querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.v===VIEW));
+  $("#plot").hidden=VIEW!=="chart"; $("#tableWrap").hidden=VIEW!=="table";
+  $("#tableWrap").innerHTML=`<table><thead><tr><th>Week</th>${CREW.map(p=>`<th>${esc(p)}</th>`).join("")}</tr></thead><tbody>${
+    weeks.map((w,i)=>`<tr><td>${weekRangeLabel(w)}</td>${rows[i].map(n=>`<td>${n}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  if(VIEW!=="chart") return;
+  const plot=$("#plot"), W=Math.max(320,plot.clientWidth), H=260, L=26, R=8, T=10, B=26;
+  const {max,step}=niceMax(Math.max(1,...rows.flat()));
+  const pw=W-L-R, ph=H-T-B, band=pw/weeks.length, n=CREW.length, gap=2;
+  const bw=Math.max(1.5,Math.min(16,(band-Math.min(14,band*.3)-gap*(n-1))/n)), gw=bw*n+gap*(n-1);
+  const y=v=>T+ph-(v/max)*ph;
+  let g="";
+  for(let v=0; v<=max; v+=step) g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--gridline)"/><text x="${L-6}" y="${y(v)+3}" text-anchor="end">${v}</text>`;
+  const every=Math.ceil(46/band);
+  weeks.forEach((w,i)=>{
+    const x0=L+i*band, gx=x0+(band-gw)/2;
+    g+=`<g class="wkg" data-i="${i}"><rect class="hov" x="${x0}" y="${T}" width="${band}" height="${ph}" fill="transparent"/>`;
+    rows[i].forEach((v,k)=>{ if(!v) return; const x=gx+k*(bw+gap), top=y(v);
+      g+=`<rect class="bar" data-p="${CREW[k]}" data-w="${w}" x="${x}" y="${top}" width="${bw}" height="${T+ph-top}" rx="${Math.min(5,bw/2)}" style="fill:${color(CREW[k])};"/>`; });
+    g+=`</g>`;
+    if(i%every===0) g+=`<text x="${x0+band/2}" y="${H-8}" text-anchor="middle">${short(w)}</text>`;
+  });
+  plot.innerHTML=`<svg class="chart" viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Shoots per week for ${CREW.join(", ")}">${g}</svg><div class="tip" id="tip" hidden></div>`;
+  const tip=$("#tip");
+  plot.querySelectorAll(".wkg").forEach(el=>{
+    const i=+el.dataset.i, hov=el.querySelector(".hov");
+    el.onmouseenter=()=>{ hov.setAttribute("fill","var(--gridline)");
+      tip.innerHTML=`<h4>${weekRangeLabel(weeks[i])}</h4>`+CREW.map((p,k)=>`<div><i class="sw ${p[0].toLowerCase()}"></i>${esc(p)}<b>${rows[i][k]}</b></div>`).join("");
+      tip.hidden=false; const cx=L+(i+.5)*band, tw=tip.offsetWidth;
+      tip.style.left=Math.max(0,Math.min(W-tw,cx+band/2+6+tw>W?cx-band/2-6-tw:cx+band/2+6))+"px"; tip.style.top=T+"px"; };
+    el.onmouseleave=()=>{ hov.setAttribute("fill","transparent"); tip.hidden=true; };
+  });
+  plot.querySelectorAll(".bar").forEach(b=>b.onclick=()=>{ PERSON=b.dataset.p; CLIENT=null; WEEK=b.dataset.w; renderPeople(); renderClients(); renderList();
+    $("#listTitle").scrollIntoView({behavior:"smooth",block:"nearest"}); });
+}
+
+/* one calendar entry is one shoot for the client, however many of the crew were on it */
+function clientRows(){
+  const m={};
+  DATA.shoots.filter(s=>ended(s)&&inRange(s,FROM,TO)).forEach(s=>{ const k=s.c||NOCLIENT;
+    const r=m[k]=m[k]||{name:k,n:0,by:Object.fromEntries(CREW.map(p=>[p,0]))}; r.n++; s.p.forEach(p=>r.by[p]++); });
+  return Object.values(m).sort((a,b)=>(a.name===NOCLIENT)-(b.name===NOCLIENT)||b.n-a.n||a.name.localeCompare(b.name));
+}
+function renderClients(){
+  const rows=clientRows();
+  if(!rows.length){ $("#clients").innerHTML=`<div class="empty">No shoots in these dates.</div>`; return; }
+  const max=Math.max(...rows.filter(r=>r.name!==NOCLIENT).map(r=>r.n),1), off=DATA.offTracker||[];
+  $("#clients").innerHTML=rows.map(r=>`<div class="prow${r.name===CLIENT?" on":""}${r.name===NOCLIENT?" none":""}" data-c="${esc(r.name)}"${off.includes(r.name)?` title="Not in the Deal Tracker"`:""}>
+      <div class="pt"><span>${esc(r.name)}${off.includes(r.name)?" *":""}</span><b>${r.n}</b></div>
+      <div class="pbar"><i style="width:${Math.min(1,r.n/max)*100}%"></i></div></div>`).join("")
+    +(rows.some(r=>off.includes(r.name))?`<div class="foot">* not in the Deal Tracker</div>`:"");
+  document.querySelectorAll("#clients .prow").forEach(tr=>tr.onclick=()=>{ CLIENT=tr.dataset.c; WEEK=""; renderPeople(); renderClients(); renderList(); });
+}
+
+function renderList(){
+  const byClient=CLIENT!==null;
+  $("#listTitle").textContent=byClient?(CLIENT===NOCLIENT?"Shoots with no client in the title":CLIENT+" shoots"):PERSON+"’s shoots";
+  $("#weekChip").innerHTML=WEEK?`<span class="badge chip" id="clearWeek">${weekRangeLabel(WEEK)} ✕</span>`:"";
+  if(WEEK) $("#clearWeek").onclick=()=>{ WEEK=""; renderList(); };
+  let rows=(byClient?DATA.shoots.filter(s=>ended(s)&&(s.c||NOCLIENT)===CLIENT):mine(PERSON)).filter(s=>inRange(s,FROM,TO));
+  if(WEEK) rows=rows.filter(s=>monday(s.d)===WEEK);
+  if(!rows.length){ $("#list").innerHTML=`<div class="empty">No shoots in these dates.</div>`; return; }
+  const byWeek={}; rows.forEach(s=>(byWeek[monday(s.d)]=byWeek[monday(s.d)]||[]).push(s));
+  $("#list").innerHTML=Object.keys(byWeek).sort().reverse().map(w=>
+    `<div class="wk"><span class="mono">Week of ${short(w)}</span><span class="mono">${byWeek[w].length}</span></div>`+
+    byWeek[w].map(s=>{ const others=byClient?[]:s.p.filter(x=>x!==PERSON);
+      return `<div class="row"><span class="d">${dayLabel(s.d)}</span><span class="s">${esc(s.s)}</span><span class="t">${esc(s.t)}${others.length?` <span class="w">also counts for ${esc(others.join(" and "))}</span>`:""}</span></div>`; }).join("")
+  ).join("");
+}
+
+function renderNeeds(){
+  const n=DATA.needs.slice().sort((a,b)=>a.d<b.d?1:-1);
+  $("#needCount").hidden=!n.length; $("#needCount").textContent=n.length;
+  $("#needs").innerHTML=n.length?n.map(x=>`<div class="need"><div class="t">${esc(x.t)}</div><div class="y">${dayLabel(x.d)} · ${
+    x.why==="or"?"Counts for nobody until one name is picked."
+      :x.why==="nodash"?"Not counted. The title needs a dash after "+esc(x.who.join(" and "))+"."
+      :esc(x.who.join(" and "))+""+" invited. No name at the start of the title."}</div></div>`).join("")
+    :`<div class="empty">Every entry has a name.</div>`;
+}
+
+function renderSync(){
+  if(!AT){ $("#sync").textContent=""; return; }
+  const hrs=(Date.now()-AT)/36e5, el=$("#sync");
+  el.textContent="Filming calendar · read "+new Date(AT).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+  el.classList.toggle("stale",hrs>36);
+  if(hrs>36) el.textContent+=" · the daily sync has not run";
+}
+function renderAll(){
+  $("#from").value=FROM; $("#to").value=TO;
+  $("#reset").hidden=FROM===DEF_FROM&&TO===DEF_TO;
+  $("#allTime").hidden=FROM===DATA.from&&TO===DEF_TO;
+  $("#allTime").textContent=DATA.from.slice(0,4)===TO.slice(0,4)?"All of "+TO.slice(0,4):"All time";
+  renderSync(); renderPeople(); renderChart(); renderClients(); renderList(); renderNeeds();
+}
+
+function boot(data,at){
+  DATA=data; AT=at; CREW=data.crew;
+  const today=etToday();
+  DEF_TO=addDays(monday(today),-1); if(DEF_TO<data.from) DEF_TO=today;
+  DEF_FROM=data.def||data.from; if(DEF_FROM>DEF_TO) DEF_FROM=data.from;
+  FROM=DEF_FROM; TO=DEF_TO; PERSON=CREW[0];
+  $("#from").min=$("#to").min=data.from; $("#from").max=$("#to").max=today;
+  renderAll();
+}
+$("#from").onchange=e=>{ const v=e.target.value; if(v&&v>=DATA.from&&v<=TO){ FROM=v; WEEK=""; } renderAll(); };
+$("#to").onchange=e=>{ const v=e.target.value; if(v&&v>=FROM&&v<=etToday()){ TO=v; WEEK=""; } renderAll(); };
+$("#reset").onclick=()=>{ FROM=DEF_FROM; TO=DEF_TO; WEEK=""; renderAll(); };
+$("#allTime").onclick=()=>{ FROM=DATA.from; TO=DEF_TO; WEEK=""; renderAll(); };
+$("#viewSeg").onclick=e=>{ const v=e.target.dataset.v; if(v){ VIEW=v; renderChart(); } };
+let rz; window.addEventListener("resize",()=>{ clearTimeout(rz); rz=setTimeout(()=>{ if(DATA) renderChart(); },120); });
+
+/* ───────── auth ───────── */
+const gMsg=$("#gateMsg");
+function open(){ $("#gate").classList.add("off"); $("#app").hidden=false; document.body.classList.add("enter"); }
+async function start(){
+  gMsg.className="gmsg"; gMsg.textContent="Loading…";
+  try{
+    const d=await getDoc(doc(db,"hub","shoots"));
+    if(!d.exists()){ gMsg.textContent="No shoot data yet. The daily sync has not written its first run."; $("#gOut").classList.add("show"); return; }
+    const x=d.data(); open(); boot(JSON.parse(x.data),Number(x.at||0));
+  }catch(e){ gMsg.className="gmsg err"; gMsg.textContent="Could not load the shoot data ("+(e.code||e.message)+")."; $("#gOut").classList.add("show"); }
+}
+$("#signin").onclick=async()=>{ gMsg.className="gmsg"; gMsg.textContent="Opening Google…";
+  try{ await signInWithPopup(auth,new GoogleAuthProvider()); }catch(e){ gMsg.className="gmsg err"; gMsg.textContent="Sign-in failed ("+(e.code||e.message)+")."; } };
+$("#gOut").onclick=()=>signOut(auth).catch(()=>{});
+$("#topOut").onclick=()=>{ if(DEMO){ location.search=""; return; } signOut(auth).catch(()=>{}); };
+if(DEMO){ fetch(DEMO).then(r=>r.json()).then(j=>{ open(); boot(j,Date.now()-3*36e5); }); }
+else onAuthStateChanged(auth,u=>{
+  if(!u){ $("#gate").classList.remove("off"); $("#app").hidden=true; $("#signin").hidden=false; $("#gOut").classList.remove("show");
+    $("#gateTitle").textContent="Shoot Tracker"; gMsg.className="gmsg"; gMsg.textContent=""; return; }
+  const email=(u.email||"").toLowerCase(); $("#signin").hidden=true;
+  if(!OWNERS.includes(email)){ $("#gateTitle").textContent="Restricted"; gMsg.className="gmsg";
+    gMsg.textContent="Signed in as "+email+". The Shoot Tracker is open to the owners only."; $("#gOut").classList.add("show"); return; }
+  start();
+});
+</script>
+</body>
+</html>

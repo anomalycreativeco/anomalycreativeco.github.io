@@ -405,7 +405,7 @@ const auth=getAuth(app), db=getFirestore(app);
 const AUTH_USER={get getIdToken(){return auth.currentUser?(()=>auth.currentUser.getIdToken()):null;}};
 
 /* Bump on every deploy. GitHub Pages caches at the edge for ~10 minutes. */
-const APP_VERSION="3.5.5", APP_BUILD="2026-12-16";
+const APP_VERSION="3.6.0", APP_BUILD="2026-12-16";
 
 const esc=v=>String(v==null?"":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const cap=s=>{s=String(s||"").trim();return s?s.charAt(0).toUpperCase()+s.slice(1):"";};
@@ -430,6 +430,7 @@ const PLATFORMS={
   automations:{name:"Client Automations (Claude control panel)",def:"owners"},
   tickets:{name:"Website Tickets (client requests funnel)",def:"owners"},
   hires:{name:"Employee Onboarding (send new hires their documents)",def:"owners"},
+  shoots:{name:"Shoot Tracker (shoots per person, owners only)",def:"owners"},
   ares:{name:"Ares Digital (company switch)",def:"owners"},
   requests:{name:"Feature Requests",def:"everyone"},
   social:{name:"Social Stats (weekly views · IG / TikTok / YT)",def:"everyone"}
@@ -455,6 +456,7 @@ const BUSINESS=[
   {key:"hires",name:"Employee Onboarding",short:"New Hires",url:"team-onboarding.html"},
   {key:"automations",name:"Client Automations",short:"Automations",url:"automations.html"},
   {key:"financials",name:"Financials",short:"Financials",url:"financials.html"},
+  {key:"shoots",name:"Shoot Tracker",short:"Shoot Tracker",url:"shoots.html"},
   {key:"iganalytics",name:"Instagram Analytics",short:"IG Analytics",url:"instagram-analytics.html"}
 ];
 const PIPE_URL=STUDIO[0].url;
@@ -464,7 +466,7 @@ const DOCK=[
   {cat:"Post",keys:["pipeline","josh","mls","carousels","captionwriter","grabber"]},
   {cat:"Planning",keys:["brief","rchplanner","ufplanner","renewplanner"]},
   {cat:"Clients",keys:["onboarding","relmap","tickets","iganalytics"]},
-  {cat:"Business",keys:["hires","automations","financials","ares"]}
+  {cat:"Business",keys:["hires","automations","financials","shoots","ares"]}
 ];
 const ALLAPPS=[...STUDIO,...BUSINESS,ARES];
 const appOf=k=>ALLAPPS.find(a=>a.key===k);
