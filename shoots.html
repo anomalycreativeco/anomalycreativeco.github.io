@@ -196,8 +196,11 @@
   .outbtn{width:38px;height:38px;border-radius:50%;cursor:pointer;display:grid;place-items:center;background:var(--pill);border:1px solid var(--pillline);color:var(--muted);box-shadow:0 8px 20px -12px rgba(30,34,38,.4);transition:all .25s var(--ease)}
   .outbtn:hover{color:var(--ink);transform:translateY(-2px)}
   .outbtn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-  .asof{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);text-align:right;margin:0 6px 12px;min-height:12px}
-  .asof.stale{color:var(--neg)}
+  .asof{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);display:flex;justify-content:flex-end;align-items:center;gap:12px;margin:0 6px 12px}
+  .asof .err{color:var(--neg);text-transform:none;letter-spacing:.02em;font-size:11px;text-align:right}
+  .asof button{flex:none;cursor:pointer;font-family:var(--sans);font-size:12.5px;font-weight:600;color:var(--body);background:var(--pill);border:1px solid var(--pillline);border-radius:99px;padding:8px 16px;box-shadow:0 8px 20px -12px rgba(30,34,38,.4);transition:all .25s var(--ease)}
+  .asof button:hover{color:var(--ink);transform:translateY(-2px)}
+  .asof button:disabled{opacity:.55;cursor:default;transform:none}
 
   .gate{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:#050505 url("login-bg.jpg") center 30%/cover no-repeat}
   .gate::before{content:"";position:absolute;inset:0;background:radial-gradient(120% 100% at 50% 40%, rgba(5,5,5,.4) 0%, rgba(5,5,5,.85) 80%, rgba(5,5,5,.95) 100%)}
@@ -254,7 +257,7 @@
       </button>
     </div>
   </div>
-  <div class="asof" id="sync"></div>
+  <div class="asof"><span id="sync" role="status"></span><button id="refresh">Refresh</button></div>
   <div class="sheet"><div class="grid">
 
     <div class="s12 people" id="people"></div>
@@ -289,13 +292,14 @@
 
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {getAuth,onAuthStateChanged,signInWithPopup,GoogleAuthProvider,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {getFirestore,doc,getDoc} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getAuth,onAuthStateChanged,signInWithPopup,reauthenticateWithPopup,GoogleAuthProvider,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,getDoc,setDoc} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 /* Bump on every deploy. GitHub Pages caches at the edge for ~10 minutes. */
-const APP_VERSION="1.0.0", APP_BUILD="2026-12-14";
+const APP_VERSION="1.1.0", APP_BUILD="2026-12-16";
 
-/* DEMO: localhost only, ?demo=FILE reads a local JSON file instead of signing in. */
+/* DEMO: localhost only, ?demo=FILE reads a local JSON file instead of signing in.
+   Add &events=FILE and Refresh counts that saved calendar result instead of asking Google; nothing is saved. */
 const DEMO=(location.hostname==="localhost"||location.hostname==="127.0.0.1")?new URLSearchParams(location.search).get("demo"):null;
 
 const app=initializeApp({apiKey:"AIzaSyDqSNiF9EP_rV2rDRo1lf7IFqrKVPQ6tgw",authDomain:"anomaly-post-pipeline.firebaseapp.com",projectId:"anomaly-post-pipeline",appId:"1:657647176747:web:cee710794e2b04a3572e6e"});
@@ -322,12 +326,17 @@ const short=s=>fmt(s,{month:"short",day:"numeric"});
 const dayLabel=s=>fmt(s,{weekday:"short",month:"short",day:"numeric"});
 const one=n=>(Math.round(n*10)/10).toFixed(1);
 
-let DATA=null, AT=0, CREW=[], FROM="", TO="", DEF_FROM="", DEF_TO="", PERSON="", CLIENT=null, WEEK="", VIEW="chart", ALLCLIENTS=false; /* unused */
+let DATA=null, AT=0, LAST="", CREW=[], FROM="", TO="", DEF_FROM="", DEF_TO="", PERSON="", CLIENT=null, WEEK="", VIEW="chart";
 const NOCLIENT="No client in the title";
 const color=p=>`var(--s-${p.toLowerCase()})`;
 
-/* a shoot counts once it has ended */
-const ended=s=>s.e*1000<=Date.now();
+/* Only finished days count: a shoot shows the day after it happened, so same-day calendar changes settle first. */
+const yesterday=()=>addDays(etToday(),-1);
+function etMidnight(day){   // ms at 00:00 Eastern on that day, either side of the clock change
+  const a=Date.parse(day+"T00:00:00-04:00"), h=new Intl.DateTimeFormat("en-GB",{timeZone:"America/New_York",hour:"2-digit",hourCycle:"h23"}).format(a);
+  return h==="00"?a:Date.parse(day+"T00:00:00-05:00");
+}
+const ended=s=>s.d<=yesterday()&&s.e*1000<=etMidnight(etToday());
 const mine=p=>DATA.shoots.filter(s=>s.p.includes(p)&&ended(s));
 const inRange=(s,a,b)=>s.d>=a&&s.d<=b;
 
@@ -438,7 +447,7 @@ function renderList(){
 }
 
 function renderNeeds(){
-  const n=DATA.needs.slice().sort((a,b)=>a.d<b.d?1:-1);
+  const n=DATA.needs.filter(ended).sort((a,b)=>a.d<b.d?1:-1);
   $("#needCount").hidden=!n.length; $("#needCount").textContent=n.length;
   $("#needs").innerHTML=n.length?n.map(x=>`<div class="need"><div class="t">${esc(x.t)}</div><div class="y">${dayLabel(x.d)} · ${
     x.why==="or"?"Counts for nobody until one name is picked."
@@ -448,11 +457,8 @@ function renderNeeds(){
 }
 
 function renderSync(){
-  if(!AT){ $("#sync").textContent=""; return; }
-  const hrs=(Date.now()-AT)/36e5, el=$("#sync");
-  el.textContent="Filming calendar · read "+new Date(AT).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
-  el.classList.toggle("stale",hrs>36);
-  if(hrs>36) el.textContent+=" · the daily sync has not run";
+  $("#sync").className="";
+  $("#sync").textContent=AT?"Last refreshed "+new Date(AT).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"";
 }
 function renderAll(){
   $("#from").value=FROM; $("#to").value=TO;
@@ -462,17 +468,123 @@ function renderAll(){
   renderSync(); renderPeople(); renderChart(); renderClients(); renderList(); renderNeeds();
 }
 
-function boot(data,at){
+/* keep=true after a refresh: stay on the dates and person being looked at */
+function boot(data,at,keep){
+  const wasDef=!DATA||(FROM===DEF_FROM&&TO===DEF_TO);
   DATA=data; AT=at; CREW=data.crew;
-  const today=etToday();
-  DEF_TO=addDays(monday(today),-1); if(DEF_TO<data.from) DEF_TO=today;
+  // the last day this refresh could see, so an old refresh never counts empty weeks
+  const seen=addDays(new Intl.DateTimeFormat("en-CA",{timeZone:"America/New_York"}).format(new Date(at)),-1), last=seen<yesterday()?seen:yesterday();
+  LAST=last; DEF_TO=addDays(monday(addDays(last,1)),-1); if(DEF_TO<data.from) DEF_TO=last;
   DEF_FROM=data.def||data.from; if(DEF_FROM>DEF_TO) DEF_FROM=data.from;
-  FROM=DEF_FROM; TO=DEF_TO; PERSON=CREW[0];
-  $("#from").min=$("#to").min=data.from; $("#from").max=$("#to").max=today;
+  if(!keep||wasDef){ FROM=DEF_FROM; TO=DEF_TO; }
+  if(!CREW.includes(PERSON)) PERSON=CREW[0];
+  $("#from").min=$("#to").min=data.from; $("#from").max=$("#to").max=last;
   renderAll();
 }
+
+/* ───────── counting: calendar entries → shoots ─────────
+   1. A shoot counts when the title is NAME - SHOOT: a crew name, then a dash (the space before it is optional).
+   2. Joint titles (Sam + Montana, Sam & Daniel) count once for each person.
+   3. "Eddie or Montana" counts for neither until one name is picked.
+   4. A word starting HOLD, TENT, TRAINING, DELIVERY or SETUP skips the entry.
+   5. Only days before today count. Eastern time, weeks run Monday to Sunday.
+   6. One calendar entry is one shoot, on the day it starts.
+   The client is the text after "//", shown under its Deal Tracker name. The calendar id, the client
+   names and their shorthand live in hub/shoots, never in this public file. */
+const INVITED=["Eddie","Sam","Montana"], STAFF=["tyler","jessica"];
+const SKIP=/\b(HOLD|TENT|TRAINING|DELIVERY|SETUP)/i;
+const norm=s=>String(s).toLowerCase().replace(/[^a-z0-9]/g,"");
+function leadNames(title){
+  let rest=title.trim(), names=[], or=false, m;
+  while((m=rest.match(/^\s*([A-Za-z]+)\b/))){
+    names.push(m[1].toLowerCase()); rest=rest.slice(m[0].length);
+    const c=rest.match(/^\s*(\+|&|,|\/|and\b|or\b)/i); if(!c) break;
+    if(c[1].toLowerCase()==="or") or=true;
+    rest=rest.slice(c[0].length);
+  }
+  return {names,or,dashed:/^\s*[-\u2013\u2014]/.test(rest)};
+}
+function clientOf(title,aliases){
+  if(!title.includes("//")) return null;
+  let name=title.slice(title.lastIndexOf("//")+2).split(/\s+w\/\s/)[0].replace(/\s*\([^)]*\)\s*/g," ").replace(/^[ -]+|[ -]+$/g,"").replace(/\s+/g," ");
+  if(aliases[norm(name)]) name=aliases[norm(name)];
+  return norm(name)?{key:norm(name),name}:null;
+}
+const etDay=ms=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/New_York"}).format(new Date(ms));
+const etTime=ms=>new Date(ms).toLocaleTimeString("en-US",{timeZone:"America/New_York",hour:"numeric",minute:"2-digit"});
+function countShoots(events,cfg){
+  const aliases={}, tracker={}, crew=cfg.crew, shoots=[], needs=[], spell={}, off=new Set();
+  Object.entries(cfg.aliases||{}).forEach(([k,v])=>aliases[norm(k)]=v);
+  (cfg.clients||[]).forEach(n=>tracker[norm(n)]=n);
+  const today=etToday(), cut=etMidnight(today);
+  events.forEach(e=>{
+    const title=(e.summary||"").trim(); if(e.status==="cancelled"||!title||!e.start||!e.end||SKIP.test(title)) return;
+    const allDay=!e.start.dateTime, st=allDay?etMidnight(e.start.date):Date.parse(e.start.dateTime), en=e.end.dateTime?Date.parse(e.end.dateTime):etMidnight(e.end.date);
+    const d=allDay?e.start.date:etDay(st); if(d<cfg.from||d>=today||en>cut) return;
+    const {names,or,dashed}=leadNames(title), on=crew.filter(c=>names.includes(c.toLowerCase()));
+    const row={d,s:allDay?"":etTime(st),e:Math.floor(en/1000),t:title.slice(0,160)};
+    if(on.length&&dashed&&!or){ const c=clientOf(title,aliases);
+      if(c){ const s=spell[c.key]=spell[c.key]||{}; s[c.name]=(s[c.name]||0)+1; }
+      shoots.push({...row,p:on,k:c?c.key:""}); return; }
+    if(d<cfg.def) return;   // older entries predate the format; listing them would bury the real ones
+    const invited=INVITED.filter(c=>(e.attendees||[]).some(a=>(a.email||"").toLowerCase()===c.toLowerCase()+"@anomalycreativestudio.com"));
+    if(on.length) needs.push({...row,why:or?"or":"nodash",who:on});
+    else if(invited.length&&!STAFF.includes(names[0])) needs.push({...row,why:"noname",who:invited});
+  });
+  shoots.forEach(s=>{ const k=s.k; delete s.k; if(!k) return;
+    s.c=tracker[k]||Object.entries(spell[k]).sort((a,b)=>b[1]-a[1]||(a[0]<b[0]?1:-1))[0][0]; if(!tracker[k]) off.add(s.c); });
+  const by=(a,b)=>a.d<b.d?-1:a.d>b.d?1:a.e-b.e||(a.t<b.t?-1:1);
+  return {shoots:shoots.sort(by),needs:needs.sort(by),offTracker:[...off].sort()};
+}
+
+/* ───────── Refresh: read the Filming calendar as the signed-in owner, read-only ───────── */
+let calTok=null, calExp=0;
+async function calendarToken(){
+  if(calTok&&Date.now()<calExp) return calTok;
+  const u=auth.currentUser, prov=new GoogleAuthProvider();
+  prov.addScope("https://www.googleapis.com/auth/calendar.events.readonly"); prov.setCustomParameters({login_hint:u.email});
+  let r; try{ r=await reauthenticateWithPopup(u,prov); }
+  catch(e){
+    if(e.code==="auth/user-mismatch") throw new Error("Pick "+u.email+" in the Google window.");
+    if(e.code==="auth/popup-blocked") throw new Error("The browser blocked Google's window. Allow pop-ups for this page and press Refresh again.");
+    if(e.code==="auth/popup-closed-by-user"||e.code==="auth/cancelled-popup-request") throw new Error("Google's window was closed before the calendar could be read.");
+    throw e; }
+  const c=GoogleAuthProvider.credentialFromResult(r); if(!c||!c.accessToken) throw new Error("Google didn't return calendar access. Press Refresh again.");
+  calTok=c.accessToken; calExp=Date.now()+50*6e4; return calTok;
+}
+async function readCalendar(cfg){
+  const tok=await calendarToken(), out=[]; let page="";
+  do{
+    const q=new URLSearchParams({singleEvents:"true",orderBy:"startTime",maxResults:"2500",timeMin:new Date(etMidnight(cfg.from)).toISOString(),timeMax:new Date(etMidnight(etToday())).toISOString(),
+      fields:"nextPageToken,items(status,summary,start,end,attendees/email)"}); if(page) q.set("pageToken",page);
+    let r; try{ r=await fetch("https://www.googleapis.com/calendar/v3/calendars/"+encodeURIComponent(cfg.cal)+"/events?"+q,{headers:{Authorization:"Bearer "+tok}}); }
+    catch(e){ throw new Error("Couldn't reach Google Calendar. Check the internet connection."); }
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok){ const msg=(j.error&&j.error.message)||r.statusText; calTok=null;
+      if(/has not been used|is disabled|accessNotConfigured/i.test(msg)) throw new Error("The Google Calendar API isn't turned on for the hub yet.");
+      if(/insufficient/i.test(msg)) throw new Error("Google didn't grant calendar access. Press Refresh and tick the calendar box.");
+      if(r.status===401) throw new Error("Google access ran out. Press Refresh again.");
+      if(r.status===404) throw new Error(auth.currentUser.email+" can't see the Filming calendar.");
+      throw new Error("Google Calendar said no ("+r.status+"): "+msg); }
+    out.push(...(j.items||[])); page=j.nextPageToken||"";
+  }while(page);
+  return out;
+}
+async function refresh(){
+  const btn=$("#refresh"), note=$("#sync"); btn.disabled=true; btn.textContent="Refreshing…";
+  try{
+    const cfg=DATA, evFile=DEMO&&new URLSearchParams(location.search).get("events");
+    const events=evFile?(await (await fetch(evFile)).json()).events:await readCalendar(cfg);
+    if(!events.length) throw new Error("The calendar came back empty, so it was ignored.");
+    const next={...cfg,...countShoots(events,cfg)}, at=Date.now();
+    if(!DEMO) await setDoc(doc(db,"hub","shoots"),{at,data:JSON.stringify(next)});
+    boot(next,at,true);
+  }catch(e){ console.error(e); note.className="err"; note.textContent=(e.code==="permission-denied"?"The numbers couldn't be saved. The database rules don't allow it.":e.message||String(e))+" Nothing was changed."; }
+  btn.disabled=false; btn.textContent="Refresh";
+}
+$("#refresh").onclick=refresh;
 $("#from").onchange=e=>{ const v=e.target.value; if(v&&v>=DATA.from&&v<=TO){ FROM=v; WEEK=""; } renderAll(); };
-$("#to").onchange=e=>{ const v=e.target.value; if(v&&v>=FROM&&v<=etToday()){ TO=v; WEEK=""; } renderAll(); };
+$("#to").onchange=e=>{ const v=e.target.value; if(v&&v>=FROM&&v<=LAST){ TO=v; WEEK=""; } renderAll(); };
 $("#reset").onclick=()=>{ FROM=DEF_FROM; TO=DEF_TO; WEEK=""; renderAll(); };
 $("#allTime").onclick=()=>{ FROM=DATA.from; TO=DEF_TO; WEEK=""; renderAll(); };
 $("#viewSeg").onclick=e=>{ const v=e.target.dataset.v; if(v){ VIEW=v; renderChart(); } };
@@ -485,7 +597,7 @@ async function start(){
   gMsg.className="gmsg"; gMsg.textContent="Loading…";
   try{
     const d=await getDoc(doc(db,"hub","shoots"));
-    if(!d.exists()){ gMsg.textContent="No shoot data yet. The daily sync has not written its first run."; $("#gOut").classList.add("show"); return; }
+    if(!d.exists()){ gMsg.textContent="The Shoot Tracker has not been set up in the database yet."; $("#gOut").classList.add("show"); return; }
     const x=d.data(); open(); boot(JSON.parse(x.data),Number(x.at||0));
   }catch(e){ gMsg.className="gmsg err"; gMsg.textContent="Could not load the shoot data ("+(e.code||e.message)+")."; $("#gOut").classList.add("show"); }
 }
