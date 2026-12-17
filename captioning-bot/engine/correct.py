@@ -74,6 +74,31 @@ def apply_heard(words, heard):
     return out, changes
 
 
+FILLER = re.compile(r"^[\"'“‘(]*(u+m+|u+h+m*)[^\w]*$", re.I)      # um, umm, uh, uhh, uhm; never "uh-huh"
+LONE_I = re.compile(r"^([\"'“‘(]*)i(?=$|['’]\w|\W*$)")               # i, i'm, i'll, i, ; never "in" or "i.e."
+
+
+def tidy(words, breaks=()):
+    """House rules for every client: no ums or uhs on screen, and "I" is always a capital.
+    Returns (words, breaks) with the breaks moved to match the words that are left."""
+    out, moved, at, lift = [], {}, set(breaks or ()), False
+    for i, w in enumerate(words):
+        moved[i] = len(out)
+        text = w["w"]
+        if FILLER.match(text):
+            end = re.search(r"[.!?]+$", text)
+            if end and out and not re.search(r"[.!?]$", out[-1]["w"]):      # "good, um." still ends the sentence
+                out[-1]["w"] = out[-1]["w"].rstrip(",;:") + end.group(0)
+            opens = not out or re.search(r"[.!?]$", out[-1]["w"])
+            lift = lift or bool(opens and text.strip("\"'“‘(")[:1].isupper())     # "Um, so" becomes "So"
+            continue
+        text = LONE_I.sub(lambda m: m.group(1) + "I", text)
+        if lift:
+            text, lift = re.sub(r"[a-z]", lambda m: m.group(0).upper(), text, count=1) if text[:1].islower() else text, False
+        out.append(dict(w, w=text))
+    return out, sorted({moved[b] for b in at if b in moved and 0 < moved[b] < len(out)})
+
+
 def _spread(text, start, end):
     """New words over an old time span, each given time in proportion to its length."""
     parts = text.split()
@@ -182,6 +207,7 @@ def correct(words, cfg, api_key=None, effort="medium"):
     """Returns {"words", "breaks", "changes", "flags", "usage", "ai"}. Without a key, or if Claude
     cannot be reached, the client's list is still applied and `ai` says why Claude was skipped."""
     words, changes = apply_heard(words, cfg.get("heard"))
+    words, _ = tidy(words)
     result = {"words": words, "breaks": [], "changes": changes, "flags": [], "usage": None, "ai": "ok"}
     if not api_key:
         result["ai"] = "No Claude key on the studio Mac, so only the client's own list was applied."
@@ -194,5 +220,6 @@ def correct(words, cfg, api_key=None, effort="medium"):
         result["ai"] = "%s Only the client's own list was applied." % e
         return result
     fixed, breaks, more, flags = apply_edits(words, data)
+    fixed, breaks = tidy(fixed, breaks)
     result.update(words=fixed, breaks=breaks, changes=changes + more, flags=flags, usage=usage)
     return result

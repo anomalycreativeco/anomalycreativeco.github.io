@@ -35,7 +35,7 @@ import shared                      # noqa: E402  (the only door to keys, Frame.i
 import store as ST                 # noqa: E402
 from engine import correct, layout, looks, render, transcribe   # noqa: E402
 
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 PORT = int(os.environ.get("CAPTION_PORT", "8769"))
 DATA = os.environ.get("CAPTION_DATA") or os.path.expanduser("~/Library/Application Support/Anomaly Studio Hub/captioning-bot")
 WORK = os.environ.get("CAPTION_WORK") or os.path.expanduser("~/Movies/Captioning Bot")
@@ -228,7 +228,9 @@ class Runner:
         # 2. words: listen, then fix (skipped when someone edited the words and asked for a re-draw)
         saved = self.db.get("captionJobs/%s/data/words" % jid) if redo else None
         if saved and saved.get("words"):
-            words, breaks = saved["words"], saved.get("breaks") or []
+            words, breaks = correct.tidy(saved["words"], saved.get("breaks") or [])
+            if words != saved["words"]:
+                self.db.set("captionJobs/%s/data/words" % jid, {"words": words, "breaks": breaks, "at": ST.now_ms()})
             fields = {}
         else:
             self.jset(jid, status="listening", progress=0)
