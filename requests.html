@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Feature Requests · Anomaly Studio Hub</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="logomark.png">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@1,400;1,500&display=swap" rel="stylesheet">
+<style>
+/* Feature Requests: the hub's own look, same tokens as index.html */
+@font-face{font-family:"Creato";src:url("fonts/CreatoDisplay-Regular.otf") format("opentype");font-weight:400;font-display:swap}
+@font-face{font-family:"Creato";src:url("fonts/CreatoDisplay-Medium.otf") format("opentype");font-weight:500;font-display:swap}
+:root{
+  color-scheme:dark;
+  --ground:#000;--ink:#fff;--body:#B5C6C2;--muted:#8FA7A1;--faint:#71857F;
+  --sage:#91ABA5;--sage-deep:#3C554F;--red:#D0684E;--amber:#C9984A;
+  --line:rgba(255,255,255,.09);--line-2:rgba(255,255,255,.16);--card:#0B0E0D;--card-2:#141817;
+  --sans:"Creato","Creato Display",system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+  --serif:"Playfair Display",Georgia,"Times New Roman",serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--ground);color:var(--ink);font:15px/1.5 var(--sans);-webkit-font-smoothing:antialiased;min-height:100vh;
+  background-image:radial-gradient(1100px 720px at 8% -12%,rgba(145,171,165,.20),transparent 62%);background-repeat:no-repeat}
+button,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+main{max-width:1120px;margin:0 auto;padding:48px clamp(16px,4vw,40px) 80px}
+h1{font-size:clamp(32px,4.6vw,48px);font-weight:500;letter-spacing:-.025em;line-height:1.1;margin-bottom:34px;text-wrap:balance}
+h1 i{font-family:var(--serif);font-weight:400;color:var(--sage);font-size:1.04em;letter-spacing:-.01em}
+.shell{display:grid;grid-template-columns:330px minmax(0,1fr);gap:48px;align-items:start}
+form{display:grid;gap:8px;position:sticky;top:24px}
+label{font-size:13.5px;color:var(--body)}
+label:not(:first-child){margin-top:10px}
+.inp{width:100%;background:var(--card);border:1px solid var(--line-2);border-radius:14px;padding:13px 15px;font-size:15px;outline:none}
+select.inp{appearance:none;padding-right:38px;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(-45deg,transparent 50%,var(--muted) 50%);background-size:6px 6px;background-position:right 21px center,right 15px center;background-repeat:no-repeat}
+.inp:focus-visible{border-color:var(--sage);box-shadow:0 0 0 3px rgba(145,171,165,.18)}
+textarea.inp{min-height:150px;resize:vertical;line-height:1.45}
+.btn{border:0;border-radius:999px;background:rgba(255,255,255,.07);color:var(--body);font-weight:500;font-size:13.5px;padding:9px 17px;white-space:nowrap}
+.btn:hover{background:rgba(255,255,255,.12);color:var(--ink)}
+.btn.primary{background:var(--ink);color:#000}
+.btn.primary:hover{background:var(--body)}
+.btn:disabled{opacity:.35;cursor:default}
+.btn:focus-visible,.hd:focus-visible,.chip:focus-visible,.same a:focus-visible{outline:2px solid var(--sage);outline-offset:2px}
+form .btn{padding:14px;border-radius:14px;font-size:15px;margin-top:6px}
+.msg{font-size:13.5px;color:var(--sage)} .msg.err{color:var(--red)} .msg:empty{display:none}
+.same{display:grid;gap:9px;border-top:1px solid var(--line);margin-top:14px;padding-top:16px}
+.same b{font-size:13.5px;font-weight:400;color:var(--muted)}
+.same a{font-size:14px;line-height:1.4;color:var(--body);text-decoration:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.same a:hover{color:var(--ink)}
+.bar{display:flex;gap:4px 24px;flex-wrap:wrap;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.chip{background:none;border:0;padding:4px 0;font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.chip em{font-style:normal;margin-left:7px;color:var(--faint)}
+.chip:hover,.chip[aria-pressed=true]{color:var(--ink)} .chip[aria-pressed=true] em{color:var(--sage)}
+.req{border-bottom:1px solid var(--line)}
+.hd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 22px;width:100%;text-align:left;background:none;border:0;padding:20px 0}
+.hd .tx{font-size:18px;line-height:1.35;color:var(--body);overflow-wrap:anywhere;white-space:pre-wrap}
+.hd:hover .tx,.req.open .tx{color:var(--ink)}
+.req:not(.open) .tx{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.hd .by{font-size:13.5px;color:var(--muted);grid-column:1}
+.st{font-size:13px;color:var(--muted);white-space:nowrap;display:inline-flex;align-items:center;gap:8px;align-self:start;margin-top:3px}
+.st::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--faint)}
+.st.ready{color:var(--amber)} .st.ready::before{background:var(--amber)}
+.st.approved,.st.done{color:var(--sage)} .st.approved::before,.st.done::before{background:var(--sage)}
+.st.declined::before{background:var(--red)}
+.plan{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px 24px;margin-bottom:22px;display:grid;gap:18px;color:var(--body)}
+.plan h2{font-size:20px;font-weight:500;letter-spacing:-.01em;color:var(--ink);margin-bottom:5px}
+.plan h3{font-size:14px;font-weight:500;color:var(--ink);margin-bottom:4px}
+.plan ul,.plan ol{padding-left:19px} .plan li{margin:4px 0} .plan li::marker{color:var(--sage)} .plan p,.plan li{overflow-wrap:anywhere;max-width:64ch}
+.ask{border-top:1px solid var(--line);padding-top:18px;display:grid;gap:10px}
+.ask h3{color:var(--amber);margin:0} .ask label{margin:0} .ask textarea{min-height:76px;background-color:var(--card-2)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding-top:18px}
+.warn{color:var(--red);margin-bottom:16px;font-size:14px}
+.empty{color:var(--muted);padding:26px 0}
+.ver{font-family:var(--mono);font-size:10.5px;color:var(--faint);margin-top:40px}
+@media(max-width:820px){main{padding-top:30px} h1{margin-bottom:24px} .shell{grid-template-columns:minmax(0,1fr);gap:40px} form{position:static} .inp{font-size:16px} .hd{gap:6px 14px} .hd .tx{font-size:17px} .plan{padding:18px}}
+</style>
+</head>
+<body>
+<main id="main" hidden>
+  <h1>What should <i>work better?</i></h1>
+  <div class="shell">
+  <form id="form">
+    <label for="app">App</label>
+    <select class="inp" id="app" required></select>
+    <label for="text">Your suggestion</label>
+    <textarea class="inp" id="text" maxlength="4000" required></textarea>
+    <button class="btn primary" id="send">Send request</button>
+    <div class="msg" id="msg" role="status"></div>
+    <div class="same" id="same" hidden></div>
+  </form>
+  <section aria-label="Requests">
+    <div class="warn" id="mac" hidden></div>
+    <div class="bar" id="bar"></div>
+    <div id="list"></div>
+  </section>
+  </div>
+  <div class="ver" id="ver"></div>
+</main>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,getDoc,addDoc,setDoc,updateDoc,collection,onSnapshot,query,where,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const VERSION="1.0.0";
+const $=s=>document.querySelector(s);
+const esc=v=>String(v==null?"":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const STATUS={new:"New",ready:"Plan ready",approved:"Approved",done:"Done",declined:"Declined"};
+const WANT=new URLSearchParams(location.search).get("id");
+
+/* This page lives inside the hub: the hub supplies the app list and the sign-in. Opened on its own, it goes there. */
+let hub=null;
+try{ if(window.parent!==window&&typeof window.parent.hubApps==="function") hub=window.parent; }catch(e){}
+if(!hub) location.replace("./#app="+encodeURIComponent(location.href)+"&name="+encodeURIComponent("Feature Requests"));
+else start();
+
+function start(){
+  $("#ver").textContent="v"+VERSION;
+  const app=initializeApp(hub.hubOptions()), auth=getAuth(app), db=getFirestore(app);
+  const col=collection(db,"featureRequests"), planDoc=id=>doc(db,"featureRequests",id,"private","plan");
+  const APPS=hub.hubApps();
+  let me=null, owner=false, rows=[], plans={}, typed={}, filter="open", openId=WANT, on=false, scrolled=false;
+
+  onAuthStateChanged(auth,async u=>{
+    if(!u||on) return; on=true;
+    const claims=(await u.getIdTokenResult()).claims;
+    me={email:u.email,name:claims.name||""}; owner=hub.hubOwner();
+    $("#app").innerHTML=`<option value="">Pick an app</option>`+APPS.map(a=>`<option value="${esc(a.key)}">${esc(a.name)}</option>`).join("");
+    $("#main").hidden=false;
+    // Owners see every request; everyone else only their own (the rules enforce it too).
+    if(!owner) delete FILTERS.mine;
+    const when=r=>r.at&&r.at.toDate?+r.at.toDate():Infinity;
+    onSnapshot(owner?col:query(col,where("by","==",me.email)),s=>{
+      rows=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>when(b)-when(a));
+      const w=openId&&rows.find(r=>r.id===openId);
+      if(w&&!scrolled&&!inFilter(w)) filter="all";
+      if(owner&&openId) loadPlan(openId);
+      draw(); same();
+      if(w&&!scrolled){ scrolled=true; const el=document.getElementById("r-"+w.id); if(el) el.scrollIntoView({block:"center"}); }
+    },e=>{ $("#list").innerHTML=`<div class="empty">Requests couldn't load (${esc(e.code||e.message)}).</div>`; });
+    if(owner) onSnapshot(doc(db,"hub","requestsStatus"),d=>{ beat=d.exists()?d.data():null; mac(); },()=>{});
+  });
+
+  /* ── sending ── */
+  $("#form").addEventListener("submit",async e=>{
+    e.preventDefault();
+    const a=APPS.find(x=>x.key===$("#app").value), text=$("#text").value.trim(), m=$("#msg");
+    if(!a||!text) return;
+    $("#send").disabled=true; m.className="msg"; m.textContent="";
+    try{
+      await addDoc(col,{app:a.key,appName:a.name,text,by:me.email,byName:me.name,at:serverTimestamp(),status:"new"});
+      $("#text").value=""; m.textContent="Sent to Daniel.";
+    }catch(err){ m.className="msg err"; m.textContent="That didn't send ("+(err.code||err.message)+"). Your text is still here."; }
+    $("#send").disabled=false;
+  });
+  $("#app").addEventListener("change",()=>{ $("#msg").textContent=""; same(); });
+  $("#text").addEventListener("input",()=>{ $("#msg").textContent=""; });
+  function same(){
+    const k=$("#app").value, hits=k?rows.filter(r=>r.app===k&&r.status!=="declined").slice(0,5):[];
+    $("#same").hidden=!hits.length;
+    $("#same").innerHTML=hits.length?`<b>${owner?"Already asked for":"You already asked for"}</b>`+hits.map(r=>`<a href="#" data-go="${esc(r.id)}">${esc(r.text)}</a>`).join(""):"";
+  }
+  $("#same").addEventListener("click",e=>{ const a=e.target.closest("[data-go]"); if(!a) return; e.preventDefault(); filter="all"; open(a.dataset.go); document.getElementById("r-"+a.dataset.go).scrollIntoView({block:"center",behavior:"smooth"}); });
+
+  /* ── the list ── */
+  const FILTERS={open:["Open",r=>["new","ready","approved"].includes(r.status)],mine:["Mine",r=>r.by===me.email],done:["Done",r=>r.status==="done"],declined:["Declined",r=>r.status==="declined"],all:["All",()=>true]};
+  const inFilter=r=>FILTERS[filter][1](r);
+  const day=t=>t&&t.toDate?t.toDate().toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"just now";
+  const who=r=>r.byName||String(r.by||"").split("@")[0];
+  function draw(){
+    const a=document.activeElement, caret=a&&a.id==="ans"?a.selectionStart:null;
+    $("#bar").innerHTML=Object.entries(FILTERS).map(([k,[n,f]])=>`<button class="chip" type="button" data-f="${k}" aria-pressed="${k===filter}">${n}<em>${rows.filter(f).length}</em></button>`).join("");
+    const show=rows.filter(inFilter);
+    $("#list").innerHTML=show.length?show.map(r=>{
+      const op=r.id===openId;
+      return `<article class="req${op?" open":""}" id="r-${esc(r.id)}"><button class="hd" type="button" data-open="${esc(r.id)}" aria-expanded="${op}"><span class="tx">${esc(r.text)}</span><span class="st ${esc(r.status)}">${esc(STATUS[r.status]||r.status)}</span><span class="by">${esc(r.appName)} · ${esc(who(r))} · ${esc(day(r.at))}</span></button>${op&&owner?`<div class="plan">${planHtml(r)}</div>`:""}</article>`;
+    }).join(""):`<div class="empty">Nothing here yet.</div>`;
+    if(caret!=null){ const t=$("#ans"); if(t){ t.focus(); t.setSelectionRange(caret,caret); } }
+    mac();
+  }
+  $("#bar").addEventListener("click",e=>{ const b=e.target.closest("[data-f]"); if(b){ filter=b.dataset.f; draw(); } });
+  function open(id){ openId=id; if(owner&&id) loadPlan(id); draw(); }
+
+  /* ── the plan (owners only; the rules refuse it to everyone else) ── */
+  async function loadPlan(id){
+    try{ const d=await getDoc(planDoc(id)); plans[id]=d.exists()?d.data():{}; }catch(e){ plans[id]={error:"The plan couldn't load ("+(e.code||e.message)+")."}; }
+    if(openId===id) draw();
+  }
+  const VERDICT={yes:"This can be done",partly:"Part of this can be done",no:"This can't be done",exists:"The app already does this"};
+  const SIZE={small:"Small",medium:"Medium",large:"Large"};
+  const ul=(t,a,tag="ul")=>a&&a.length?`<div><h3>${t}</h3><${tag}>${a.map(x=>`<li>${esc(x)}</li>`).join("")}</${tag}></div>`:"";
+  function planHtml(r){
+    const p=plans[r.id]; let h="";
+    if(!p) return `<p>Loading…</p>`;
+    if(p.error) h+=`<p>${esc(p.error)}</p>`;
+    if(p.verdict){
+      h+=`<div><h2>${esc(VERDICT[p.verdict]||p.verdict)}</h2><p>${esc(p.answer)}</p></div>`;
+      if(p.where) h+=`<div><h3>Where it is</h3><p>${esc(p.where)}</p></div>`;
+      h+=ul("What would change",p.changes);
+      if(p.size&&p.verdict!=="exists"&&p.verdict!=="no") h+=`<div><h3>Size</h3><p>${esc(SIZE[p.size]||p.size)}${p.sizeNote?". "+esc(p.sizeNote):""}</p></div>`;
+      h+=ul("What you'd do yourself",p.danielSteps,"ol");
+    } else if(!p.error) h+=`<p>The plan is being written.</p>`;
+    const b=[], openNow=r.status!=="done"&&r.status!=="declined";
+    if((p.verdict||p.error)&&openNow) h+=`<div class="ask">${p.question?`<h3>Question for you</h3><p>${esc(p.question)}</p>`:""}<label for="ans">${p.question?"Your answer, or anything else you want":"Your input"}</label><textarea class="inp" id="ans" maxlength="2000">${esc(note(r.id))}</textarea><div><button class="btn" data-act="redo">${p.verdict?"Redo the plan with this":"Try again"}</button></div></div>`;
+    else if(p.answerText) h+=`<div><h3>Your input</h3><p>${esc(p.answerText)}</p></div>`;
+    if(r.status!=="approved"&&r.status!=="done"&&p.verdict&&p.verdict!=="no"&&p.verdict!=="exists") b.push(["approved","Approve plan",1]);
+    if(r.status==="approved"||p.verdict==="exists"&&r.status!=="done") b.push(["done","Mark done",1]);
+    if(r.status!=="declined"&&r.status!=="done") b.push(["declined","Decline"]);
+    if(r.status==="declined"||r.status==="done") b.push([p.verdict?"ready":"new","Reopen"]);
+    if(p.verdict) b.push(["copy","Copy plan"]);
+    return h+`<div class="acts">${b.map(([a,t,x])=>`<button class="btn${x?" primary":""}" data-act="${a}">${t}</button>`).join("")}<span class="msg err" id="pmsg"></span></div>`;
+  }
+  /* what Daniel has typed, kept while the list redraws; every button saves it with the request */
+  const note=id=>id in typed?typed[id]:((plans[id]||{}).answerText||"");
+  $("#list").addEventListener("input",e=>{ if(e.target.id==="ans") typed[openId]=e.target.value; });
+  $("#list").addEventListener("click",async e=>{
+    const o=e.target.closest("[data-open]"), b=e.target.closest("[data-act]");
+    if(o){ open(openId===o.dataset.open?null:o.dataset.open); return; }
+    if(!b||!openId) return;
+    const id=openId, act=b.dataset.act, r=rows.find(x=>x.id===id), p=plans[id]||{};
+    try{
+      if(act==="copy"){ await navigator.clipboard.writeText(asText(r,p)); b.textContent="Copied"; return; }
+      b.disabled=true;
+      const t=note(id).trim();
+      if(act==="redo"){
+        await setDoc(planDoc(id),{state:"queued",attempts:0,error:"",verdict:"",answerText:t,askedBefore:p.question||""},{merge:true});
+        await updateDoc(doc(db,"featureRequests",id),{status:"new"});
+      } else {
+        if(t!==(p.answerText||"")) await setDoc(planDoc(id),{answerText:t},{merge:true});
+        await updateDoc(doc(db,"featureRequests",id),{status:act});
+      }
+      delete typed[id];
+      await loadPlan(id);
+    }catch(err){ b.disabled=false; const m=$("#pmsg"); if(m) m.textContent="That didn't save ("+(err.code||err.message)+")."; }
+  });
+  function asText(r,p){
+    const li=a=>(a||[]).map(x=>"- "+x).join("\n");
+    return [`Feature request for ${r.appName}, from ${who(r)} (their words, quoted):`,r.text.split("\n").map(l=>"> "+l).join("\n"),`\n${VERDICT[p.verdict]}: ${p.answer}`,
+      p.where&&`Where: ${p.where}`,(p.changes||[]).length&&`\nWhat would change:\n${li(p.changes)}`,(p.danielSteps||[]).length&&`\nDaniel does:\n${li(p.danielSteps)}`,
+      p.question&&`\nQuestion: ${p.question}`,note(r.id).trim()&&`\nDaniel's input: ${note(r.id).trim()}`,(p.files||[]).length&&`\nFiles:\n${li(p.files)}`].filter(Boolean).join("\n");
+  }
+
+  /* ── is the studio Mac picking these up? (owners) ── */
+  let beat;
+  function mac(){
+    const waiting=rows.some(r=>r.status==="new"), quiet=beat!==undefined&&(!beat||Date.now()-Number(beat.at||0)>20*6e4);
+    $("#mac").hidden=!(owner&&waiting&&quiet);
+    $("#mac").textContent="The studio Mac isn't picking up new requests"+(beat&&beat.at?" (last seen "+new Date(Number(beat.at)).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})+")":"")+".";
+  }
+  setInterval(mac,6e4);
+}
+</script>
+</body>
+</html>
