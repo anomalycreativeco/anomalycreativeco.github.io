@@ -405,7 +405,7 @@ const auth=getAuth(app), db=getFirestore(app);
 const AUTH_USER={get getIdToken(){return auth.currentUser?(()=>auth.currentUser.getIdToken()):null;}};
 
 /* Bump on every deploy. GitHub Pages caches at the edge for ~10 minutes. */
-const APP_VERSION="3.5.4", APP_BUILD="2026-12-16";
+const APP_VERSION="3.5.5", APP_BUILD="2026-12-16";
 
 const esc=v=>String(v==null?"":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const cap=s=>{s=String(s||"").trim();return s?s.charAt(0).toUpperCase()+s.slice(1):"";};
@@ -471,9 +471,9 @@ const appOf=k=>ALLAPPS.find(a=>a.key===k);
 /* The Feature Requests page (embedded, same origin) builds its app list from this menu, so a new app shows up there by itself. */
 window.hubOptions=()=>({...app.options});
 window.hubOwner=()=>effOwner();
-/* These two pages turn away accounts that aren't on the studio domain, whatever the menu shows. */
+/* These two pages turn away accounts that aren't on the studio domain, so outside contractors don't see them (canSee). */
 const DOMAIN_ONLY=["captionwriter","carousels"], onDomain=()=>effEmail().endsWith("@"+OWNERS[0].split("@")[1]);
-window.hubApps=()=>[...DOCK.flatMap(d=>d.keys).map(appOf).filter(it=>it&&!it.direct&&canSee(it.key)&&(onDomain()||!DOMAIN_ONLY.includes(it.key))).map(it=>({key:it.key,name:it.name})),{key:"hub",name:"Studio Hub (home screen, menu, reminders)"}];
+window.hubApps=()=>[...DOCK.flatMap(d=>d.keys).map(appOf).filter(it=>it&&!it.direct&&canSee(it.key)).map(it=>({key:it.key,name:it.name})),{key:"hub",name:"Studio Hub (home screen, menu, reminders)"}];
 const catOf=k=>(DOCK.find(d=>d.keys.includes(k))||{}).cat||"Hub";
 
 let USER=null, MYEMAIL="", MYROLE="none", ACCESS=null, PREVIEW=null;
@@ -558,6 +558,7 @@ function emailsOf(key){
 function canSee(key){
   if(!PLATFORMS[key]) return true;
   if(effOwner()) return true;
+  if(DOMAIN_ONLY.includes(key)&&!onDomain()) return false;
   const m=modeOf(key);
   if(m==="everyone") return true;
   if(m==="managers") return effRole()==="manager"||effRole()==="admin";
