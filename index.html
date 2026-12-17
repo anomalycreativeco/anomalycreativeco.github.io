@@ -125,7 +125,9 @@ h1 .serif{color:var(--sage);font-size:1.04em}
 .dm a{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:11px 14px;border-radius:12px;color:var(--body);text-decoration:none;font-size:14.5px;white-space:nowrap}
 .dm a:hover{background:rgba(255,255,255,.06);color:var(--ink)}
 .dm a i{font-size:11px;letter-spacing:.08em}
-.ver{position:absolute;right:64px;bottom:16px;font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;color:var(--faint)}
+.dk1.reqbtn{border:1px solid var(--line-2);color:var(--ink);margin-right:8px}
+.dk1.reqbtn:hover{border-color:var(--sage)}
+.ver{margin-left:auto;padding-right:18px;font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;color:var(--faint)}
 
 /* ── ⌘K: jump anywhere ── */
 .kov{position:fixed;inset:0;z-index:130;display:none}
@@ -244,6 +246,7 @@ h1 .serif{color:var(--sage);font-size:1.04em}
   .dt,.dk1{padding:12px 13px}
   .dm>div{min-width:200px}
   .ver{display:none}
+  .dk1.reqbtn{margin-left:auto}
   .panel{padding:22px 18px}
   .kbox{top:12vh}
 }
@@ -402,7 +405,7 @@ const auth=getAuth(app), db=getFirestore(app);
 const AUTH_USER={get getIdToken(){return auth.currentUser?(()=>auth.currentUser.getIdToken()):null;}};
 
 /* Bump on every deploy. GitHub Pages caches at the edge for ~10 minutes. */
-const APP_VERSION="3.5.3", APP_BUILD="2026-12-16";
+const APP_VERSION="3.5.4", APP_BUILD="2026-12-16";
 
 const esc=v=>String(v==null?"":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const cap=s=>{s=String(s||"").trim();return s?s.charAt(0).toUpperCase()+s.slice(1):"";};
@@ -428,7 +431,7 @@ const PLATFORMS={
   tickets:{name:"Website Tickets (client requests funnel)",def:"owners"},
   hires:{name:"Employee Onboarding (send new hires their documents)",def:"owners"},
   ares:{name:"Ares Digital (company switch)",def:"owners"},
-  requests:{name:"Feature Requests",def:"owners"},
+  requests:{name:"Feature Requests",def:"everyone"},
   social:{name:"Social Stats (weekly views · IG / TikTok / YT)",def:"everyone"}
 };
 /* The dock, in the order people reach for things. `short` is the dock label. */
@@ -468,7 +471,9 @@ const appOf=k=>ALLAPPS.find(a=>a.key===k);
 /* The Feature Requests page (embedded, same origin) builds its app list from this menu, so a new app shows up there by itself. */
 window.hubOptions=()=>({...app.options});
 window.hubOwner=()=>effOwner();
-window.hubApps=()=>[...DOCK.flatMap(d=>d.keys).map(appOf).filter(it=>it&&!it.direct&&canSee(it.key)).map(it=>({key:it.key,name:it.name})),{key:"hub",name:"Studio Hub (home screen, menu, reminders)"}];
+/* These two pages turn away accounts that aren't on the studio domain, whatever the menu shows. */
+const DOMAIN_ONLY=["captionwriter","carousels"], onDomain=()=>effEmail().endsWith("@"+OWNERS[0].split("@")[1]);
+window.hubApps=()=>[...DOCK.flatMap(d=>d.keys).map(appOf).filter(it=>it&&!it.direct&&canSee(it.key)&&(onDomain()||!DOMAIN_ONLY.includes(it.key))).map(it=>({key:it.key,name:it.name})),{key:"hub",name:"Studio Hub (home screen, menu, reminders)"}];
 const catOf=k=>(DOCK.find(d=>d.keys.includes(k))||{}).cat||"Hub";
 
 let USER=null, MYEMAIL="", MYROLE="none", ACCESS=null, PREVIEW=null;
@@ -894,9 +899,9 @@ function renderDock(){
     if(items.length===1){ html+=link(items[0],"dk1"); return; }
     html+=`<div class="dgrp" data-cat="${esc(d.cat)}"><button class="dt" type="button" aria-haspopup="true" aria-expanded="false">${esc(d.cat)}<i data-cbadge="${esc(d.cat)}"></i><span class="car"></span></button><div class="dm"><div>${items.map(it=>link(it)).join("")}</div></div></div>`;
   });
-  if(canSee("requests")) html+=link(appOf("requests"),"dk1");
   html+=`<a class="dk1" href="#" data-key="reminders" data-name="Reminders">Reminders<i data-badge="reminders"></i></a>`;
   html+=`<span class="ver" id="vBadge" title="Studio Hub v${APP_VERSION} — built ${APP_BUILD}">v${APP_VERSION}</span>`;
+  if(canSee("requests")) html+=link(appOf("requests"),"dk1 reqbtn");
   dockEl.innerHTML=html;
   dockEl.querySelectorAll(".dgrp").forEach(g=>{
     const bt=g.querySelector(".dt"), m=g.querySelector(".dm");
