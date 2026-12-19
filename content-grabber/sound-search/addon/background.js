@@ -1,6 +1,6 @@
-// Anomaly Sound Search. Waits for the Content Grabber worker on this Mac (127.0.0.1:8770) to hand over one sound to
+// Anomaly Sound Search. Waits for the Content Grabber worker on this Mac (127.0.0.1:8791) to hand over one sound to
 // look up, opens that sound's page in a background tab, reads the reel list (scan.js), reports back and closes the tab.
-const HOST = "http://127.0.0.1:8770";
+const HOST = "http://127.0.0.1:8791";
 let key = null, looping = false;
 const waiting = new Map();          // job id -> { tabId, resolve, timer }
 

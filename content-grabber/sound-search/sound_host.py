@@ -38,12 +38,12 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.0"
+VERSION = "1.0.1"
 LABEL = "com.anomaly.sound-search"
 PROJECT = "anomaly-post-pipeline"
 HUB = "https://anomalycreativeco.github.io"
 KC = "anomaly-studio-hub.carousel-studio"            # this Mac's studio sign-in (the same one the other studio workers use)
-PORT = int(os.environ.get("SOUND_PORT", "8770"))
+PORT = int(os.environ.get("SOUND_PORT", "8791"))
 HERE = os.path.dirname(os.path.abspath(__file__))
 GRABBER = os.path.expanduser("~/Applications/Content Grabber")
 HOME = os.path.join(GRABBER, "sound-search")
