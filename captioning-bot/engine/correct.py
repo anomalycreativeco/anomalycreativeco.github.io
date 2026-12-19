@@ -5,7 +5,8 @@ Two passes over the timed words:
   2. Claude Opus 5.5 reads the numbered words with the client's field and terms and returns
      edits by word number. An edit replaces words first..last with new text; the new text keeps
      the start of `first` and the end of `last`, so every word on screen still has a real time.
-Claude also marks natural phrase breaks and flags anything it could not settle from the text."""
+Claude also marks natural phrase breaks, the words said by a second voice, and flags anything it
+could not settle from the text."""
 import json
 import re
 
@@ -16,13 +17,15 @@ SYSTEM = """You proofread speech-to-text transcripts that will be burned onto sh
 
 The transcript arrives as numbered words. The speaker's words are the source of truth: captions must show what was said, so never rephrase, tidy grammar, censor, or drop words. Your job is only to repair what the transcription software misheard or wrote in the wrong form, and it most often goes wrong on the client's specialist vocabulary. The client notes in the user message describe the field and list the correct spellings of its terms; a term that appears there should always come out in exactly that form (for example a compound heard as "SS31" or "SS 31" written "SS-31", or "mots c" written "MOTS-C"). Use your own knowledge of the field for terms the list does not cover.
 
-Return three things.
+Return four things.
 
 edits: each replaces the words numbered first to last (inclusive) with `text`. Use one for a misheard or misspelled term, a term split across several words or joined into one, a wrong homophone that the context settles, or a number or unit written in the wrong form. Keep each edit as small as the fix needs, and leave punctuation attached to the same word it was on. Do not return an edit that changes nothing.
 
 breaks: word numbers where a new caption should begin because a new phrase starts there (after a clause ends, before a conjunction that opens a new thought, at the start of a list item). The renderer already breaks at sentence ends and pauses and keeps captions short, so only add the ones that make reading easier, and never break inside a term, a number with its unit, or a name.
 
-flags: places where you cannot tell from the text which of two real terms was said, or where the words make no sense and you cannot repair them. Leave those words as they are and say briefly what the doubt is, so a person can listen. Do not guess between two real drugs, products or names."""
+flags: places where you cannot tell from the text which of two real terms was said, or where the words make no sense and you cannot repair them. Leave those words as they are and say briefly what the doubt is, so a person can listen. Do not guess between two real drugs, products or names.
+
+second: most videos have one speaker, and then this is empty. When the text makes it clear that another person is also heard (someone off camera asks the main speaker a question or calls out to them, and the main speaker answers), give the word ranges, first to last inclusive, said by that other person. The main speaker is the one who says most of the words. Mark only what the words themselves make clear; when you are not sure who said something, leave it with the main speaker."""
 
 SCHEMA = {
     "type": "object",
@@ -36,8 +39,12 @@ SCHEMA = {
             "type": "object",
             "properties": {"first": {"type": "integer"}, "last": {"type": "integer"}, "note": {"type": "string"}},
             "required": ["first", "last", "note"], "additionalProperties": False}},
+        "second": {"type": "array", "items": {
+            "type": "object",
+            "properties": {"first": {"type": "integer"}, "last": {"type": "integer"}},
+            "required": ["first", "last"], "additionalProperties": False}},
     },
-    "required": ["edits", "breaks", "flags"], "additionalProperties": False,
+    "required": ["edits", "breaks", "flags", "second"], "additionalProperties": False,
 }
 
 
@@ -183,6 +190,15 @@ def apply_edits(words, data):
         a, b = f.get("first"), f.get("last")
         if isinstance(a, int) and isinstance(b, int) and 0 <= a <= b < n:
             flags.append({"at": words[a]["s"], "heard": " ".join(w["w"] for w in words[a:b + 1]), "note": f.get("note", "")})
+    # words said by a second voice carry sp=2; whoever says most of the words is the main speaker
+    other = set()
+    for r in data.get("second") or []:
+        a, b = r.get("first"), r.get("last")
+        if isinstance(a, int) and isinstance(b, int) and 0 <= a <= b < n:
+            other |= set(range(a, b + 1))
+    if len(other) * 2 > n:
+        other = set(range(n)) - other
+    words = [dict(w, sp=2) if k in other else w for k, w in enumerate(words)]
     out, changes, index_map, i = [], [], {}, 0
     by_start = {a: (b, text) for a, b, text in edits}
     while i < n:
@@ -190,6 +206,8 @@ def apply_edits(words, data):
         if i in by_start:
             b, text = by_start[i]
             new = _spread(text, words[i]["s"], words[b]["e"])
+            if words[i].get("sp"):
+                new = [dict(w, sp=words[i]["sp"]) for w in new]
             changes.append({"heard": " ".join(w["w"] for w in words[i:b + 1]), "fixed": text, "at": words[i]["s"], "by": "claude"})
             out.extend(new)
             for j in range(i, b + 1):

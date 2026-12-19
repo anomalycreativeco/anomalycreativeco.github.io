@@ -182,6 +182,16 @@ def load_font(name, px):
     return ImageFont.truetype(hit[0], int(px), index=hit[1])
 
 
+def italic_of(name):
+    """The italic cut of a font by name, or None when this Mac has none (the words are slanted then)."""
+    base = (name or "").lower().strip()
+    stem = base[:-len(" regular")] if base.endswith(" regular") else base[:-len(" roman")] if base.endswith(" roman") else base
+    for cand in (stem + " italic", stem + " oblique", stem + " it"):
+        if cand in _faces():
+            return cand
+    return None
+
+
 # ---------------------------------------------------------------- drawing
 def _rgba(hex_color, alpha=255):
     h = (hex_color or "#FFFFFF").lstrip("#")
@@ -233,11 +243,12 @@ class Painter:
             draw.text((x, y), ch, font=font, fill=fill, stroke_width=stroke, stroke_fill=stroke_fill, anchor="ls")
             x += font.getlength(ch) + self.track * font.size
 
-    def _fit(self, lines):
+    def _fit(self, lines, second=False):
         size = self.size
+        name = (italic_of(self.look.get("font")) if second else None) or self.look.get("font")
         lines[:] = [[w.replace("'", "\u2019") for w in line] for line in lines]   # a real apostrophe sits closer
         while True:   # a long line shrinks to fit instead of running off the picture
-            font = load_font(self.look.get("font"), size)
+            font = load_font(name, size)
             space = max(0.0, font.getlength(" ") * self.word_gap + self.track * font.size)
             widths = [[self._text_w(font, w) for w in line] for line in lines]
             totals = [sum(ws) + space * (len(ws) - 1) for ws in widths]
@@ -252,10 +263,12 @@ class Painter:
         block = self.size * self.gap * len(lines)
         return (self.W / 2.0 - half, self.W / 2.0 + half, (self.H - block) / 2.0, (self.H + block) / 2.0)
 
-    def page(self, lines, active, lift=False):
+    def page(self, lines, active, lift=False, second=False):
         """lines: [[word text, ...], ...]; active: index of the lit word across the page, or None.
-        lift: the picture behind this phrase is close to the text colour, so add a drop shadow."""
-        font, space, widths, totals = self._fit(lines)
+        lift: the picture behind this phrase is close to the text colour, so add a drop shadow.
+        second: a second voice is speaking, so the words are the italic of the font, in yellow."""
+        font, space, widths, totals = self._fit(lines, second)
+        colour = self.look.get("speaker2Color", "#F7C531") if second else self.look.get("text", "#FFFFFF")
         img = Image.new("RGBA", (self.W, self.H), (0, 0, 0, 0))
         text_layer = Image.new("RGBA", (self.W, self.H), (0, 0, 0, 0))
         draw = ImageDraw.Draw(text_layer)
@@ -271,9 +284,9 @@ class Painter:
             base = y0 + line_h * li + (line_h + ascent - descent) / 2.0
             for wi, word in enumerate(line):
                 lit = active is not None and n == active
-                fill = _rgba(self.look.get("text", "#FFFFFF"))
+                fill = _rgba(colour)
                 if lit and self.hl_mode == "color":
-                    fill = _rgba(self.hl_color)
+                    fill = _rgba(self.look.get("text", "#FFFFFF") if second else self.hl_color)
                 if lit and self.hl_mode == "box":
                     px, py = font.size * 0.16, font.size * 0.08
                     bdraw.rounded_rectangle([x - px, base - ascent - py, x + widths[li][wi] + px, base + descent + py],
@@ -285,6 +298,9 @@ class Painter:
                                 stroke=0 if box_lit else self.stroke)
                 x += widths[li][wi] + space
                 n += 1
+        if second and not italic_of(self.look.get("font")):     # no italic cut on this Mac: slant the words
+            lean = 0.2
+            text_layer = text_layer.transform(text_layer.size, Image.AFFINE, (1, lean, -lean * self.H / 2.0, 0, 1, 0), Image.BICUBIC)
         if self.shadow > 0:
             alpha = text_layer.split()[3]
             sh = Image.new("RGBA", (self.W, self.H), (0, 0, 0, 0))
@@ -293,7 +309,7 @@ class Painter:
             img.alpha_composite(sh, self._cast(self.shadow * 0.6))
         if lift:
             # a true drop shadow: thrown to one side and barely blurred, so it never reads as an outline
-            sh = Image.new("RGBA", (self.W, self.H), _rgba(self.look.get("liftColor") or _opposite(self.look.get("text")), 0))
+            sh = Image.new("RGBA", (self.W, self.H), _rgba(self.look.get("liftColor") or _opposite(colour), 0))
             sh.putalpha(text_layer.split()[3].point(lambda a: int(a * 0.85)))
             sh = sh.filter(ImageFilter.GaussianBlur(1.6 * self.k))
             img.alpha_composite(sh, self._cast(max(4.0 * self.k, self.size * 0.07)))
@@ -370,7 +386,7 @@ def preview_frame(video, pages, look, at, out_png, auto=True):
     lift = blending(video, info, painter, pages, y) if auto else [False] * len(pages)
     for s, e, pi, wi in _states(pages, painter.hl_mode):
         if s <= at < e:
-            frame.alpha_composite(painter.page([[w["w"] for w in l] for l in pages[pi]["lines"]], wi, lift[pi]), (0, y))
+            frame.alpha_composite(painter.page([[w["w"] for w in l] for l in pages[pi]["lines"]], wi, lift[pi], pages[pi].get("sp") == 2), (0, y))
             break
     frame.convert("RGB").save(out_png)
     return out_png
@@ -403,7 +419,7 @@ def burn(video, pages, look, out_path, progress=None, log_path=None):
         if key not in cache:
             if len(cache) > 400:
                 cache.clear()
-            cache[key] = painter.page([[w["w"] for w in l] for l in pages[pi]["lines"]], wi, lift[pi]).tobytes()
+            cache[key] = painter.page([[w["w"] for w in l] for l in pages[pi]["lines"]], wi, lift[pi], pages[pi].get("sp") == 2).tobytes()
         return cache[key]
 
     src_rate = info["bitrate"] or 10_000_000

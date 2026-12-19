@@ -1,6 +1,7 @@
 """Turn timed words into caption pages (what is on screen at one moment) for a look.
 
-A page is {"s", "e", "lines": [[word, ...], ...]} where each word is {"w", "s", "e"}.
+A page is {"s", "e", "lines": [[word, ...], ...]} where each word is {"w", "s", "e"}, plus
+"sp": 2 when a second voice says it (a page never mixes two speakers).
 Pages break at the end of a sentence, at a pause, and where Claude marked a natural phrase
 break; a long phrase is split into even pieces so no page is left with one stray word."""
 import math
@@ -29,7 +30,8 @@ def _phrases(words, breaks):
     """Split the word stream where a new page must start."""
     out, cur = [], []
     for i, w in enumerate(words):
-        if cur and (i in breaks or w["s"] - words[i - 1]["e"] > PAUSE or SENTENCE_END.search(words[i - 1]["w"])):
+        if cur and (i in breaks or w["s"] - words[i - 1]["e"] > PAUSE or SENTENCE_END.search(words[i - 1]["w"])
+                    or w.get("sp") != words[i - 1].get("sp")):
             out.append(cur)
             cur = []
         cur.append(w)
@@ -80,16 +82,16 @@ def paginate(words, look, breaks=()):
     for w in words:
         t = style_word(w["w"], look)
         if t:
-            styled.append({"w": t, "s": w["s"], "e": w["e"], "raw": w["w"]})
+            styled.append({"w": t, "s": w["s"], "e": w["e"], "raw": w["w"], "sp": w.get("sp")})
     # sentence ends are judged on the spoken text, before punctuation is hidden
-    probe = [{"w": w["raw"], "s": w["s"], "e": w["e"]} for w in styled]
+    probe = [{"w": w["raw"], "s": w["s"], "e": w["e"], "sp": w["sp"]} for w in styled]
     pages = []
     idx = 0
     for phrase in _phrases(probe, set(breaks)):
         block = styled[idx: idx + len(phrase)]
         idx += len(phrase)
         for chunk in _even_split(block, cap):
-            pages.append({"s": chunk[0]["s"], "e": chunk[-1]["e"], "lines": _lines(chunk, n_lines)})
+            pages.append({"s": chunk[0]["s"], "e": chunk[-1]["e"], "lines": _lines(chunk, n_lines), "sp": chunk[0]["sp"]})
     for i, p in enumerate(pages):
         nxt = pages[i + 1]["s"] if i + 1 < len(pages) else None
         p["e"] = p["e"] + HOLD if nxt is None or nxt - p["e"] > HOLD + 0.25 else nxt
