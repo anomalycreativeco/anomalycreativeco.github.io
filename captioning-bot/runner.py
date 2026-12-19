@@ -35,7 +35,7 @@ import shared                      # noqa: E402  (the only door to keys, Frame.i
 import store as ST                 # noqa: E402
 from engine import correct, layout, looks, render, transcribe   # noqa: E402
 
-VERSION = "1.4.1"
+VERSION = "1.4.2"
 PORT = int(os.environ.get("CAPTION_PORT", "8769"))
 DATA = os.environ.get("CAPTION_DATA") or os.path.expanduser("~/Library/Application Support/Anomaly Studio Hub/captioning-bot")
 WORK = os.environ.get("CAPTION_WORK") or os.path.expanduser("~/Movies/Captioning Bot")
@@ -248,16 +248,16 @@ class Runner:
 
         # 3. draw
         self.jset(jid, status="drawing", progress=0, **fields)
-        if job.get("startAt") is None and look.get("waitForTitle"):
-            # a full-screen video with a title typed over it: no captions until the title is gone
-            top, bottom = render.footage_area(video, info)
-            hold = render.title_clears(video, info) if (top, bottom) == (0, info["h"]) else 0.0
-            if hold > float(look.get("titleHoldMax", 15)):
-                hold = 0.0      # on screen that long, it is part of the layout, not an opening title
-            job["startAt"] = hold
-            fields["startAt"] = hold
+        notes = []
         start_at = float(job.get("startAt") or 0)
-        pages = [p for p in layout.paginate(words, look, breaks) if p["s"] >= start_at]
+        # a start of 0 only counts as someone's choice once the bot has looked for a title itself
+        # (titleHold is saved then); before 1.4.2 the page sent a 0 that nobody had chosen
+        if look.get("waitForTitle") and not start_at and job.get("titleHold") is None:
+            start_at, note = self.title_wait(video, info, look)
+            notes += [note] if note else []
+            self.jset(jid, startAt=start_at, titleHold=start_at)
+        kept, kept_breaks = layout.starting_at(words, breaks, start_at)
+        pages = layout.paginate(kept, look, kept_breaks)
         edit = int(job.get("edit") or 0)
         base = os.path.splitext(os.path.basename(video))[0]
         out_name = "%s - captioned%s.mp4" % (base, " (edit %d)" % edit if edit else "")
@@ -268,7 +268,6 @@ class Runner:
                           log_path=os.path.join(DATA, "logs", "ffmpeg.log"))
         output = {"path": out_path, "name": out_name, "w": res["w"], "h": res["h"], "duration": round(res["duration"], 2),
                   "pages": res["pages"], "size": os.path.getsize(out_path)}
-        notes = []
         if res["hdr"]:
             notes.append("This video is HDR. The captioned copy is standard range, so its colors may look flatter. Export SDR to avoid that.")
 
@@ -286,6 +285,17 @@ class Runner:
         self.jset(jid, status="review" if dest else "done", progress=1, output=output, notes=notes, error="", redo=False,
                   doneAt=ST.now_ms(), seconds=round(info["duration"], 1))
         log("done %s -> %s" % (job.get("name"), out_name))
+
+    def title_wait(self, video, info, look):
+        """(seconds to hold captions, note for the page) for a video that may open with a title
+        typed over the picture. A video with black bars keeps its title in the bar, so no wait."""
+        if render.footage_area(video, info) != (0, info["h"]):
+            return 0.0, ""
+        hold = render.title_clears(video, info)
+        if 0 < hold <= float(look.get("titleHoldMax", 15)):
+            return hold, ""
+        found = "The title stays up for %d seconds" % round(hold) if hold else "No opening title was found"
+        return 0.0, found + ", so captions start with the first word. To start them later, use Start captions at in Edit words."
 
     def progress(self, jid, status, p):
         now = time.time()

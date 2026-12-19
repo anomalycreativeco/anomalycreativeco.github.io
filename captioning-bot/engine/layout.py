@@ -96,6 +96,25 @@ def paginate(words, look, breaks=()):
     return pages
 
 
+def starting_at(words, breaks, start):
+    """The words still to be captioned when captions begin at `start` seconds, with their breaks.
+    A word mostly still to come at that moment stays. So does the one before it when it is still
+    being said, or has just opened the sentence, so a line never starts without its first word."""
+    if start <= 0:
+        return words, list(breaks or [])
+    n = next((i for i, w in enumerate(words) if (w["s"] + w["e"]) / 2.0 >= start), len(words))
+    if 0 < n < len(words):
+        w = words[n - 1]
+        opens = n == 1 or SENTENCE_END.search(words[n - 2]["w"])
+        if not SENTENCE_END.search(w["w"]) and (w["e"] > start or (opens and w["s"] >= start - 0.4)):
+            n -= 1
+    kept = [dict(w) for w in words[n:]]
+    if kept:
+        kept[0]["s"] = max(kept[0]["s"], start)
+        kept[0]["e"] = max(kept[0]["e"], kept[0]["s"])
+    return kept, [b - n for b in (breaks or []) if b > n]
+
+
 def to_srt(pages):
     def ts(t):
         ms = int(round(t * 1000))

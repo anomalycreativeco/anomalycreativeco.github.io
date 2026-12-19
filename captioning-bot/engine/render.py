@@ -78,6 +78,16 @@ def footage_area(video, info):
             if r - cur_start > best_run:
                 best_run, best = r - cur_start, (cur_start, r)
             cur_start = None
+    # a real bar is dead flat black in every frame, apart from a title typed in it; a dark ceiling
+    # or floor only looks like one, so that side still counts as picture
+    floor = min(acc) + 3
+
+    def is_bar(r0, r1):
+        part = acc[r0 * sw:r1 * sw]
+        return len(part) > 0 and sum(1 for x in part if x <= floor) / float(len(part)) >= 0.6
+    if best_run >= sh * 0.25:
+        best = (best[0] if is_bar(0, best[0]) else 0, best[1] if is_bar(best[1], sh) else sh)
+        best_run = best[1] - best[0]
     if best_run >= sh * 0.92 or best_run < sh * 0.25:
         return 0, info["h"]
     return int(best[0] * info["h"] / sh), int(best[1] * info["h"] / sh)
