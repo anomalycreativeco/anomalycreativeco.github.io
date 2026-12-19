@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "Anomaly Sound Search",
+  "version": "1.0",
+  "description": "Lets the Studio Hub's Content Grabber read which reels use a sound, through this Chrome's Instagram sign-in. It only opens a sound's page in a background tab and reads the reel list.",
+  "permissions": ["scripting", "alarms"],
+  "host_permissions": ["https://www.instagram.com/*", "http://127.0.0.1:8770/*"],
+  "background": { "service_worker": "background.js" }
+}

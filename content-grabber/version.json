@@ -1,9 +1,9 @@
 {
- "version": "1.1",
- "notes": "A slow first start of the link fetcher no longer sticks as a failure, and a real failure now says why.",
- "released": "2026-12-14",
+ "version": "1.2",
+ "notes": "Find a sound: saves 30 and 45 second MP3s from a reel the studio Mac found.",
+ "released": "2026-12-19",
  "files": {
-  "server.py": "da05bdf1392a8cd3cd63bd3ec053c28184bc4c5ac03f287004e43ffd194362c8"
+  "server.py": "1b655206c54bb17582bc00650bedbfd3bf62079e090c4ec41085d707cfee9c13"
  },
  "tools": {
   "ffmpeg": {

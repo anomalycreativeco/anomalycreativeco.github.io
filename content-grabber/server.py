@@ -44,7 +44,7 @@ import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-APP_VERSION = "1.1"          # the only place the version lives; release.sh writes version.json from it
+APP_VERSION = "1.2"          # the only place the version lives; release.sh writes version.json from it
 APP_NAME = "Content Grabber"
 LABEL = "com.anomaly.content-grabber"
 HUB = "https://anomalycreativeco.github.io"
@@ -885,6 +885,58 @@ def download(link, on_step=lambda label, pct: None):
         shutil.rmtree(work, ignore_errors=True)
 
 
+# ───────────────────────── Find a sound: cut clips from a reel's sound ─────────────────────────
+
+CLIPS = {}            # id -> [paths], so the page can ask for "Show in Finder" without ever seeing a path
+CLIP_LENGTHS = (15, 20, 30, 45, 60, 90)
+
+
+def save_clips(code, lengths, title="", artist=""):
+    """MP3s of the first N seconds of a public reel's sound, one per length, into Downloads.
+    A length longer than the reel is skipped and reported, never padded."""
+    code = str(code or "")
+    if not CODE_RE.match(code):
+        raise UserError("notlink", "That is not a reel the helper can fetch.")
+    lengths = sorted({int(n) for n in lengths if int(n) in CLIP_LENGTHS}) or [30, 45]
+    url = "https://www.instagram.com/reel/%s/" % code
+    info = extract(url)
+    plan = choose(info)
+    if not plan["has_sound"]:
+        raise UserError("nosound", "This reel has no sound on Instagram, so there is nothing to save.")
+    song = clean_name(title, 50)
+    who = clean_name(artist, 40)
+    label = (" - ".join(x for x in (song, who) if x)) or base_name(info, code).rsplit(" [", 1)[0]
+    work = tempfile.mkdtemp(prefix="clip-", dir=os.path.join(DATA, "tmp"))
+    try:
+        fmt = plan["audio"] or plan["combined"]["fmt"]
+        src = fetch_stream(fmt, os.path.join(work, "src.mp4"))
+        full = os.path.join(work, "full.mp3")
+        run_ffmpeg(["-i", src, "-vn", "-map", "0:a:0", "-c:a", "libmp3lame", "-b:a", "%dk" % MP3_KBPS, full])
+        have = (loudness(full).get("seconds") or 0)
+        saved, skipped = [], []
+        for n in lengths:
+            if have + 0.25 < n:
+                skipped.append(n)
+                continue
+            tmp = os.path.join(work, "%ds.mp3" % n)
+            run_ffmpeg(["-i", src, "-vn", "-map", "0:a:0", "-t", str(n),
+                        "-c:a", "libmp3lame", "-b:a", "%dk" % MP3_KBPS, "-id3v2_version", "3", "-metadata", "title=" + (song or label),
+                        "-metadata", "artist=" + who, "-metadata", "comment=" + url, tmp])
+            facts = loudness(tmp)
+            if not facts.get("samples"):
+                raise UserError("convert", "The %d-second MP3 did not pass its check (it is empty), so it was not kept." % n)
+            saved.append({"path": place(tmp, "%s [%s] %ds.mp3" % (label, code, n)), "seconds": n})
+        if not saved:
+            raise UserError("short", "This reel's sound is only %d seconds long, so there was nothing to cut." % round(have))
+        cid = uuid.uuid4().hex[:12]
+        CLIPS[cid] = [f["path"] for f in saved]
+        log("saved %d clip(s) from %s" % (len(saved), code))
+        return {"ok": True, "id": cid, "folder": folder_label(saved[0]["path"]), "skipped": skipped,
+                "files": [{"name": os.path.basename(f["path"]), "seconds": f["seconds"]} for f in saved]}
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 # ───────────────────────── the queue the page talks to ─────────────────────────
 
 JOBS, ORDER = {}, []
@@ -1126,6 +1178,22 @@ class Handler(BaseHTTPRequestHandler):
             if not links:
                 return self._send(200, {"jobs": [], "error": "No Instagram or YouTube link found in what you pasted. Paste the link to a reel, a Short or a YouTube video."})
             return self._send(200, {"jobs": [public(add_job(l)) for l in links[:20]], "error": "" if len(links) <= 20 else "Only the first 20 links were added."})
+        if path == "/api/clip":
+            try:
+                if SETUP["state"] != "ready":
+                    ensure_tools()
+                return self._send(200, save_clips(body.get("code"), body.get("lengths") or [30, 45], body.get("title") or "", body.get("artist") or ""))
+            except UserError as e:
+                return self._send(200, {"ok": False, "error": e.text})
+            except Exception as e:
+                log("clip crashed: %r" % e)
+                return self._send(200, {"ok": False, "error": "Something went wrong while saving the MP3s: %s. Try again. If it keeps happening, tell Daniel." % str(e)[:200]})
+        if path == "/api/reveal" and body.get("which") == "clip":
+            paths = [x for x in CLIPS.get(str(body.get("id") or ""), []) if os.path.exists(x)]
+            if not paths:
+                return self._send(200, {"ok": False, "error": "Those files are no longer where they were saved. They may have been moved or deleted."})
+            subprocess.Popen(["/usr/bin/open", "-R", paths[-1]])
+            return self._send(200, {"ok": True})
         if path == "/api/reveal":
             job = JOBS.get(str(body.get("id") or ""))
             part = ((job or {}).get("result") or {}).get("video" if body.get("which") == "video" else "audio") or {}

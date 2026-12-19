@@ -98,6 +98,30 @@ h1 .serif{font-family:var(--serif);font-style:italic;font-weight:400;color:var(-
   .file{grid-template-columns:minmax(0,1fr) auto}.file .k{grid-column:1/-1}
   .setup{padding:22px 20px}
 }
+/* Grab a link / Find a sound */
+.modes{display:inline-flex;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:999px;padding:3px}
+.modes button{border:0;background:none;border-radius:999px;padding:6px 15px;font-size:13px;color:var(--muted);cursor:pointer;white-space:nowrap}
+.modes button[aria-selected="true"]{background:var(--ink);color:#000}
+.modes button:focus-visible{outline:2px solid var(--sage);outline-offset:2px}
+#find{display:none}
+.mode-find #find{display:block}
+.mode-find #ready,.mode-find #setup,.mode-find #chip{display:none!important}
+.opts{margin-top:12px;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted);flex-wrap:wrap}
+.opts select{background:var(--card);color:var(--ink);border:1px solid var(--line-2);border-radius:10px;padding:5px 10px;font:inherit;font-size:13px}
+.sound{margin-top:34px}
+.sound h2{font-size:19px;font-weight:500;letter-spacing:-.01em;overflow-wrap:anywhere}
+.sound .meta{font-size:13px;color:var(--muted);margin-top:4px}
+.reel{display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:8px 14px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 18px;margin-top:10px}
+.reel.best{border-color:var(--sage-deep)}
+.reel .len{font-size:17px;font-weight:500;font-variant-numeric:tabular-nums}
+.reel .who{min-width:0;font-size:13.5px;color:var(--body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.reel .who a{color:var(--body);text-decoration:none;font-family:var(--mono);font-size:12px}
+.reel .who a:hover{color:var(--ink);text-decoration:underline}
+.reel .tag{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--sage);margin-right:10px}
+.reel .do{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.reel .said{grid-column:1/-1;font-size:13px;color:var(--muted)}
+.reel .said.err{color:var(--red)}
+@media(max-width:560px){.reel{grid-template-columns:54px minmax(0,1fr)}.reel .do{grid-column:1/-1;justify-content:flex-start}.top{flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style>
 </head>
@@ -106,6 +130,10 @@ h1 .serif{font-family:var(--serif);font-style:italic;font-weight:400;color:var(-
   <div class="top">
     <a class="brand" href="index.html" target="_top"><img src="logomark-white.png" alt="">Content Grabber</a>
     <span class="sp"></span>
+    <div class="modes" role="tablist" aria-label="What to do">
+      <button type="button" role="tab" id="modeGrab" aria-selected="true">Grab a link</button>
+      <button type="button" role="tab" id="modeFind" aria-selected="false">Find a sound</button>
+    </div>
     <span class="chip" id="chip" role="status"><i class="dot amber"></i><span>Looking for the helper</span></span>
   </div>
 
@@ -119,6 +147,19 @@ h1 .serif{font-family:var(--serif);font-style:italic;font-weight:400;color:var(-
     <div class="list" id="list" aria-live="polite"></div>
     <div class="foot" id="foot" hidden><button class="link" id="clear" type="button">Clear this list (files stay where they are)</button></div>
   </main>
+
+  <section id="find">
+    <h1>Paste a reel to find <span class="serif">longer, clean</span> reels that use the same sound.</h1>
+    <form class="ask" id="fAsk" autocomplete="off">
+      <input id="fLink" type="text" inputmode="url" aria-label="A reel that uses the sound, or the sound's page" placeholder="Reel link, or the sound's page" spellcheck="false">
+      <button class="btn go" id="fGo" type="submit">Find reels</button>
+    </form>
+    <div class="opts"><label for="fMin">At least</label>
+      <select id="fMin"><option value="30">30 seconds</option><option value="45" selected>45 seconds</option><option value="60">60 seconds</option></select>
+      <span>of the sound, with no talking or effects over it.</span></div>
+    <p class="fine" id="fFine" hidden></p>
+    <div id="fOut" aria-live="polite"></div>
+  </section>
 
   <section class="setup" id="setup" hidden>
     <h2 id="setupTitle">Set up Content Grabber on this Mac</h2>
@@ -278,6 +319,19 @@ $("copy").addEventListener("click",async()=>{
 });
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden) tick(); });
 
+/* ── Grab a link / Find a sound ── */
+function setMode(find){
+  document.body.classList.toggle("mode-find",find);
+  $("modeGrab").setAttribute("aria-selected",String(!find)); $("modeFind").setAttribute("aria-selected",String(find));
+  try{ localStorage.setItem("cg-mode",find?"find":"grab"); }catch(x){}
+  (find?$("fLink"):links).focus();
+}
+$("modeGrab").addEventListener("click",()=>setMode(false));
+$("modeFind").addEventListener("click",()=>setMode(true));
+let startFind=q.get("mode")==="find"; try{ if(!q.get("mode")) startFind=localStorage.getItem("cg-mode")==="find"; }catch(x){}
+if(startFind) setMode(true);
+window.CG={api:api, helper:()=>found, demo:DEMO, esc:esc, clock:clock};
+
 /* ── what the newest published helper is (this site is where every copy comes from) ── */
 if(!DEMO) fetch("content-grabber/version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(v=>{latest=v.version;}).catch(()=>{});
 
@@ -297,6 +351,117 @@ function demo(path,body){
 }
 tick();
 })();
+</script>
+<script type="module">
+/* Find a sound. The search itself runs on the studio Mac (content-grabber/sound-search/sound_host.py): this page only
+   writes the request into the hub's database and shows what comes back. Saving the MP3s is done by the helper on this Mac. */
+const CG=window.CG, $=id=>document.getElementById(id), esc=CG.esc, clock=CG.clock;
+const out=$("fOut"), fine=$("fFine"), link=$("fLink"), go=$("fGo");
+const AUDIO=/^https?:\/\/(?:www\.)?instagram\.com\/reels\/audio\/(\d{5,25})/i;
+const REEL=/^https?:\/\/(?:www\.)?instagram\.com\/(?:[A-Za-z0-9_.]+\/)?(?:reel|reels|p|tv)\/([A-Za-z0-9_-]{5,60})/i;
+function tidy(t){
+  t=String(t||"").trim().split(/\s+/)[0]||"";
+  let m=t.match(AUDIO); if(m) return "https://www.instagram.com/reels/audio/"+m[1]+"/";
+  m=t.match(REEL); if(m&&m[1]!=="audio") return "https://www.instagram.com/reel/"+m[1]+"/";
+  return "";
+}
+function say(text,bad){ fine.hidden=!text; fine.textContent=text||""; fine.classList.toggle("err",!!bad); }
+
+let db=null, me=null, fs=null, stop=null, current=null;
+if(!CG.demo){
+  try{
+    const [{initializeApp},{getAuth,onAuthStateChanged},store]=await Promise.all([
+      import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js"),
+      import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js"),
+      import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js")]);
+    const app=initializeApp({apiKey:"AIzaSyDqSNiF9EP_rV2rDRo1lf7IFqrKVPQ6tgw",authDomain:"anomaly-post-pipeline.firebaseapp.com",projectId:"anomaly-post-pipeline",appId:"1:657647176747:web:cee710794e2b04a3572e6e"});
+    fs=store; db=store.getFirestore(app);
+    onAuthStateChanged(getAuth(app),u=>{
+      me=u&&u.email?u:null;
+      if(!me){ say("Sign in to the Studio Hub first, then open Content Grabber from its Post menu.",true); return; }
+      say("");
+      let last=""; try{ last=localStorage.getItem("cg-search")||""; }catch(x){}
+      if(last&&!current) watch(last);
+      store.getDoc(store.doc(db,"hub","soundSearch")).then(d=>{
+        const h=d.exists()?d.data():null, now=Date.now();
+        if(!h||now-(h.at||0)>4*60000) say("The studio Mac's sound search is not running right now, so a search will wait. Tell Daniel.",true);
+        else if(now-(h.addon||0)>4*60000) say("Chrome on the studio Mac is not answering, so a search will wait. Tell Daniel.",true);
+      }).catch(()=>{});
+    });
+  }catch(e){ say("This page could not reach the hub's database. Check the connection and reload.",true); }
+}
+
+function watch(id){
+  if(stop){ stop(); stop=null; }
+  current=id; try{ localStorage.setItem("cg-search",id); }catch(x){}
+  stop=fs.onSnapshot(fs.doc(db,"soundSearches",id),d=>{ if(d.exists()) paint(d.data()); else { out.innerHTML=""; current=null; } },()=>{});
+}
+function paint(r){
+  if(r.status==="queued"||r.status==="working"){
+    go.disabled=true;
+    out.innerHTML='<article class="job" style="margin-top:34px"><div class="src">'+esc(r.link)+'</div><div class="bar"><i style="width:'+Math.max(2,r.progress||0)+'%"></i></div>'+
+      '<p class="step">'+esc(r.status==="queued"?"Waiting for the studio Mac":(r.step||"Working"))+'</p></article>';
+    return;
+  }
+  go.disabled=false;
+  if(r.status==="failed"){
+    out.innerHTML='<article class="job" style="margin-top:34px"><div class="src">'+esc(r.link)+'</div><div class="fail"><i class="dot red"></i><span>'+esc(r.error||"That did not work.")+'</span></div></article>';
+    return;
+  }
+  const s=r.sound||{}, res=r.results||[];
+  const meta=[s.artist, s.start?("most reels start "+clock(s.start)+" into it"):"", "looked at "+(r.checked||0)+" reels", (r.long||0)+" long enough", (r.clean!=null?r.clean:res.length)+" clean"].filter(Boolean).join(" · ");
+  let html='<div class="sound"><h2>'+esc(s.title||"This sound")+'</h2><p class="meta">'+esc(meta)+'</p>';
+  if(!res.length) html+='<article class="job" style="margin-top:14px"><div class="fail"><i class="dot amber"></i><span>'+esc(r.note||"No clean reel of that length was found for this sound.")+' Try a shorter length.</span></div></article>';
+  res.forEach((x,i)=>{
+    const url="https://www.instagram.com/reel/"+x.code+"/";
+    html+='<article class="reel'+(i?"":" best")+'" data-code="'+esc(x.code)+'"><span class="len">'+clock(x.seconds)+'</span>'+
+      '<span class="who">'+(i?"":'<span class="tag">Best match</span>')+'<a href="'+esc(url)+'" target="_blank" rel="noopener">'+esc(x.user?"@"+x.user:"reel/"+x.code)+'</a></span>'+
+      '<span class="do"><button class="btn sm" type="button" data-copy="'+esc(url)+'">Copy reel link</button>'+
+      '<button class="btn sm" type="button" data-open="'+esc(url)+'">Open reel</button>'+
+      '<button class="btn sm" type="button" data-save="'+esc(x.code)+'">Save 30s and 45s MP3</button></span></article>';
+  });
+  out.innerHTML=html+'</div>';
+  out.dataset.title=s.title||""; out.dataset.artist=s.artist||"";
+}
+
+$("fAsk").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const url=tidy(link.value);
+  if(!url){ say("That is not an Instagram reel or sound link. Paste the link to a reel that uses the sound.",true); return; }
+  const min=parseInt($("fMin").value,10)||45;
+  if(CG.demo){ say(""); paint(DEMO_WORK); setTimeout(()=>paint(DEMO_DONE),1400); return; }
+  if(!me||!db){ say("Sign in to the Studio Hub first, then open Content Grabber from its Post menu.",true); return; }
+  go.disabled=true; say("");
+  try{
+    const ref=await fs.addDoc(fs.collection(db,"soundSearches"),{link:url,minSeconds:min,by:me.email,at:fs.serverTimestamp(),status:"queued"});
+    link.value=""; watch(ref.id);
+  }catch(x){ go.disabled=false; say("The hub would not take that search. Reload the page and try again. If it keeps happening, tell Daniel.",true); }
+});
+out.addEventListener("click",async e=>{
+  const c=e.target.closest("[data-copy]"), o=e.target.closest("[data-open]"), sv=e.target.closest("[data-save]"), rv=e.target.closest("[data-clips]");
+  if(c){ try{ await navigator.clipboard.writeText(c.dataset.copy); c.textContent="Copied"; setTimeout(()=>c.textContent="Copy reel link",1500); }catch(x){ prompt("Copy this link",c.dataset.copy); } }
+  if(o) window.open(o.dataset.open,"_blank","noopener");
+  if(rv){ CG.api("/api/reveal",{id:rv.dataset.clips,which:"clip"}).catch(()=>{}); }
+  if(sv){
+    const row=sv.closest(".reel"); let note=row.querySelector(".said"); if(!note){ note=document.createElement("span"); note.className="said"; row.appendChild(note); }
+    note.classList.remove("err");
+    if(!CG.helper()&&!CG.demo){ note.classList.add("err"); note.textContent="Saving MP3s needs the Content Grabber helper on this Mac. Switch to Grab a link to set it up."; return; }
+    sv.disabled=true; note.textContent="Saving…";
+    try{
+      const r=CG.demo?{ok:true,id:"d",folder:"Downloads",files:[{seconds:30},{seconds:45}],skipped:[]}:await CG.api("/api/clip",{code:sv.dataset.save,lengths:[30,45],title:out.dataset.title,artist:out.dataset.artist});
+      if(!r.ok){ note.classList.add("err"); note.textContent=r.error||"That did not work."; }
+      else{
+        note.innerHTML=esc("Saved the "+r.files.map(f=>f.seconds+"-second").join(" and ")+" MP3"+(r.files.length>1?"s":"")+" to "+r.folder+"."+((r.skipped||[]).length?" This reel is too short for a "+r.skipped.join(" or ")+"-second one.":""))+
+          ' <button class="link" type="button" data-clips="'+esc(r.id)+'">Show in Finder</button>';
+      }
+    }catch(x){ note.classList.add("err"); note.textContent="The helper on this Mac did not answer. Give it a few seconds and try again."; }
+    sv.disabled=false;
+  }
+});
+
+const DEMO_WORK={status:"working",link:"https://www.instagram.com/reel/DflFe3rujem/",step:"Listening to the long ones (6 of 13)",progress:68};
+const DEMO_DONE={status:"done",link:DEMO_WORK.link,checked:156,long:13,clean:7,sound:{title:"Morning Light (Nature Sounds)",artist:"Dennis Korn",start:56},
+  results:[{code:"DgnFo9nANoU",seconds:85.7,user:"sample.account"},{code:"DgMoG6StcBv",seconds:76.3,user:"another.account"},{code:"DgsD57uhOdg",seconds:69.9,user:"third.account"},{code:"DgRmmU5g-us",seconds:64.8,user:"fourth.account"}]};
 </script>
 </body>
 </html>
