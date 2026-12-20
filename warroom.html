@@ -233,7 +233,7 @@ button.cchip.ghost:hover{border-color:var(--psage);color:#aecbc5;background:var(
 <div class="ver" id="ver"></div>
 
 <script type="module">
-const VERSION="1.0.1";
+const VERSION="1.0.2";
 const KEEP_DAYS=90;                 /* a meeting's chat and links are removed this many days later */
 const cutoff=()=>Date.now()-KEEP_DAYS*864e5;
 const $=id=>document.getElementById(id);
@@ -273,6 +273,7 @@ const typeLabel=id=>((PIPE.types||[]).find(t=>t.id===id)||{}).label||id;
 const rgba=(hex,a)=>{const n=parseInt(String(hex).replace("#",""),16);return isNaN(n)?`rgba(122,155,149,${a})`:`rgba(${n>>16&255},${n>>8&255},${n&255},${a})`;};
 const catName=k=>(PIPE.cats.find(c=>c.key===k)||{}).label||k||"Other";
 const dayOf=it=>it.day||ymd(new Date(it.t));
+const who=it=>it.as||it.by;                /* an owner testing as the other owner account writes `as` */
 const byId=id=>ITEMS.find(i=>i.id===id);
 const ideas=()=>ITEMS.filter(i=>i.kind==="idea");
 
@@ -334,7 +335,7 @@ function sweep(){
   for(const it of ideas()){
     const want=!it.meta||(it.mtype==="reel"&&!fresh(it.video)&&!it.videoErr&&(it.id===now||it.id===cur||Date.now()-it.t<120000));
     if(!want||inflight.has(it.id)) continue;
-    if(it.by===ME.email||it.id===cur) resolve(it.id,true); else setTimeout(()=>resolve(it.id,false),1500+Math.random()*2000);
+    if(who(it)===ME.email||it.id===cur) resolve(it.id,true); else setTimeout(()=>resolve(it.id,false),1500+Math.random()*2000);
   }
 }
 
@@ -359,7 +360,7 @@ const postingClients=()=>PIPE.clients.filter(c=>c.abbr&&!(c.endDate&&c.endDate<t
 /* ───────── actions ───────── */
 async function send(text){
   text=text.trim(); if(!text) return;
-  const L=parseLink(text), base={by:ME.email,byName:ME.name,t:Date.now(),day:today()};
+  const L=parseLink(text), base={by:ME.real||ME.email,byName:ME.name,t:Date.now(),day:today()}; if(ME.real) base.as=ME.email;
   if(!L){await store.add({...base,kind:"msg",text});return;}
   const id=await store.add({...base,kind:"idea",text:"",title:L.rest.slice(0,140),link:L.link,code:L.code,mtype:L.mtype,picks:[]});
   await showAll(id);
@@ -390,7 +391,7 @@ async function push(it){
       await store.pushTask({id,type:"daily",clientAbbr:p.abbr,projectName:titleOf(it),screenTitle:"",assignee:p.editor||"",dueDate:p.date,
         projectUrl:it.link,footageUrl:"",footageUrl2:"",audioUrl:"",notes:p.twist||"",delivered:false,deliveredAt:null,recur:"none",
         revision:false,priority:false,captions:false,music:false,completed:false,completedAt:null,createdAt:Date.now(),
-        createdBy:ME.email,createdVia:"warroom"});
+        createdBy:ME.real||ME.email,createdVia:"warroom"});
       p.taskId=id;p.pushedBy=ME.email;n++;
       await savePicks(it,picks);
     }
@@ -424,8 +425,8 @@ function renderChat(){
   let html="";
   for(const it of ITEMS){
     if(dayOf(it)!==D) continue;
-    const mine=ME.owner||(it.by===ME.email&&!viewDay);
-    html+=`<div class="m">${av(it.byName,it.by)}<div><div class="n">${esc(first(it.byName))}<span>${clock(it.t)}</span></div>`+
+    const mine=ME.owner||(who(it)===ME.email&&!viewDay);
+    html+=`<div class="m">${av(it.byName,who(it))}<div><div class="n">${esc(first(it.byName))}<span>${clock(it.t)}</span></div>`+
       (it.kind==="idea"?linkCard(it):`<div class="t">${esc(it.text)}</div>`)+`</div>`+
       (mine?`<button class="x" data-del="${it.id}" aria-label="Delete">×</button>`:"")+`</div>`;
   }
@@ -696,9 +697,11 @@ async function liveStore(){
   let ok=owner;
   if(!ok){try{const r=await fs.getDoc(fs.doc(db,"roles",email));const role=r.exists()?r.data().role:"";ok=role==="manager"||role==="admin";}catch(e){}}
   if(!ok) return {denied:true};
-  const me={email,name:u.displayName||email.split("@")[0],owner};
+  let alias=""; try{ alias=owner&&typeof hub.hubAlias==="function"?hub.hubAlias():""; }catch(e){}
+  const name=u.displayName||email.split("@")[0];
+  const me=alias?{email:alias,real:email,name:name+" ("+alias.split("@")[0]+"@)",owner}:{email,name,owner};
   const col=fs.collection(db,"warroom"), live=fs.doc(db,"warroomLive","state"), pres=fs.doc(db,"warroomLive","presence");
-  const key=email.replace(/[^a-z0-9]/g,"_");
+  const key=me.email.replace(/[^a-z0-9]/g,"_");
   const fail=e=>{$("note").textContent="The War Room could not reach its data: "+(e.code||e.message);};
   const daysDoc=fs.doc(db,"warroomLive","days"), IDEAS=new Map(), MS=new Map();
   const merge=()=>{const m=new Map();for(const d of MS.values())for(const [k,v] of d)m.set(k,v);for(const [k,v] of IDEAS)m.set(k,v);ITEMS=[...m.values()].sort((a,b)=>a.t-b.t);render();sweep();};
@@ -732,7 +735,7 @@ async function liveStore(){
     async update(id,patch){await fs.updateDoc(fs.doc(col,id),patch);},
     async remove(id){await fs.deleteDoc(fs.doc(col,id));},
     async setLive(patch){await fs.setDoc(live,patch,{merge:true});},
-    async beat(){await fs.setDoc(pres,{[key]:{n:me.name,e:email,at:Date.now()}},{merge:true});},
+    async beat(){await fs.setDoc(pres,{[key]:{n:me.name,e:me.email,at:Date.now()}},{merge:true});},
     async pushTask(t){await fs.setDoc(fs.doc(db,"tasks",t.id),t);},
     async vault(it){await fs.addDoc(fs.collection(db,"vault"),{kind:"link",status:"queued",format:it.mtype==="reel"?"reel":"link",note:titleOf(it),addedBy:u.email,addedAt:Date.now(),source:{platform:"instagram"},link:it.link});}};
 }

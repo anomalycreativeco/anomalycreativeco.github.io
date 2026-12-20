@@ -179,6 +179,8 @@ h1 .serif{color:var(--sage);font-size:1.04em}
 .arow input.show{display:block}
 .asave{margin-top:14px;border:0;background:var(--ink);color:#000;border-radius:999px;padding:11px 22px;font-size:13px;font-weight:500;cursor:pointer}
 .anote{font-size:12px;color:var(--faint);margin-top:11px;line-height:1.5}
+.asrow{display:flex;align-items:center;gap:12px;font-size:15px;color:var(--ink);cursor:pointer;padding:6px 0}
+.asrow input{width:18px;height:18px;accent-color:var(--sage)}
 .anote.err{color:var(--red)}
 .anote a{color:var(--sage)}
 /* settings window (gear): a centred popup, not a side sheet */
@@ -360,11 +362,15 @@ h1 .serif{color:var(--sage);font-size:1.04em}
         <div class="pdesc" id="admDesc">Per platform: everyone on the team, managers &amp; admins, only you, or specific emails. Contractors you send direct links to are unaffected.</div></div>
       <button class="pclose" data-aclose>✕</button>
     </div>
-    <div class="remtab" id="admTabs"><button data-t="access" class="on">Access</button><button data-t="conn">Connections</button></div>
+    <div class="remtab" id="admTabs"><button data-t="access" class="on">Access</button><button data-t="conn">Connections</button><button data-t="mac">This Mac</button></div>
     <div id="admAccess">
     <div id="adminList"></div>
     <button class="asave" id="adminSave">Save access</button>
     <div class="anote" id="adminNote"></div>
+    </div>
+    <div id="admMac" hidden>
+      <label class="asrow"><input type="checkbox" id="asOther"><span id="asLbl"></span></label>
+      <div class="anote" id="asNote"></div>
     </div>
     <div id="admConn" hidden>
       <div class="scgrid">
@@ -405,7 +411,7 @@ const auth=getAuth(app), db=getFirestore(app);
 const AUTH_USER={get getIdToken(){return auth.currentUser?(()=>auth.currentUser.getIdToken()):null;}};
 
 /* Bump on every deploy. GitHub Pages caches at the edge for ~10 minutes. */
-const APP_VERSION="3.7.1", APP_BUILD="2026-12-20";
+const APP_VERSION="3.7.2", APP_BUILD="2026-12-20";
 
 const esc=v=>String(v==null?"":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const cap=s=>{s=String(s||"").trim();return s?s.charAt(0).toUpperCase()+s.slice(1):"";};
@@ -1133,10 +1139,23 @@ document.getElementById("adminSave").onclick=async()=>{
 
 /* ───────── settings window (gear): Access and Connections ───────── */
 const ADM_HEAD={access:["Founder · Settings","Who sees what","Per platform: everyone on the team, managers &amp; admins, only you, or specific emails. Contractors you send direct links to are unaffected."],
-  conn:["Founder · Settings","Connections","One Slack connection and one Frame.io sign-in, shared by every hub app."]};
+  conn:["Founder · Settings","Connections","One Slack connection and one Frame.io sign-in, shared by every hub app."],
+  mac:["Founder · Settings","This Mac","For testing with two Macs signed in to the same account."]};
+/* Owner only, saved on this Mac: appear as the other owner account in the War Room, so one person can test as two. */
+const otherOwner=()=>OWNERS.find(e=>e!==MYEMAIL)||"";
+window.hubAlias=()=>effOwner()&&localStorage.getItem("hub-alias")==="1"?otherOwner():"";
+function aliasUI(){
+  const b=document.getElementById("asOther"), on=localStorage.getItem("hub-alias")==="1", who=otherOwner().split("@")[0]+"@";
+  document.getElementById("asLbl").textContent="Use as "+who+" on this Mac";
+  b.checked=on;
+  document.getElementById("asNote").textContent=on?"On. In the War Room this Mac shows up as "+who+", a second person. You are still signed in as "+MYEMAIL+", and everything else in the hub is unchanged.":"Off. This Mac shows up as "+MYEMAIL+".";
+  b.onchange=()=>{ localStorage.setItem("hub-alias",b.checked?"1":"0"); aliasUI();
+    const f=document.getElementById("vFrame"); try{ if(f&&/warroom\.html/.test(f.contentWindow.location.href)) f.contentWindow.location.reload(); }catch(e){} };
+}
 function admTab(t){
   document.querySelectorAll("#admTabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));
-  document.getElementById("admAccess").hidden=t!=="access"; document.getElementById("admConn").hidden=t!=="conn";
+  document.getElementById("admAccess").hidden=t!=="access"; document.getElementById("admConn").hidden=t!=="conn"; document.getElementById("admMac").hidden=t!=="mac";
+  if(t==="mac") aliasUI();
   const h=ADM_HEAD[t]; document.getElementById("admKick").textContent=h[0]; document.getElementById("admTitle").textContent=h[1]; document.getElementById("admDesc").innerHTML=h[2];
   if(t==="conn") loadShared();
 }
