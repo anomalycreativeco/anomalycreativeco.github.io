@@ -170,6 +170,14 @@ button.cchip.ghost{cursor:pointer}
 button.cchip.ghost:hover{border-color:var(--psage);color:#aecbc5;background:var(--ptint)}
 .cchip.plan{background:var(--psage);color:#0c1211}
 .panel.wide{width:64%;max-width:none}
+.panel{position:relative}
+#card{position:absolute;inset:69px 0 0 0;z-index:5;background:rgba(0,0,0,.72);display:flex;justify-content:center;align-items:flex-start;padding:26px 22px;overflow:auto}
+.cardin{width:min(580px,100%);background:var(--card-2);border:1px solid var(--line-2);border-radius:18px;padding:18px 20px 20px;box-shadow:0 24px 70px rgba(0,0,0,.7)}
+.chd{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.chd .lab{margin:0}.chd .close{padding:0 2px}
+.cref{display:grid;grid-template-columns:46px minmax(0,1fr);gap:14px;align-items:center}
+.cref a{color:var(--muted);text-decoration:none}.cref a:hover{color:var(--ink)}
+.cfoot{display:flex;gap:10px;justify-content:space-between;margin-top:18px;flex-wrap:wrap}
+.pb{align-items:center}.pbt{flex:1;min-width:0;font-size:18px;font-weight:500;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #planBar{margin-bottom:14px}
 .pb{display:flex;gap:10px;align-items:flex-start;margin-top:10px}
 .pb .add{flex:1;margin:0}.pb .btn{padding:9px 16px;font-size:13.5px}
@@ -228,13 +236,14 @@ button.cchip.ghost:hover{border-color:var(--psage);color:#aecbc5;background:var(
     <div class="pane" id="pCal" hidden><div id="planBar"></div><div id="calBox"></div></div>
     <div class="pane" id="pIdeas" hidden></div>
     <div class="pop" id="pop" hidden></div>
+    <div id="card" hidden></div>
   </aside>
 </div>
 <div class="gate" id="gate" hidden></div>
 <div class="ver" id="ver"></div>
 
 <script type="module">
-const VERSION="1.0.3";
+const VERSION="1.1.0";
 const KEEP_DAYS=90;                 /* a meeting's chat and links are removed this many days later */
 const cutoff=()=>Date.now()-KEEP_DAYS*864e5;
 const $=id=>document.getElementById(id);
@@ -266,7 +275,7 @@ let PIPE={clients:[],schedule:{},skips:new Set(),editors:[],cats:[],tasks:[]};
 let cur=null, tab="reel", panelOpen=false, canResolve=false, muted=true, seenNow="";
 const inflight=new Set(); let viewKey="", planKey="", pushNote={id:"",text:"",err:false};
 let viewDay="", DAYS=[], daysKey="";
-let VAULT=[], vaultSel=null, pop=null, popKey="";
+let VAULT=[], vaultSel=null, pop=null, popKey="", cardOpen=false, cardKey="", pushing=false;
 let calQ="", calMode="month", calAt=new Date(), sugOpen=false, addText="", focusAdd=false;
 const TYPE_COLORS={daily:"#7a9b95",longform:"#6b7fa8",clips:"#9a6b8a",batch:"#9a8a5f",listings:"#5f9a76"};
 const typeColor=id=>((PIPE.types||[]).find(t=>t.id===id)||{}).color||TYPE_COLORS[id]||"#9aa0a0";
@@ -363,7 +372,7 @@ async function send(text){
   text=text.trim(); if(!text) return;
   const L=parseLink(text), base={by:ME.real||ME.email,byName:ME.name,t:Date.now(),day:today()}; if(ME.real) base.as=ME.email;
   if(!L){await store.add({...base,kind:"msg",text});return;}
-  const id=await store.add({...base,kind:"idea",text:"",title:L.rest.slice(0,140),link:L.link,code:L.code,mtype:L.mtype,picks:[]});
+  const id=await store.add({...base,kind:"idea",text:L.rest.slice(0,600),title:"",link:L.link,code:L.code,mtype:L.mtype,picks:[]});
   await showAll(id);
   setTimeout(()=>resolve(id,true),50);
 }
@@ -378,12 +387,13 @@ function togglePick(it,abbr,date){
   savePicks(it,picks);
 }
 async function push(it){
-  const msg=$("pushMsg"), picks=(it.picks||[]).map(p=>({...p})), todo=picks.filter(p=>!p.taskId);
+  const picks=(it.picks||[]).map(p=>({...p})), todo=picks.filter(p=>!p.taskId), nm=a=>(clientBy(a)||{}).name||a;
+  const say=(text,err)=>{pushNote={id:it.id,text,err:!!err};planKey="";cardKey="";renderPlan();renderCard();};
   const bad=todo.find(p=>!/^\d{4}-\d{2}-\d{2}$/.test(p.date||""));
-  if(bad){msg.className="msg err";msg.textContent="Pick a date for "+bad.abbr+".";return;}
+  if(bad) return say("Pick a date for "+nm(bad.abbr)+".",true);
   const clash=todo.find(p=>booked(p.abbr,p.date));
-  if(clash){msg.className="msg err";msg.textContent=clash.abbr+" already has a post on "+nice(clash.date)+". Pick another date.";return;}
-  $("pushBtn").disabled=true;pushNote={id:"",text:"",err:false};
+  if(clash) return say(nm(clash.abbr)+" already has a post on "+nice(clash.date)+". Pick another date.",true);
+  if(pushing||!todo.length) return; pushing=true;
   let n=0;
   try{
     for(const p of todo){
@@ -396,8 +406,9 @@ async function push(it){
       p.taskId=id;p.pushedBy=ME.email;n++;
       await savePicks(it,picks);
     }
-    pushNote={id:it.id,text:n+(n===1?" post is":" posts are")+" in the pipeline.",err:false};planKey="";renderPlan();
-  }catch(e){msg.className="msg err";msg.textContent="The pipeline did not accept it: "+(e.code||e.message);}
+    say(n+(n===1?" post is":" posts are")+" in the pipeline.");
+  }catch(e){say("The pipeline did not accept it: "+(e.code||e.message),true);}
+  pushing=false;
 }
 
 /* A like marks the piece for everyone and, the first time, queues it for the Creative Vault. */
@@ -431,7 +442,7 @@ function renderChat(){
     if(dayOf(it)!==D) continue;
     const mine=ME.owner||(who(it)===ME.email&&!viewDay);
     html+=`<div class="m">${av(it.byName,who(it))}<div><div class="n">${esc(first(it.byName))}<span>${clock(it.t)}</span></div>`+
-      (it.kind==="idea"?linkCard(it):`<div class="t">${esc(it.text)}</div>`)+`</div>`+
+      (it.kind==="idea"?(it.text?`<div class="t">${esc(it.text)}</div>`:"")+linkCard(it):`<div class="t">${esc(it.text)}</div>`)+`</div>`+
       (mine?`<button class="x" data-del="${it.id}" aria-label="Delete">×</button>`:"")+`</div>`;
   }
   $("feedIn").innerHTML=html?`<div class="day">${viewDay?"Meeting of "+esc(nice(D)):"Today"}</div>`+html:`<p class="empty">${viewDay?"Nothing was said that day.":"Paste an Instagram link and it opens on everyone's screen."}</p>`;
@@ -481,7 +492,7 @@ function renderViewer(){
   else body=`<div class="player"${it.thumb?` style="background-image:url('${esc(it.thumb)}')"`:""}><div class="wait">Fetching from Instagram</div></div>`;
   const why=st==="embed"&&it.mtype==="reel"?`<p class="msg err" style="text-align:center">${esc(it.videoErr||"Nobody in the room has the Content Grabber helper running, so this reel opens on Instagram.")}</p>`:"";
   el.innerHTML=lab+body+why+`<div class="row">`+
-    (shared?(st==="video"?`<button class="btn" data-act="replay">Replay for everyone</button>`:""):`<button class="btn primary" data-act="show">Show everyone</button>`)+
+    (shared?"":`<button class="btn primary" data-act="show">Show everyone</button>`)+
     (st==="video"?`<button class="btn ${muted?"primary":""}" data-act="mute" id="muteBtn">${muted?"Turn sound on":"Mute"}</button>`:"")+
     `<button class="btn" data-act="plan">Plan on the calendar</button><span id="vLikeBox">${heart(it)}</span></div>`;
   const v=$("vid");
@@ -506,15 +517,39 @@ function sugHTML(it){
 function renderSug(){const it=byId(cur), el=$("cSug"); if(!el||!it) return; el.hidden=!sugOpen; if(sugOpen) el.innerHTML=sugHTML(it);}
 function renderPlan(){
   const it=byId(cur), el=$("planBar");
-  const key=JSON.stringify([cur,it&&it.title,it&&it.picks,it&&it.caption,PIPE.clients.length,PIPE.tasks.length,pushNote]);
+  const key=JSON.stringify([cur,it&&titleOf(it),it&&it.picks,pushNote]);
   if(key===planKey) return; planKey=key;
   if(!it){el.innerHTML=`<p class="src">Open a link in the chat, then plan it onto the calendar here.</p>`;return;}
-  const keep=focusAdd?"add":(document.activeElement&&el.contains(document.activeElement)?document.activeElement.dataset.k:null); focusAdd=false;
   const n=(it.picks||[]).filter(p=>!p.taskId).length;
-  el.innerHTML=`<input class="ttl" data-k="title" value="${esc(it.title||"")}" placeholder="${esc(titleOf(it))}" aria-label="Idea name">
-    <div class="pb"><div class="add"><input class="f" id="cAdd" data-k="add" value="${esc(addText)}" placeholder="Add a client or a whole category" autocomplete="off" aria-label="Add a client"><div class="sug" id="cSug" hidden></div></div>
-    <button class="btn primary" id="pushBtn" ${n?"":"disabled"}>${n?`Push ${n} to the pipeline`:"Nothing planned yet"}</button></div>
-    <div class="msg ${pushNote.id===it.id&&pushNote.err?"err":""}" id="pushMsg">${pushNote.id===it.id?esc(pushNote.text):""}</div>`;
+  el.innerHTML=`<div class="pb"><span class="pbt">${esc(titleOf(it))}</span><button class="btn" data-card="1">Project card</button>
+    <button class="btn primary" data-push="1" ${n?"":"disabled"}>${n?`Push ${n} to the pipeline`:"Nothing planned yet"}</button></div>
+    <div class="msg ${pushNote.id===it.id&&pushNote.err?"err":""}">${pushNote.id===it.id?esc(pushNote.text):""}</div>`;
+}
+/* The project card: name, reference, and one row per client, like a pipeline entry. */
+function renderCard(){
+  const el=$("card"), it=byId(cur);
+  if(!cardOpen||!it||tab!=="cal"||!panelOpen){el.hidden=true;cardKey="";return;}
+  const key=JSON.stringify([cur,it.title,it.picks,it.caption,it.thumb,it.handle,PIPE.clients.length,PIPE.tasks.length,PIPE.editors.length,pushNote]);
+  if(key===cardKey&&!el.hidden) return; cardKey=key;
+  const keep=focusAdd?"add":(el.contains(document.activeElement)?document.activeElement.dataset.k:null); focusAdd=false;
+  const picks=it.picks||[], n=picks.filter(p=>!p.taskId).length;
+  el.innerHTML=`<div class="cardin"><div class="chd"><span class="lab">Project card</span><button class="close" data-cardclose="1" aria-label="Close the project card">×</button></div>
+    <div class="cref">${thumb(it)}<div><input class="ttl" data-k="title" value="${esc(it.title||"")}" placeholder="${esc(titleOf(it))}" aria-label="Project name">
+      <a class="src" href="${esc(it.link)}" target="_blank" rel="noopener">${it.handle?"@"+esc(it.handle)+" · ":""}${it.mtype==="reel"?"Reel":"Post"} · Open on Instagram</a></div></div>
+    <div class="add"><input class="f" id="cAdd" data-k="add" value="${esc(addText)}" placeholder="Add a client or a whole category" autocomplete="off" aria-label="Add a client"><div class="sug" id="cSug" hidden></div></div>
+    ${PIPE.clients.length?"":`<p class="msg err">Could not load the pipeline's clients.</p>`}
+    <div class="picks">`+picks.map((p,i)=>{
+      const nm=esc((clientBy(p.abbr)||{}).name||p.abbr);
+      if(p.taskId) return `<div class="pick"><span class="nm">${nm}</span><span></span><span class="in">In the pipeline for ${esc(nice(p.date))}${p.editor?", "+esc(p.editor):""}</span></div>`;
+      const opts=openDays(p.abbr,8,p); if(p.date&&!opts.includes(p.date)) opts.unshift(p.date);
+      const date=opts.length?`<select class="f" data-k="date${i}" data-i="${i}" data-f="date" aria-label="Date">${opts.map(d=>`<option value="${d}" ${d===p.date?"selected":""}>${esc(nice(d))}</option>`).join("")}</select>`
+        :`<input class="f" type="date" data-k="date${i}" data-i="${i}" data-f="date" value="${esc(p.date||"")}" aria-label="Date">`;
+      return `<div class="pick"><span class="nm">${nm}</span><button class="rm" data-unpick="${esc(p.abbr)}" aria-label="Remove ${nm}">×</button>${date}
+        <select class="f ed" data-k="ed${i}" data-i="${i}" data-f="editor" aria-label="Editor"><option value="">No editor yet</option>${PIPE.editors.map(e=>`<option ${e.name===p.editor?"selected":""}>${esc(e.name)}</option>`).join("")}</select>
+        <input class="f tw" data-k="tw${i}" data-i="${i}" data-f="twist" value="${esc(p.twist||"")}" placeholder="The twist for this client"></div>`;}).join("")+`</div>
+    <div class="cfoot"><button class="btn" data-cardclose="1">Pick slots on the calendar</button><button class="btn primary" data-push="1" ${n?"":"disabled"}>${n?`Push ${n} to the pipeline`:"Add a client first"}</button></div>
+    <div class="msg ${pushNote.id===it.id&&pushNote.err?"err":""}">${pushNote.id===it.id?esc(pushNote.text):""}</div></div>`;
+  el.hidden=false;
   if(keep){const f=el.querySelector(`[data-k="${keep}"]`);if(f){f.focus();if(keep==="add")f.setSelectionRange(f.value.length,f.value.length);}}
   renderSug();
 }
@@ -543,7 +578,7 @@ function renderCal(){
     const wd=new Date(ds+"T00:00:00").getDay(); let h="";
     for(const t of PIPE.tasks) if(t.dueDate===ds&&t.type!=="filming"&&t.type!=="braindump"&&hit(t.clientAbbr,t.projectName))
       h+=`<span class="cchip ${t.completed?"done":""}" style="background:${rgba(typeColor(t.type),.16)};border-left:3px solid ${typeColor(t.type)}" title="${esc(t.projectName||"")}">${esc(t.clientAbbr)} · ${esc(t.projectName||typeLabel(t.type))}</span>`;
-    for(const i2 of ideas()) for(const p of (i2.picks||[])) if(p.date===ds&&!p.taskId&&hit(p.abbr,titleOf(i2))) h+=it&&i2.id===it.id?`<button class="cchip plan" data-plan="${esc(p.abbr)}" title="Set the editor and the twist">${esc(p.abbr)} · ${esc(titleOf(i2))}</button>`:`<span class="cchip plan" title="Planned here, not pushed yet">${esc(p.abbr)} · ${esc(titleOf(i2))}</span>`;
+    for(const i2 of ideas()) for(const p of (i2.picks||[])) if(p.date===ds&&!p.taskId&&hit(p.abbr,titleOf(i2))) h+=it&&i2.id===it.id?`<button class="cchip plan" data-plan="${esc(p.abbr)}" title="Set the editor and the twist">${esc(p.abbr)} · ${esc(titleOf(i2))}</button>`:`<span class="cchip plan" title="Planned in this meeting. Not in the pipeline until you push.">${esc(p.abbr)} · ${esc(titleOf(i2))}</span>`;
     if(ds>=td) for(const c of cl) if((PIPE.schedule[c.abbr]||[]).includes(wd)&&activeOn(c,ds)&&!PIPE.skips.has(c.abbr+"|"+ds)&&!booked(c.abbr,ds)&&!pending(c.abbr,ds)&&hit(c.abbr,""))
       h+=it?`<button class="cchip ghost" data-slot="${esc(c.abbr)}|${ds}" title="Plan this idea for ${esc(c.name||c.abbr)}">${esc(c.abbr)} · +</button>`:`<span class="cchip ghost" title="${esc(c.name||c.abbr)}">${esc(c.abbr)} · +</span>`;
     return h;
@@ -563,7 +598,7 @@ function renderCal(){
   }
   el.innerHTML=`<div class="pcal"><div class="cal-head"><h3>${title}</h3><div class="cal-nav"><button data-cal="prev" aria-label="Earlier">‹</button><button data-cal="next" aria-label="Later">›</button></div><button class="cal-today" data-cal="today">Today</button><input class="cal-q" id="calQ" value="${esc(calQ)}" placeholder="Search clients or posts" aria-label="Search the calendar" autocomplete="off"><span class="sp"></span>
     <div class="cal-seg">${["month","week"].map(mo=>`<button class="cseg ${calMode===mo?"active":""}" data-mode="${mo}">${mo[0].toUpperCase()+mo.slice(1)}</button>`).join("")}</div></div>
-    <div class="cal-hint"><span>${it?"Click an open slot to plan this idea there.":"Dashed slots are open posting days."}</span><span><i class="sw" style="background:var(--psage)"></i>Planned here, not pushed</span></div>
+    <div class="cal-hint"><span>${it?"Click an open slot to plan this idea there.":"Dashed slots are open posting days."}</span><span><i class="sw" style="background:var(--psage)"></i>Planned in this meeting. Not in the pipeline until you push.</span></div>
     ${dowRow}<div class="cal-grid">${cells}</div></div>`;
   if(hadFocus){const f=$("calQ");f.focus();f.setSelectionRange(f.value.length,f.value.length);}
 }
@@ -596,25 +631,25 @@ function render(){
   renderChat();renderDays();renderWho();renderViewer();renderPlan();
   const lb=$("vLikeBox"), ci=byId(cur); if(lb&&ci) lb.innerHTML=heart(ci);
   if(panelOpen&&tab==="cal") renderCal();
-  renderPop();
+  renderPop();renderCard();
   if(panelOpen&&tab==="ideas") renderIdeas();
 }
 
 /* ───────── clicks ───────── */
 document.addEventListener("click",e=>{
-  const t=e.target.closest("[data-open],[data-del],[data-tab],[data-act],[data-add],[data-addcat],[data-unpick],[data-cal],[data-mode],[data-slot],[data-plan],[data-popclose],[data-vault],[data-vback],[data-vshare],[data-slide],[data-like],[data-day],#mtBtn,#close,#openPanel,#pushBtn"); if(!t) return;
+  const t=e.target.closest("[data-open],[data-del],[data-tab],[data-act],[data-add],[data-addcat],[data-unpick],[data-cal],[data-mode],[data-slot],[data-plan],[data-popclose],[data-vault],[data-vback],[data-vshare],[data-slide],[data-like],[data-day],#mtBtn,[data-card],[data-cardclose],[data-push],#close,#openPanel"); if(!t) return;
   const it=byId(cur);
   if(t.id==="mtBtn") return menu($("mtMenu").hidden);
   if(t.dataset.day!==undefined){menu(false);return goDay(t.dataset.day);}
   if(t.dataset.like) return like(t.dataset.like);
   if(t.dataset.open) return openMine(t.dataset.open,"reel");
   if(t.dataset.del){ if(confirm("Delete this for everyone?")) store.remove(t.dataset.del); return; }
-  if(t.dataset.tab){pop=null;if(t.dataset.tab==="ideas"){vaultSel=null;$("pIdeas").innerHTML="";}return setTab(t.dataset.tab);}
-  if(t.id==="close"){panelOpen=false;pop=null;const v=$("vid");if(v)v.pause();viewKey="";$("pReel").innerHTML="";return render();}
+  if(t.dataset.tab){pop=null;cardOpen=false;if(t.dataset.tab==="ideas"){vaultSel=null;$("pIdeas").innerHTML="";}return setTab(t.dataset.tab);}
+  if(t.id==="close"){panelOpen=false;pop=null;cardOpen=false;const v=$("vid");if(v)v.pause();viewKey="";$("pReel").innerHTML="";return render();}
   if(t.id==="openPanel") return setTab(tab);
-  if(t.dataset.act==="show"||t.dataset.act==="replay") return showAll(cur);
+  if(t.dataset.act==="show") return showAll(cur);
   if(t.dataset.act==="mute"){muted=!muted;const v=$("vid");if(v){v.muted=muted;v.play().catch(()=>{});}return muteLabel();}
-  if(t.dataset.act==="plan") return setTab("cal");
+  if(t.dataset.act==="plan"){cardOpen=true;cardKey="";return setTab("cal");}
   if(t.dataset.slide&&it){ if(LIVE.now&&LIVE.now.id===it.id) store.setLive({now:{...LIVE.now,slide:+t.dataset.slide}}); else{renderViewer.slide=+t.dataset.slide;viewKey="";renderViewer();} return; }
   if(t.dataset.cal){const n=t.dataset.cal==="prev"?-1:1; if(t.dataset.cal==="today") calAt=new Date(); else if(calMode==="week") calAt=new Date(calAt.getFullYear(),calAt.getMonth(),calAt.getDate()+7*n); else calAt=new Date(calAt.getFullYear(),calAt.getMonth()+n,1); return renderCal();}
   if(t.dataset.mode){calMode=t.dataset.mode;return renderCal();}
@@ -632,7 +667,9 @@ document.addEventListener("click",e=>{
     addText="";focusAdd=true;sugOpen=!!t.dataset.add;return savePicks(it,picks);
   }
   if(t.dataset.slot&&it){const [a,ds]=t.dataset.slot.split("|"), r=t.getBoundingClientRect();pop={abbr:a,x:r.left,y:r.bottom};popKey="";return togglePick(it,a,ds);}
-  if(t.id==="pushBtn"&&it) return push(it);
+  if(t.dataset.push&&it) return push(it);
+  if(t.dataset.card){cardOpen=true;cardKey="";return renderCard();}
+  if(t.dataset.cardclose){cardOpen=false;sugOpen=false;return renderCard();}
 });
 $("pCal").addEventListener("input",e=>{ if(e.target.id==="calQ"){calQ=e.target.value;renderCal();} });
 $("panel").addEventListener("input",e=>{ if(e.target.id==="cAdd"){addText=e.target.value;sugOpen=true;renderSug();} });
