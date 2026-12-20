@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Creative Vault — Anomaly Creative &amp; Co.</title>
+<link rel="icon" href="logomark-white.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@1,400;1,500&display=swap" rel="stylesheet">
+<style>
+/* Creative Vault — the studio's analysed reference library. Managers only.
+   The page only queues links and uploads screenshots; the M3 worker fetches media and
+   the daily Claude run writes the analysis. Same ground, type and accent as Studio Hub v3. */
+@font-face{font-family:"Creato";src:url("fonts/CreatoDisplay-Regular.otf") format("opentype");font-weight:400;font-display:swap}
+@font-face{font-family:"Creato";src:url("fonts/CreatoDisplay-Medium.otf") format("opentype");font-weight:500;font-display:swap}
+:root{
+  --ground:#000;--ink:#fff;--body:#B5C6C2;--muted:#8FA7A1;--faint:#5E706B;
+  --sage:#91ABA5;--sage-deep:#3C554F;--red:#D0684E;--amber:#C9984A;
+  --line:rgba(255,255,255,.09);--line-2:rgba(255,255,255,.16);--card:#0B0E0D;--card-2:#141817;
+  --sans:"Creato","Creato Display",system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+  --serif:"Playfair Display",Georgia,"Times New Roman",serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--ground);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;min-height:100vh;
+  background-image:radial-gradient(1100px 720px at 8% -12%,rgba(145,171,165,.20),transparent 62%);background-repeat:no-repeat}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.mono{font-family:var(--mono)}
+.wrap{max-width:1320px;margin:0 auto;padding:22px 28px 80px}
+
+.top{display:flex;align-items:center;gap:14px}
+.mark{width:36px;height:36px;border-radius:50%;background:#92ABA7;display:grid;place-items:center;flex:none}
+.mark img{width:20px;height:20px;object-fit:contain}
+.top h1{font-size:19px;font-weight:500;letter-spacing:-.01em}
+.top .sp{flex:1}
+.search{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:10px 18px;width:min(360px,38vw);font-size:14px;outline:none}
+.search:focus{border-color:var(--sage)}
+.search::placeholder{color:var(--faint)}
+.add{background:var(--ink);color:#000;border:0;border-radius:999px;padding:10px 20px;font-size:14px;font-weight:500}
+
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:26px 0 22px}
+.chip{background:transparent;border:1px solid var(--line-2);color:var(--body);border-radius:999px;padding:7px 15px;font-size:13px}
+.chip.on{background:var(--sage);border-color:var(--sage);color:#06100e}
+.sel{background:var(--card);border:1px solid var(--line-2);color:var(--body);border-radius:999px;padding:7px 14px;font-size:13px;outline:none}
+.count{margin-left:auto;font-family:var(--mono);font-size:11px;letter-spacing:.08em;color:var(--faint);text-transform:uppercase}
+
+.grid{columns:4 260px;column-gap:16px}
+.card{break-inside:avoid;margin:0 0 16px;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;cursor:pointer;display:block;width:100%;text-align:left;padding:0;transition:border-color .15s,transform .15s}
+.card:hover{border-color:var(--line-2);transform:translateY(-2px)}
+.card:focus-visible{outline:2px solid var(--sage);outline-offset:2px}
+.card .ph{position:relative;background:#111}
+.card img{display:block;width:100%;height:auto}
+.card.strip img{aspect-ratio:4/5;object-fit:cover;object-position:left center}
+.card .fmt{position:absolute;top:10px;left:10px;background:rgba(0,0,0,.72);backdrop-filter:blur(6px);border-radius:999px;padding:4px 10px;font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase}
+.card .pend{position:absolute;top:10px;right:10px;background:var(--amber);color:#231a08;border-radius:999px;padding:4px 10px;font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase}
+.card .meta{padding:13px 14px 15px}
+.card h3{font-size:15px;font-weight:500;line-height:1.3;margin-bottom:6px}
+.card .sub{font-size:12px;color:var(--muted)}
+.card.queued img{opacity:.55}
+.card .noimg{aspect-ratio:4/5;display:grid;place-items:center;color:var(--faint);font-family:var(--mono);font-size:11px;padding:20px;text-align:center;word-break:break-all}
+.empty{color:var(--muted);padding:60px 0;text-align:center;font-size:14px}
+
+/* detail */
+.ov{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.86);backdrop-filter:blur(8px);display:none}
+.ov.on{display:block}
+.dt{position:absolute;inset:20px;background:#050706;border:1px solid var(--line-2);border-radius:18px;display:grid;grid-template-columns:minmax(0,1fr) minmax(420px,560px);overflow:hidden}
+.dt .media{background:#0a0a0a;overflow:auto;display:flex;align-items:center;padding:24px}
+.dt .media img{display:block;max-width:100%;max-height:100%;margin:auto;border-radius:6px}
+.dt .media.strip{align-items:center;overflow-x:auto;overflow-y:hidden}
+.dt .media.strip img{max-width:none;height:min(78vh,620px);max-height:none}
+.dt .an{overflow:auto;padding:30px 32px 40px;border-left:1px solid var(--line)}
+.x{position:absolute;top:14px;right:16px;z-index:2;background:rgba(0,0,0,.6);border:1px solid var(--line-2);border-radius:50%;width:34px;height:34px;font-size:16px;color:var(--body)}
+.k{font-family:var(--mono);font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--faint);margin-bottom:8px}
+.an h2{font-size:26px;font-weight:500;letter-spacing:-.02em;line-height:1.18;margin-bottom:12px;padding-right:30px}
+.facts{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:26px}
+.fact{border:1px solid var(--line-2);border-radius:999px;padding:4px 11px;font-size:12px;color:var(--body)}
+.sec{margin-bottom:26px}
+.core{font-family:var(--serif);font-style:italic;font-size:21px;line-height:1.4;color:var(--ink)}
+.an p,.an li{font-size:14px;line-height:1.6;color:var(--body)}
+.an ul{padding-left:18px}
+.an li{margin-bottom:6px}
+.hooktext{color:var(--ink);font-size:16px;margin-bottom:6px}
+.steps{list-style:none;padding:0}
+.steps li{display:grid;grid-template-columns:26px 1fr;gap:10px;padding:10px 0;border-top:1px solid var(--line);margin:0}
+.steps .n{font-family:var(--mono);font-size:11px;color:var(--sage);padding-top:3px}
+.steps b{display:block;color:var(--ink);font-weight:500;font-size:13.5px;margin-bottom:2px}
+.vis{display:grid;grid-template-columns:82px 1fr;gap:8px 12px}
+.vis dt{font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);padding-top:4px}
+.vis dd{font-size:14px;line-height:1.55;color:var(--body)}
+.sw{display:flex;gap:6px}
+.sw i{width:26px;height:26px;border-radius:50%;border:1px solid var(--line-2);display:block}
+.inf{border:1px solid rgba(201,152,74,.4);background:rgba(201,152,74,.07);border-radius:12px;padding:14px 16px}
+.inf .k{color:var(--amber)}
+.tr{border:1px solid var(--line-2);border-radius:14px;padding:18px 18px 20px;background:var(--card)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+.tab{background:transparent;border:1px solid var(--line-2);border-radius:999px;padding:6px 13px;font-size:12.5px;color:var(--body)}
+.tab.on{background:var(--sage);border-color:var(--sage);color:#06100e}
+.tr .hk{color:var(--ink);font-size:16px;margin:12px 0}
+.tr ol{padding-left:20px;margin-top:8px}
+.tr ol li{font-size:13.5px;margin-bottom:3px}
+.wait{color:var(--muted);font-size:14px;line-height:1.6}
+
+/* add sheet */
+.sheet{position:fixed;right:0;top:0;bottom:0;width:min(440px,100vw);z-index:60;background:#070909;border-left:1px solid var(--line-2);padding:28px;transform:translateX(100%);transition:transform .22s}
+.sheet.on{transform:none}
+.sheet h2{font-size:22px;font-weight:500;margin-bottom:20px}
+.fld{width:100%;background:var(--card);border:1px solid var(--line-2);border-radius:12px;padding:13px 15px;font-size:14px;outline:none;margin-bottom:12px}
+.fld:focus{border-color:var(--sage)}
+.drop{border:1.5px dashed var(--line-2);border-radius:14px;padding:34px 18px;text-align:center;color:var(--muted);font-size:14px;margin-bottom:12px;cursor:pointer}
+.drop.over{border-color:var(--sage);color:var(--ink)}
+.drop.has{border-style:solid;color:var(--ink)}
+.sheet .row{display:flex;gap:10px;margin-top:8px}
+.ghost{background:transparent;border:1px solid var(--line-2);border-radius:999px;padding:10px 18px;font-size:14px;color:var(--body)}
+.msg{font-size:13px;color:var(--red);min-height:18px;margin-top:10px}
+
+@media(max-width:900px){
+  .wrap{padding:16px 16px 70px}
+  .top{flex-wrap:wrap}.search{order:3;width:100%}
+  .grid{columns:2 150px;column-gap:10px}.card{margin-bottom:10px}
+  .card .pend{top:auto;bottom:10px;left:10px;right:auto}
+  .dt{inset:0;border-radius:0;grid-template-columns:1fr;grid-template-rows:42vh 1fr}
+  .dt .an{border-left:0;border-top:1px solid var(--line);padding:22px 18px 40px}
+  .dt .media.strip img{height:36vh}
+}
+
+/* gate */
+.gate{position:fixed;inset:0;z-index:200;background:#000;display:grid;place-items:center;background-image:radial-gradient(900px 600px at 50% -10%,rgba(145,171,165,.18),transparent 60%)}
+.gate.off{display:none}
+.gcard{text-align:center;max-width:360px;padding:30px}
+.gcard img{width:60px;height:60px;object-fit:contain;margin-bottom:22px}
+.gk{font-family:var(--mono);font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--faint);margin-bottom:10px}
+.gcard h2{font-size:30px;font-weight:500;letter-spacing:-.02em;margin-bottom:24px}
+.gbtn{display:inline-flex;align-items:center;gap:10px;background:var(--ink);color:#000;border:0;border-radius:999px;padding:13px 24px;font-size:14px;font-weight:500}
+.gbtn[hidden]{display:none}
+.gdot{width:9px;height:9px;border-radius:50%;background:var(--sage)}
+.gmsg{margin-top:16px;font-size:12.5px;color:var(--muted);min-height:18px;line-height:1.5}
+.gmsg.err{color:var(--red)}
+/* states */
+.card .pend.fail{background:var(--red);color:#fff}
+.card .ph .blank{aspect-ratio:4/5;display:grid;place-items:center;color:var(--faint);font-family:var(--mono);font-size:11px;padding:20px;text-align:center;word-break:break-all}
+.health{font-family:var(--mono);font-size:11px;letter-spacing:.04em;color:var(--amber);margin:-8px 0 18px}
+.health:empty{display:none}
+.dt .media.multi{align-items:center;overflow-x:auto;overflow-y:hidden;gap:14px;justify-content:flex-start}
+.dt .media.multi img{max-width:none;height:min(78vh,640px);max-height:none;margin:0;flex:none}
+.dt .media video{max-width:100%;max-height:100%;margin:auto;border-radius:6px;background:#000}
+.err{color:var(--red);font-size:14px;line-height:1.6;margin-bottom:14px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.acts .ghost{font-size:13px;padding:8px 16px}
+.acts .danger{border-color:rgba(208,104,78,.5);color:var(--red)}
+.msg.ok{color:var(--sage)}
+.add[disabled]{opacity:.5;cursor:default}
+.ver{position:fixed;right:16px;bottom:14px;font-family:var(--mono);font-size:10px;color:var(--faint)}
+@media(max-width:900px){.dt .media.multi img{height:36vh}}
+</style>
+</head>
+<body>
+<div class="gate" id="gate">
+  <div class="gcard">
+    <img src="logomark-white.png" alt="">
+    <div class="gk">Anomaly Creative &amp; Co.</div>
+    <h2>Creative Vault</h2>
+    <button class="gbtn" id="gGoogle" hidden><span class="gdot"></span>Continue with Google</button>
+    <div class="gmsg" id="gMsg"></div>
+  </div>
+</div>
+
+<div class="wrap">
+  <header class="top">
+    <span class="mark"><img src="logomark-white.png" alt="Anomaly"></span>
+    <h1>Creative Vault</h1>
+    <span class="sp"></span>
+    <input class="search" id="q" type="search" placeholder="Search ideas, hooks, tags" aria-label="Search">
+    <button class="add" id="addBtn">Add</button>
+  </header>
+
+  <div class="filters" id="filters"></div>
+  <div class="health" id="health"></div>
+  <div class="grid" id="grid"></div>
+</div>
+
+<div class="ov" id="ov" role="dialog" aria-modal="true"><div class="dt"><button class="x" id="closeDt" aria-label="Close">✕</button><div class="media" id="dtMedia"></div><div class="an" id="dtAn"></div></div></div>
+
+<aside class="sheet" id="sheet" aria-label="Add to the vault">
+  <h2>Add to the vault</h2>
+  <input class="fld" id="aLink" placeholder="Paste an Instagram or Pinterest link">
+  <div class="drop" id="drop" tabindex="0">Drop screenshots here, or click to choose</div>
+  <input type="file" id="file" accept="image/*" multiple hidden>
+  <textarea class="fld" id="aNote" rows="3" placeholder="What caught your eye? (optional)"></textarea>
+  <div class="row"><button class="add" id="aSave">Save</button><button class="ghost" id="aCancel">Cancel</button></div>
+  <div class="msg" id="aMsg"></div>
+</aside>
+<span class="ver" id="ver"></span>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithPopup,GoogleAuthProvider} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,getDoc,setDoc,updateDoc,deleteDoc,getDocs,collection} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getStorage,ref,uploadBytes,getDownloadURL} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
+
+/* Bump on every deploy — GitHub Pages caches at the edge for ~10 minutes. */
+const APP_VERSION="1.1.0", APP_BUILD="2026-12-20";
+
+/* DEMO: localhost only, ?demo=1 — no sign-in, no Firestore, no Storage. Reads demo/vault-demo.json,
+   which is never committed (it holds other people's work). */
+const DEMO=(location.hostname==="localhost"||location.hostname==="127.0.0.1")&&new URLSearchParams(location.search).has("demo");
+
+const app=initializeApp({apiKey:"AIzaSyDqSNiF9EP_rV2rDRo1lf7IFqrKVPQ6tgw",authDomain:"anomaly-post-pipeline.firebaseapp.com",projectId:"anomaly-post-pipeline",storageBucket:"anomaly-post-pipeline.firebasestorage.app",appId:"1:657647176747:web:cee710794e2b04a3572e6e"});
+const auth=getAuth(app), db=getFirestore(app), storage=getStorage(app);
+const OWNERS=["daniel@anomalycreativestudio.com","info@anomalycreativestudio.com"];
+/* The niches the analysis translates into. The daily run reads the same list from its guide. */
+const NICHES=["Fitness","Health","Real estate","Builder","Retail","Services","Personal brand","Agency partner","Nonprofit"];
+const MAX_SHOTS=12, MAX_BYTES=20*1024*1024;
+
+const esc=v=>String(v==null?"":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const $=id=>document.getElementById(id);
+const FORMATS=[["all","All"],["carousel","Carousels"],["graphic","Graphics"],["reel","Reels"]];
+let ITEMS=[], STATUS=null, ME="", IS_OWNER=false;
+const state={format:"all",idea:"",niche:"",q:""};
+let OPEN=null, OPEN_NICHE=null, pending=[];
+
+const isDone=it=>it.status==="analysed"&&it.analysis;
+const titleOf=it=>it.title||(it.kind==="link"?"New "+((it.source||{}).platform||"")+" link":it.kind==="upload"?"New screenshot":"New piece");
+function ago(ms){ if(!ms) return "never"; const h=(Date.now()-ms)/36e5; return h<1?"under an hour ago":h<48?Math.round(h)+"h ago":Math.round(h/24)+" days ago"; }
+
+function visible(){
+  const q=state.q.trim().toLowerCase();
+  return ITEMS.filter(it=>{
+    if(state.format!=="all"&&it.format!==state.format) return false;
+    if(state.idea&&it.ideaType!==state.idea) return false;
+    if(state.niche&&it.nicheFrom!==state.niche&&!(it.worksFor||[]).includes(state.niche)) return false;
+    if(q&&!((it.search||"")+" "+titleOf(it).toLowerCase()+" "+String(it.note||"").toLowerCase()+" "+String(it.link||"").toLowerCase()).includes(q)) return false;
+    return true;
+  });
+}
+function renderFilters(){
+  const ideas=[...new Set(ITEMS.map(i=>i.ideaType).filter(Boolean))].sort();
+  $("filters").innerHTML=
+    FORMATS.map(([k,l])=>`<button class="chip${state.format===k?" on":""}" data-f="${k}">${l}</button>`).join("")+
+    `<select class="sel" id="fIdea" aria-label="Idea type"><option value="">Any idea type</option>${ideas.map(i=>`<option${state.idea===i?" selected":""}>${esc(i)}</option>`).join("")}</select>`+
+    `<select class="sel" id="fNiche" aria-label="Translate to"><option value="">Translate to…</option>${NICHES.map(n=>`<option${state.niche===n?" selected":""}>${esc(n)}</option>`).join("")}</select>`+
+    `<span class="count" id="count"></span>`;
+  $("filters").querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{state.format=b.dataset.f;renderFilters();renderGrid();});
+  $("fIdea").onchange=e=>{state.idea=e.target.value;renderGrid();};
+  $("fNiche").onchange=e=>{state.niche=e.target.value;renderGrid();};
+}
+/* Only speaks up when the M3 has gone quiet while work is waiting. */
+function renderHealth(){
+  const waiting=ITEMS.filter(i=>i.status==="queued"||i.status==="stored");
+  let t="";
+  if(waiting.length&&STATUS){
+    const oldest=Math.min(...waiting.map(i=>i.addedAt||Date.now()));
+    const queued=waiting.some(i=>i.status==="queued"), stored=waiting.some(i=>i.status==="stored");
+    if(queued&&Date.now()-oldest>3*36e5&&Date.now()-(STATUS.lastFetchAt||0)>3*36e5) t="The studio Mac has not fetched new items since "+ago(STATUS.lastFetchAt)+".";
+    else if(stored&&Date.now()-oldest>30*36e5&&Date.now()-(STATUS.lastAnalysisAt||0)>30*36e5) t="The daily analysis last ran "+ago(STATUS.lastAnalysisAt)+".";
+  }
+  $("health").textContent=t;
+}
+function renderGrid(){
+  const list=visible(), waiting=ITEMS.filter(i=>i.status==="queued"||i.status==="stored").length;
+  $("count").textContent=list.length+(list.length===1?" piece":" pieces")+(waiting?" · "+waiting+" waiting":"");
+  renderHealth();
+  if(!ITEMS.length){ $("grid").innerHTML=`<div class="empty">The vault is empty. Add the first piece.</div>`; return; }
+  if(!list.length){ $("grid").innerHTML=`<div class="empty">Nothing matches those filters.</div>`; return; }
+  $("grid").innerHTML=list.map(it=>{
+    const done=isDone(it), failed=it.status==="failed";
+    const pic=it.thumb?`<img src="${esc(it.thumb)}" alt="">`:`<div class="blank">${esc(it.link||"")}</div>`;
+    const badge=done?"":failed?`<span class="pend fail">Could not fetch</span>`:`<span class="pend">${it.status==="stored"?(it.analysis?"Updating analysis":"Waiting for analysis"):"Fetching"}</span>`;
+    return `<button class="card${done?"":" queued"}" data-id="${esc(it.id)}">
+      <div class="ph">${pic}<span class="fmt">${esc(it.format||"link")}</span>${badge}</div>
+      <div class="meta"><h3>${esc(titleOf(it))}</h3><div class="sub">${esc((state.niche&&((it.analysis||{}).adaptations||[]).find(z=>z.niche===state.niche)||{}).hook||[it.ideaType,it.nicheFrom].filter(Boolean).join(" · "))}</div></div>
+    </button>`;
+  }).join("");
+  $("grid").querySelectorAll(".card").forEach(c=>{
+    c.onclick=()=>openDetail(c.dataset.id);
+    /* A wide strip of slides is cropped to its first slide in the grid. */
+    const im=c.querySelector("img"), wide=()=>{ if(im.naturalWidth>im.naturalHeight*1.6) c.classList.add("strip"); };
+    if(im){ if(im.complete) wide(); else im.onload=wide; }
+  });
+}
+
+const section=(label,html)=>`<div class="sec"><div class="k">${label}</div>${html}</div>`;
+const list=a=>`<ul>${(a||[]).map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`;
+function openDetail(id){
+  const it=ITEMS.find(i=>i.id===id); if(!it) return;
+  OPEN=it;
+  const ad=(it.analysis||{}).adaptations||[];
+  OPEN_NICHE=state.niche&&ad.some(a=>a.niche===state.niche)?state.niche:(ad.some(a=>a.niche===OPEN_NICHE)?OPEN_NICHE:(ad[0]||{}).niche);
+  const media=it.media||[], vid=media.find(m=>m.type==="video"), imgs=media.filter(m=>m.type==="image");
+  const m=$("dtMedia"); m.className="media"+(!vid&&(imgs.length>1||it.strip)?" multi":"");
+  m.innerHTML=vid?`<video controls playsinline preload="metadata" src="${esc(vid.url)}"${it.thumb?` poster="${esc(it.thumb)}"`:""}></video>`
+    :imgs.length?imgs.map(x=>`<img src="${esc(x.url)}" alt="">`).join("")
+    :`<div class="wait" style="margin:auto;word-break:break-all">${esc(it.link||"")}</div>`;
+  renderAnalysis(); $("ov").classList.add("on"); $("dtAn").scrollTop=0;
+}
+function renderAnalysis(){
+  const it=OPEN, s=it.source||{}, a=it.analysis;
+  const facts=[it.format,it.ideaType,it.nicheFrom&&("From: "+it.nicheFrom),s.platform,s.creator,it.addedAt&&("Saved "+new Date(it.addedAt).toISOString().slice(0,10))].filter(Boolean);
+  let h=`<h2>${esc(titleOf(it))}</h2><div class="facts">${facts.map(f=>`<span class="fact">${esc(f)}</span>`).join("")}</div>`;
+  const acts=[];
+  if(it.link) acts.push(`<a class="ghost" href="${esc(it.link)}" target="_blank" rel="noopener" style="text-decoration:none">Open original</a>`);
+  if(it.status==="failed") acts.unshift(`<button class="ghost" id="retry">Try again</button>`);
+  if(IS_OWNER) acts.push(`<button class="ghost danger" id="del">Delete</button>`);
+  if(!isDone(it)){
+    h+=it.status==="failed"?`<p class="err">${esc(it.error||"This link could not be fetched.")}</p>`
+      :`<p class="wait">${it.status==="stored"?"Saved. The analysis is written on the next daily run.":"Saved. The studio Mac fetches it within the hour, then the analysis is written on the next daily run."}</p>`;
+    if(it.note) h+=section("Note",`<p>${esc(it.note)}</p>`);
+    h+=`<div class="acts">${acts.join("")}</div><div class="msg" id="dMsg"></div>`;
+    $("dtAn").innerHTML=h; wireActs(); return;
+  }
+  h+=section("The idea, without the niche",`<p class="core">${esc(a.coreIdea)}</p>`);
+  if((a.adaptations||[]).length){
+    const x=a.adaptations.find(z=>z.niche===OPEN_NICHE)||a.adaptations[0];
+    h+=`<div class="sec tr"><div class="k">Translate it to</div><div class="tabs">${a.adaptations.map(z=>`<button class="tab${z.niche===x.niche?" on":""}" data-n="${esc(z.niche)}">${esc(z.niche)}</button>`).join("")}</div>
+      <p>${esc(x.concept)}</p><p class="hk">${esc(x.hook)}</p><ol>${(x.outline||[]).map(o=>`<li>${esc(o)}</li>`).join("")}</ol></div>`;
+  }
+  h+=section("Hook",`<p class="hooktext">${esc(a.hook.text)}</p><p>${esc(a.hook.how)}</p>`);
+  h+=section(it.format==="reel"?"Beat by beat":it.format==="graphic"?"How the frame is built":"Slide by slide",
+    `<ul class="steps">${(a.structure||[]).map(x=>`<li><span class="n">${esc(x.t!=null?x.t:String(x.n).padStart(2,"0"))}</span><div><b>${esc(x.role)}</b>${esc(x.what)}</div></li>`).join("")}</ul>`);
+  if(a.audio) h+=section("Sound",`<p>${esc(a.audio)}</p>`);
+  const v=a.visual||{};
+  h+=section("Look",`<dl class="vis"><dt>Layout</dt><dd>${esc(v.layout)}</dd><dt>Type</dt><dd>${esc(v.type)}</dd><dt>Palette</dt><dd><span class="sw">${(v.palette||[]).map(c=>`<i style="background:${esc(c)}" title="${esc(c)}"></i>`).join("")}</span></dd><dt>Imagery</dt><dd>${esc(v.imagery)}</dd><dt>Devices</dt><dd>${esc(v.devices)}</dd></dl>`);
+  h+=section("Why it works",list(a.whyItWorks));
+  h+=section("Moves to take",list(a.steal));
+  h+=section("Where it fails",list(a.watchOuts));
+  h+=section("Effort to produce",`<p>${esc(a.effort)}</p>`);
+  h+=`<div class="sec inf"><div class="k">Not confirmed</div>${list(a.inference)}</div>`;
+  if(it.note) h+=section("Note",`<p>${esc(it.note)}</p>`);
+  h+=section("Tags",`<div class="facts">${(a.tags||[]).map(t=>`<span class="fact">${esc(t)}</span>`).join("")}</div>`);
+  h+=`<div class="acts">${acts.join("")}</div><div class="msg" id="dMsg"></div>`;
+  $("dtAn").innerHTML=h;
+  $("dtAn").querySelectorAll(".tab").forEach(b=>b.onclick=()=>{OPEN_NICHE=b.dataset.n;const y=$("dtAn").scrollTop;renderAnalysis();$("dtAn").scrollTop=y;});
+  wireActs();
+}
+function wireActs(){
+  const it=OPEN, r=$("retry"), d=$("del");
+  if(r) r.onclick=async()=>{ try{ if(!DEMO) await updateDoc(doc(db,"vault",it.id),{status:"queued",attempts:0,error:""}); it.status="queued"; it.error=""; renderGrid(); renderAnalysis(); }catch(e){ $("dMsg").textContent="Could not save: "+(e.code||e.message); } };
+  if(d) d.onclick=async()=>{
+    if(d.dataset.sure!=="1"){ d.dataset.sure="1"; d.textContent="Delete for everyone?"; return; }
+    try{ if(!DEMO) await deleteDoc(doc(db,"vault",it.id)); ITEMS=ITEMS.filter(x=>x.id!==it.id); closeDetail(); renderFilters(); renderGrid(); }
+    catch(e){ $("dMsg").textContent="Could not delete: "+(e.code||e.message); }
+  };
+}
+function closeDetail(){ const v=$("dtMedia").querySelector("video"); if(v) v.pause(); $("ov").classList.remove("on"); OPEN=null; }
+$("closeDt").onclick=closeDetail;
+$("ov").onclick=e=>{ if(e.target===$("ov")) closeDetail(); };
+
+/* ── add ── */
+const DROP_TEXT="Drop screenshots here, or click to choose";
+function openSheet(){ $("sheet").classList.add("on"); $("aLink").focus(); }
+function resetSheet(){ $("aLink").value="";$("aNote").value="";$("aMsg").textContent="";$("aMsg").className="msg";pending=[];$("drop").className="drop";$("drop").textContent=DROP_TEXT;$("aSave").disabled=false; }
+function closeSheet(){ $("sheet").classList.remove("on"); resetSheet(); }
+function takeFiles(fs){
+  const ok=[...fs].filter(f=>f.type.startsWith("image/"));
+  if(!ok.length){ $("aMsg").textContent="Those files are not images."; return; }
+  if(ok.some(f=>f.size>MAX_BYTES)){ $("aMsg").textContent="Each screenshot has to be under 20 MB."; return; }
+  pending=[...pending,...ok].slice(0,MAX_SHOTS);
+  $("drop").className="drop has"; $("drop").textContent=pending.length===1?pending[0].name:pending.length+" screenshots, saved as one carousel"; $("aMsg").textContent="";
+}
+function linkKind(u){ try{const h=new URL(u).hostname.toLowerCase().replace(/^www\./,""); if(h==="instagram.com"||h.endsWith(".instagram.com")) return "Instagram"; if(h==="pin.it"||/^([a-z]{2,3}\.)?pinterest\.[a-z.]{2,6}$/.test(h)) return "Pinterest"; }catch(e){} return null; }
+$("addBtn").onclick=openSheet; $("aCancel").onclick=closeSheet;
+$("drop").onclick=()=>$("file").click();
+$("drop").onkeydown=e=>{ if(e.key==="Enter"||e.key===" "){e.preventDefault();$("file").click();} };
+$("file").onchange=e=>{ takeFiles(e.target.files); e.target.value=""; };
+["dragenter","dragover"].forEach(t=>$("drop").addEventListener(t,e=>{e.preventDefault();$("drop").classList.add("over");}));
+["dragleave","drop"].forEach(t=>$("drop").addEventListener(t,e=>{e.preventDefault();$("drop").classList.remove("over");}));
+$("drop").addEventListener("drop",e=>takeFiles(e.dataTransfer.files));
+/* Pasting an image anywhere on the page opens the sheet with it attached. */
+document.addEventListener("paste",e=>{ const fs=[...((e.clipboardData||{}).files||[])].filter(x=>x.type.startsWith("image/")); if(fs.length){ openSheet(); takeFiles(fs); } });
+$("aSave").onclick=async()=>{
+  const link=$("aLink").value.trim(), note=$("aNote").value.trim().slice(0,2000), say=(t,ok)=>{ $("aMsg").textContent=t; $("aMsg").className="msg"+(ok?" ok":""); };
+  if(!link&&!pending.length){ say("Paste a link or add a screenshot first."); return; }
+  if(link&&pending.length){ say("Save the link and the screenshots as two separate pieces."); return; }
+  const platform=link?linkKind(link):"Screenshot";
+  if(!platform){ say("That link is not from Instagram or Pinterest."); return; }
+  if(link&&ITEMS.some(i=>i.link===link)){ say("That link is already in the vault."); return; }
+  $("aSave").disabled=true;
+  const item={kind:link?"link":"upload",status:"queued",format:link?(/\/reels?\//.test(link)?"reel":"link"):(pending.length>1?"carousel":"graphic"),note,addedBy:ME,addedAt:Date.now(),source:{platform}};
+  if(link) item.link=link;
+  try{
+    if(DEMO){ item.id="new"+Date.now(); if(pending.length){ item.media=pending.map(f=>({type:"image",url:URL.createObjectURL(f)})); item.thumb=item.media[0].url; item.status="stored"; } }
+    else{
+      const dref=doc(collection(db,"vault")); item.id=dref.id;
+      if(pending.length){
+        item.media=[];
+        for(let i=0;i<pending.length;i++){
+          say("Uploading "+(i+1)+" of "+pending.length+"…",true);
+          const f=pending[i], ext=((f.name.match(/\.[a-z0-9]{2,5}$/i)||[".png"])[0]).toLowerCase();
+          const path="vault/"+dref.id+"/image-"+String(i+1).padStart(2,"0")+ext, r=ref(storage,path);
+          await uploadBytes(r,f,{contentType:f.type});
+          item.media.push({type:"image",path,url:await getDownloadURL(r)});
+        }
+        item.thumb=item.media[0].url;
+      }
+      const {id,...data}=item; await setDoc(dref,data);
+    }
+    ITEMS.unshift(item); closeSheet(); state.format="all"; state.idea=""; state.niche=""; state.q=""; $("q").value=""; renderFilters(); renderGrid();
+  }catch(e){ $("aSave").disabled=false; say("Could not save: "+(e.code||e.message||e)+". Nothing was added."); }
+};
+$("q").oninput=e=>{state.q=e.target.value;renderGrid();};
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"){ if($("sheet").classList.contains("on")) closeSheet(); else closeDetail(); } });
+
+/* ── load ── */
+async function load(){
+  if(DEMO){
+    const d=await (await fetch("demo/vault-demo.json")).json();
+    ITEMS=d.items; STATUS=d.status||null;
+  }else{
+    const [snap,st]=await Promise.all([getDocs(collection(db,"vault")),getDoc(doc(db,"hub","vaultStatus")).catch(()=>null)]);
+    ITEMS=snap.docs.map(x=>({id:x.id,...x.data()})); STATUS=st&&st.exists()?st.data():null;
+  }
+  ITEMS.sort((a,b)=>(b.addedAt||0)-(a.addedAt||0));
+  renderFilters(); renderGrid();
+  const want=new URLSearchParams(location.search).get("item"); if(want) openDetail(want);
+}
+async function roleOf(email){
+  if(OWNERS.includes(email)) return "owner";
+  try{ const d=await getDoc(doc(db,"roles",email)); if(d.exists()) return (d.data()||{}).role||"contractor"; }catch(e){}
+  return "none";
+}
+function gateMsg(t,err){ $("gMsg").textContent=t; $("gMsg").className="gmsg"+(err?" err":""); }
+async function enter(u){
+  ME=String(u.email||"").toLowerCase();
+  const role=DEMO?"owner":await roleOf(ME);
+  IS_OWNER=role==="owner";
+  if(!["owner","manager","admin"].includes(role)){ $("gGoogle").hidden=true; gateMsg("The Creative Vault is open to managers. Ask Daniel if you need it.",true); return; }
+  $("gate").classList.add("off");
+  try{ await load(); }
+  catch(e){ $("grid").innerHTML=`<div class="empty">The vault could not load (${esc(e.code||e.message||e)}).</div>`; }
+}
+$("ver").textContent="v"+APP_VERSION;
+$("ver").title="Creative Vault v"+APP_VERSION+" — built "+APP_BUILD;
+$("gGoogle").onclick=()=>signInWithPopup(auth,new GoogleAuthProvider()).catch(e=>gateMsg("Sign-in did not finish ("+(e.code||e.message)+").",true));
+if(DEMO) enter({email:"demo@anomalycreativestudio.com"});
+else onAuthStateChanged(auth,u=>{
+  if(!u){ $("gate").classList.remove("off"); $("gGoogle").hidden=false; gateMsg("Use the same Google account as the Editing Pipeline."); return; }
+  if(!String(u.email||"").toLowerCase().endsWith("@anomalycreativestudio.com")){ $("gGoogle").hidden=false; gateMsg("That account isn't on the Anomaly domain.",true); return; }
+  enter(u);
+});
+</script>
+</body>
+</html>

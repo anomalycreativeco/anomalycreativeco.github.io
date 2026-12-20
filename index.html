@@ -458,7 +458,7 @@ const auth=getAuth(app), db=getFirestore(app);
 const AUTH_USER={get getIdToken(){return auth.currentUser?(()=>auth.currentUser.getIdToken()):null;}};
 
 /* Bump on every deploy. GitHub Pages caches at the edge for ~10 minutes. */
-const APP_VERSION="3.8.0", APP_BUILD="2026-12-20";
+const APP_VERSION="3.8.1", APP_BUILD="2026-12-20";
 
 const esc=v=>String(v==null?"":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const cap=s=>{s=String(s||"").trim();return s?s.charAt(0).toUpperCase()+s.slice(1):"";};
@@ -485,6 +485,7 @@ const PLATFORMS={
   hires:{name:"Employee Onboarding (send new hires their documents)",def:"owners"},
   shoots:{name:"Shoot Tracker (shoots per person, owners only)",def:"owners"},
   warroom:{name:"War Room (weekly content planning meeting)",def:"managers"},
+  vault:{name:"Creative Vault (saved inspiration, translated to each industry)",def:"managers"},
   ares:{name:"Ares Digital (company switch)",def:"owners"},
   requests:{name:"Feature Requests",def:"everyone"},
   social:{name:"Social Stats (weekly views · IG / TikTok / YT)",def:"everyone"}
@@ -498,6 +499,7 @@ const STUDIO=[
   {key:"carousels",name:"Carousel Studio",short:"Carousels",url:"carousels.html"},
   {key:"grabber",name:"Content Grabber",short:"Content Grabber",url:"content-grabber.html"},
   {key:"warroom",name:"War Room",short:"War Room",url:"warroom.html"},
+  {key:"vault",name:"Creative Vault",short:"Vault",url:"vault.html"},
   {key:"brief",name:"Pre-Production Brief",short:"Brief",url:"brief.html"},
   {key:"rchplanner",name:"RCH Content Planner",short:"RCH Planner",url:"https://anomalycreativeco.github.io/Anomaly-x-RCH---Content-Planning/"},
   {key:"ufplanner",name:"Universal Furniture Planner",short:"UF Planner",url:"https://anomalycreativeco.github.io/Anomaly-x-Universal-Furniture-Planner/"},
@@ -519,7 +521,7 @@ const PIPE_URL=STUDIO[0].url;
 const ARES={key:"ares",name:"Ares Digital",short:"Ares ↗",url:"ares.html",direct:true};
 const DOCK=[
   {cat:"Post",keys:["pipeline","josh","mls","carousels","captionwriter","grabber"]},
-  {cat:"Planning",keys:["warroom","brief","rchplanner","ufplanner","renewplanner"]},
+  {cat:"Planning",keys:["warroom","vault","brief","rchplanner","ufplanner","renewplanner"]},
   {cat:"Clients",keys:["onboarding","relmap","tickets","iganalytics"]},
   {cat:"Business",keys:["hires","automations","financials","shoots","ares"]}
 ];
