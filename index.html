@@ -159,6 +159,25 @@ h1 .serif{color:var(--sage);font-size:1.04em}
 .vbtn{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--muted);display:grid;place-items:center;cursor:pointer;font-size:13px;text-decoration:none}
 .vbtn:hover{color:var(--ink);border-color:var(--line-2)}
 .viewer iframe{flex:1;border:0;width:100%;background:#fff}
+.vreq{height:30px;padding:0 14px;border-radius:999px;border:1px solid var(--line-2);background:none;color:var(--ink);font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;cursor:pointer;white-space:nowrap}
+.vreq:hover{border-color:var(--sage)}
+.vtitle{min-width:0}
+.vtitle b,.vtitle span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:520px){.vreq{padding:0 11px;letter-spacing:.1em}.vreq span{display:none}}
+.vreq:focus-visible,.rq button:focus-visible{outline:2px solid var(--sage);outline-offset:2px}
+/* ── request a feature, without leaving the app ── */
+.rqov{position:fixed;inset:0;z-index:125;display:none;place-items:center;padding:16px}
+.rqov.open{display:grid}
+.rq{position:relative;width:min(480px,100%);background:var(--card);border:1px solid var(--line-2);border-radius:22px;padding:26px 26px 22px;box-shadow:0 40px 120px rgba(0,0,0,.7);display:grid;gap:14px}
+.rq h2{font-size:20px;font-weight:500;letter-spacing:-.01em;line-height:1.25;padding-right:34px}
+.rq h2 i{font-family:var(--serif);font-weight:400;color:var(--sage)}
+.rq textarea{width:100%;min-height:140px;resize:vertical;background:var(--card-2);border:1px solid var(--line-2);border-radius:14px;padding:13px 15px;color:var(--ink);font:inherit;font-size:16px;line-height:1.45;outline:none}
+.rq textarea:focus-visible{border-color:var(--sage);box-shadow:0 0 0 3px rgba(145,171,165,.18)}
+.rq .row{display:flex;align-items:center;gap:14px}
+.rq .go{border:0;border-radius:999px;background:var(--ink);color:#000;font-weight:500;font-size:14px;padding:11px 20px;cursor:pointer}
+.rq .go:disabled{opacity:.35;cursor:default}
+.rq .x{position:absolute;top:18px;right:18px}
+.rq .msg{font-size:13.5px;color:var(--sage)} .rq .msg.err{color:var(--red)}
 
 /* ── sheets: reminders + access control ── */
 .ovl{position:fixed;inset:0;z-index:110;display:none}
@@ -323,10 +342,22 @@ h1 .serif{color:var(--sage);font-size:1.04em}
     <span class="vbadge"><img src="logomark-white.png" alt=""></span>
     <div class="vtitle"><b id="vName">—</b><span id="vHost"></span></div>
     <span class="vspacer"></span>
+    <button class="vreq" id="vReq" type="button" hidden>Request<span> a feature</span></button>
     <a class="vbtn" id="vExt" target="_blank" rel="noopener" title="Open in its own tab">↗</a>
     <button class="vbtn" id="vClose" title="Back to hub">✕</button>
   </div>
   <iframe id="vFrame" src="about:blank" allow="clipboard-write; clipboard-read; autoplay; fullscreen"></iframe>
+</div>
+
+<!-- request a feature (opened from the bar above any app) -->
+<div class="rqov" id="rqOv">
+  <div class="kback" data-rqclose></div>
+  <form class="rq" id="rqForm" role="dialog" aria-modal="true" aria-labelledby="rqTitle">
+    <button class="vbtn x" type="button" data-rqclose title="Close">✕</button>
+    <h2 id="rqTitle"></h2>
+    <textarea id="rqText" maxlength="4000" required aria-label="Your suggestion"></textarea>
+    <div class="row"><button class="go" id="rqSend">Send request</button><span class="msg" id="rqMsg" role="status"></span></div>
+  </form>
 </div>
 
 <!-- reminders sheet -->
@@ -404,14 +435,14 @@ h1 .serif{color:var(--sage);font-size:1.04em}
 /* ───────── firebase ───────── */
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithPopup,GoogleAuthProvider,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {getFirestore,doc,getDoc,setDoc,getDocs,collection,collectionGroup,onSnapshot,query,where} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getFirestore,doc,getDoc,setDoc,addDoc,serverTimestamp,getDocs,collection,collectionGroup,onSnapshot,query,where} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app=initializeApp({apiKey:"AIzaSyDqSNiF9EP_rV2rDRo1lf7IFqrKVPQ6tgw",authDomain:"anomaly-post-pipeline.firebaseapp.com",projectId:"anomaly-post-pipeline",appId:"1:657647176747:web:cee710794e2b04a3572e6e"});
 const auth=getAuth(app), db=getFirestore(app);
 const AUTH_USER={get getIdToken(){return auth.currentUser?(()=>auth.currentUser.getIdToken()):null;}};
 
 /* Bump on every deploy. GitHub Pages caches at the edge for ~10 minutes. */
-const APP_VERSION="3.7.2", APP_BUILD="2026-12-20";
+const APP_VERSION="3.7.3", APP_BUILD="2026-12-20";
 
 const esc=v=>String(v==null?"":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const cap=s=>{s=String(s||"").trim();return s?s.charAt(0).toUpperCase()+s.slice(1):"";};
@@ -993,9 +1024,37 @@ function openApp(name,url,skipHash){
   document.getElementById("vExt").href=abs.href;
   if(vFrame.src!==abs.href) vFrame.src=abs.href;
   viewer.classList.add("open");
+  VAPP=appAt(abs)||{key:"hub",name};
+  document.getElementById("vReq").hidden=!canSee("requests")||VAPP.key==="requests";
   if(!skipHash) location.hash="app="+encodeURIComponent(abs.href)+"&name="+encodeURIComponent(name);
 }
-function closeApp(){ viewer.classList.remove("open"); clearHash(); }
+function closeApp(){ rqClose(); viewer.classList.remove("open"); clearHash(); }
+
+/* ───────── request a feature, from inside any app ─────────
+   Same record the Feature Requests page writes; the app is the one on screen. */
+let VAPP=null; const RQ_DRAFT={};
+const appAt=abs=>ALLAPPS.find(it=>{ const u=new URL(it.url,location.href); return u.origin===abs.origin&&u.pathname===abs.pathname; });
+const rqOv=document.getElementById("rqOv"), rqText=document.getElementById("rqText"), rqMsg=document.getElementById("rqMsg"), rqSend=document.getElementById("rqSend");
+function rqOpen(){
+  if(!VAPP||!USER) return;
+  document.getElementById("rqTitle").innerHTML="What should work better in <i>"+esc(VAPP.name)+"?</i>";
+  rqText.value=RQ_DRAFT[VAPP.key]||""; rqMsg.textContent=""; rqMsg.className="msg"; rqSend.disabled=false;
+  rqOv.classList.add("open"); setTimeout(()=>rqText.focus(),30);
+}
+function rqClose(){ if(VAPP&&rqOv.classList.contains("open")) RQ_DRAFT[VAPP.key]=rqText.value; rqOv.classList.remove("open"); }
+document.getElementById("vReq").onclick=rqOpen;
+rqOv.querySelectorAll("[data-rqclose]").forEach(el=>el.addEventListener("click",rqClose));
+document.getElementById("rqForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const text=rqText.value.trim(), a=VAPP; if(!text||!a) return;
+  rqSend.disabled=true; rqMsg.className="msg"; rqMsg.textContent="";
+  try{
+    const name=(await auth.currentUser.getIdTokenResult()).claims.name||"";
+    await addDoc(collection(db,"featureRequests"),{app:a.key,appName:a.name,text,by:auth.currentUser.email,byName:name,at:serverTimestamp(),status:"new"});
+    rqText.value=""; RQ_DRAFT[a.key]=""; rqMsg.textContent="Sent to Daniel.";
+    setTimeout(()=>{ if(rqMsg.textContent==="Sent to Daniel.") rqClose(); },1400);
+  }catch(err){ rqSend.disabled=false; rqMsg.className="msg err"; rqMsg.textContent="That didn't send ("+(err.code||err.message)+"). Your text is still here."; }
+});
 function clearHash(){ if(location.hash) history.replaceState(null,"",location.pathname+location.search); }
 document.getElementById("vClose").onclick=closeApp;
 document.getElementById("brandHome").onclick=e=>{ e.preventDefault(); closeApp(); };
@@ -1208,6 +1267,7 @@ addEventListener("keydown",e=>{
   if(e.key==="Escape"){
     if(dockEl.querySelector(".dgrp.open")){ dockCloseAll(); return; }
     if(kov.classList.contains("open")){ kClose(); return; }
+    if(rqOv.classList.contains("open")){ rqClose(); return; }
     if(remOvl.classList.contains("open")||adminOvl.classList.contains("open")){ remOvl.classList.remove("open"); adminOvl.classList.remove("open"); return; }
     if(viewer.classList.contains("open")) closeApp();
     return;
