@@ -1,6 +1,6 @@
-# Content Grabber: Find a sound
+# Content Grabber: Find a reel
 
-Paste a reel (or a sound's page) in the hub's Content Grabber, switch to **Find a sound**, press **Find reels**.
+Paste a reel (or a sound's page) in the hub's Content Grabber, switch to **Find a reel**, press **Find reels**.
 The studio Mac answers with reels that use at least the asked length of that sound, at the part of the song most
 reels use, with no talking or effects over it. From each result: copy the reel link, open it, or save a 30-second
 and a 45-second MP3 (saved by the Content Grabber helper on the person's own Mac).
@@ -9,7 +9,7 @@ and a 45-second MP3 (saved by the Content Grabber helper on the person's own Mac
 
 | Piece | Where it runs | What it does |
 |---|---|---|
-| `content-grabber.html` (Find a sound side) | anyone's browser | writes one request to `soundSearches` in the hub's database, shows progress and results |
+| `content-grabber.html` (Find a reel side) | anyone's browser | writes one request to `soundSearches` in the hub's database, shows progress and results |
 | `sound_host.py` | the studio Mac, login item `com.anomaly.sound-search` | picks up requests, asks the add-on for the reel list, fetches the long reels' sound (public, no login), listens, writes results back |
 | `addon/` (Anomaly Sound Search) | Chrome on the studio Mac | opens the sound in a background tab through that Chrome's Instagram sign-in and reads the reel list. Limited to instagram.com. Never clicks, posts or follows |
 | `/api/clip` in `../server.py` | each person's Mac | cuts the 30s and 45s MP3s into Downloads |

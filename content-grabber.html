@@ -98,7 +98,7 @@ h1 .serif{font-family:var(--serif);font-style:italic;font-weight:400;color:var(-
   .file{grid-template-columns:minmax(0,1fr) auto}.file .k{grid-column:1/-1}
   .setup{padding:22px 20px}
 }
-/* Grab a link / Find a sound */
+/* Grab a link / Find a reel */
 .modes{display:inline-flex;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:999px;padding:3px}
 .modes button{border:0;background:none;border-radius:999px;padding:6px 15px;font-size:13px;color:var(--muted);cursor:pointer;white-space:nowrap}
 .modes button[aria-selected="true"]{background:var(--ink);color:#000}
@@ -132,7 +132,7 @@ h1 .serif{font-family:var(--serif);font-style:italic;font-weight:400;color:var(-
     <span class="sp"></span>
     <div class="modes" role="tablist" aria-label="What to do">
       <button type="button" role="tab" id="modeGrab" aria-selected="true">Grab a link</button>
-      <button type="button" role="tab" id="modeFind" aria-selected="false">Find a sound</button>
+      <button type="button" role="tab" id="modeFind" aria-selected="false">Find a reel</button>
     </div>
     <span class="chip" id="chip" role="status"><i class="dot amber"></i><span>Looking for the helper</span></span>
   </div>
@@ -319,7 +319,7 @@ $("copy").addEventListener("click",async()=>{
 });
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden) tick(); });
 
-/* ── Grab a link / Find a sound ── */
+/* ── Grab a link / Find a reel ── */
 function setMode(find){
   document.body.classList.toggle("mode-find",find);
   $("modeGrab").setAttribute("aria-selected",String(!find)); $("modeFind").setAttribute("aria-selected",String(find));
@@ -353,7 +353,7 @@ tick();
 })();
 </script>
 <script type="module">
-/* Find a sound. The search itself runs on the studio Mac (content-grabber/sound-search/sound_host.py): this page only
+/* Find a reel. The search itself runs on the studio Mac (content-grabber/sound-search/sound_host.py): this page only
    writes the request into the hub's database and shows what comes back. Saving the MP3s is done by the helper on this Mac. */
 const CG=window.CG, $=id=>document.getElementById(id), esc=CG.esc, clock=CG.clock;
 const out=$("fOut"), fine=$("fFine"), link=$("fLink"), go=$("fGo");
