@@ -38,6 +38,7 @@ h1 i{font-family:var(--serif);font-weight:400;color:var(--sage)}
 .avs{display:flex}
 .av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:11.5px;font-weight:500;color:#000;flex:none;position:relative;overflow:hidden}
 .av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.av.brand{background:#92ABA7!important}.av.brand img{inset:22%;width:56%;height:56%;object-fit:contain}
 .avs .av{margin-left:-8px;border:2px solid #000}.avs .av:first-child{margin-left:0}
 .feed{flex:1;overflow:auto;padding:10px 28px 8px}
 .feed>div{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:14px;min-height:100%;justify-content:flex-end}
@@ -233,7 +234,7 @@ button.cchip.ghost:hover{border-color:var(--psage);color:#aecbc5;background:var(
 <div class="ver" id="ver"></div>
 
 <script type="module">
-const VERSION="1.0.2";
+const VERSION="1.0.3";
 const KEEP_DAYS=90;                 /* a meeting's chat and links are removed this many days later */
 const cutoff=()=>Date.now()-KEEP_DAYS*864e5;
 const $=id=>document.getElementById(id);
@@ -254,7 +255,7 @@ const COLORS=["#91ABA5","#C9984A","#B5C6C2","#D0684E","#8FA7A1","#B9A7C9","#A8C1
 const hue=s=>{let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))>>>0;return COLORS[h%COLORS.length];};
 const initials=n=>{const w=String(n||"?").trim().split(/\s+/);return ((w[0][0]||"")+(w.length>1?w[w.length-1][0]:"")).toUpperCase();};
 /* Headshots from the studio website's About page; anyone without one shows their initials. */
-const HEADS={daniel:"daniel",info:"daniel",tyler:"tyler",sam:"sam",jessica:"jessica",eddie:"eddie",matt:"matt"};
+const HEADS={daniel:"daniel",tyler:"tyler",sam:"sam",jessica:"jessica",eddie:"eddie",matt:"matt"};
 const headOf=e=>{const m=String(e||"").toLowerCase().match(/^([a-z]+)@(anomalycreativestudio\.com|demo\.test)$/);return m&&HEADS[m[1]]?"warroom-team/"+HEADS[m[1]]+".jpg":"";};
 const first=n=>String(n||"").split(/\s+/)[0]||"Someone";
 
@@ -411,7 +412,10 @@ async function like(id){
 }
 
 /* ───────── drawing ───────── */
-function av(name,email){const photo=headOf(email);return `<span class="av" style="background:${hue(email||name)}" title="${esc(name)}">${photo?`<img src="${esc(photo)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:""}${esc(initials(name))}</span>`;}
+function av(name,email){
+  /* The shared studio account wears the brand mark: sage circle, white logomark. */
+  if(/^info@(anomalycreativestudio\.com|demo\.test)$/i.test(email||"")) return `<span class="av brand" title="${esc(name)}"><img src="logomark-white.png" alt=""></span>`;
+  const photo=headOf(email);return `<span class="av" style="background:${hue(email||name)}" title="${esc(name)}">${photo?`<img src="${esc(photo)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:""}${esc(initials(name))}</span>`;}
 function tags(it){return (it.picks||[]).map(p=>`<span class="tag ${p.taskId?"sent":""}">${esc(p.abbr)}${p.date?" · "+esc(short(p.date)):""}</span>`).join("");}
 function thumb(it){return `<span class="th"${it.thumb?` style="background-image:url('${esc(it.thumb)}')"`:""}></span>`;}
 function heart(it,id){const n=(it.likes||[]).length,on=(it.likes||[]).includes(ME.email);
@@ -652,7 +656,7 @@ $("comp").addEventListener("submit",e=>{e.preventDefault();const b=$("box"),v=b.
 
 /* ───────── where the data lives ───────── */
 function demoStore(){
-  const KEY="wr-demo-v5", bc=new BroadcastChannel(KEY), who={daniel:"Daniel Pan",tyler:"Tyler Stienessen",sam:"Sam Moody",jessica:"Jessica Drouse",eddie:"Eddie Enriquez",montana:"Montana"};
+  const KEY="wr-demo-v5", bc=new BroadcastChannel(KEY), who={info:"Daniel Pan (info@)",daniel:"Daniel Pan",tyler:"Tyler Stienessen",sam:"Sam Moody",jessica:"Jessica Drouse",eddie:"Eddie Enriquez",montana:"Montana"};
   const as=(Q.get("as")||"daniel").toLowerCase(), me={email:as+"@demo.test",name:who[as]||as,owner:as==="daniel"};
   const day=n=>{const d=new Date();d.setDate(d.getDate()+n);return ymd(d);};
   const seed=()=>{const t=Date.now()-9*60000, p=(n,name)=>({by:n+"@demo.test",byName:who[n]});
