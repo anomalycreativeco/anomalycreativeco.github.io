@@ -170,6 +170,9 @@ button.cchip.ghost{cursor:pointer}
 button.cchip.ghost:hover{border-color:var(--psage);color:#aecbc5;background:var(--ptint)}
 .cchip.plan{background:var(--psage);color:#0c1211}
 .panel.wide{width:64%;max-width:none}
+.need{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-bottom:14px}
+.need .lab{margin:0 6px 0 0}
+.need .c em{font-style:normal;font-family:var(--mono);font-size:11px;margin-left:8px;opacity:.7}
 .panel{position:relative}
 #card{position:absolute;inset:69px 0 0 0;z-index:5;background:rgba(0,0,0,.72);display:flex;justify-content:center;align-items:flex-start;padding:26px 22px;overflow:auto}
 .cardin{width:min(580px,100%);background:var(--card-2);border:1px solid var(--line-2);border-radius:18px;padding:18px 20px 20px;box-shadow:0 24px 70px rgba(0,0,0,.7)}
@@ -243,7 +246,7 @@ button.cchip.ghost:hover{border-color:var(--psage);color:#aecbc5;background:var(
 <div class="ver" id="ver"></div>
 
 <script type="module">
-const VERSION="1.1.0";
+const VERSION="1.2.0";
 const KEEP_DAYS=90;                 /* a meeting's chat and links are removed this many days later */
 const cutoff=()=>Date.now()-KEEP_DAYS*864e5;
 const $=id=>document.getElementById(id);
@@ -583,6 +586,15 @@ function renderCal(){
       h+=it?`<button class="cchip ghost" data-slot="${esc(c.abbr)}|${ds}" title="Plan this idea for ${esc(c.name||c.abbr)}">${esc(c.abbr)} · +</button>`:`<span class="cchip ghost" title="${esc(c.name||c.abbr)}">${esc(c.abbr)} · +</span>`;
     return h;
   };
+  /* Who still needs ideas: every client with an open posting day in the next 7 days and nothing planned on it. */
+  const need=[]; { const d0=new Date(td+"T00:00:00");
+    for(const c of cl){ let n=0;
+      for(let i=0;i<7;i++){const d=new Date(d0.getFullYear(),d0.getMonth(),d0.getDate()+i), ds=ymd(d);
+        if((PIPE.schedule[c.abbr]||[]).includes(d.getDay())&&activeOn(c,ds)&&!PIPE.skips.has(c.abbr+"|"+ds)&&!booked(c.abbr,ds)&&!pending(c.abbr,ds)) n++;}
+      if(n) need.push({c,n}); }
+    need.sort((a,b)=>b.n-a.n||(a.c.name||a.c.abbr).localeCompare(b.c.name||b.c.abbr)); }
+  const needHTML=PIPE.clients.length?`<div class="need"><span class="lab">${need.length?"Still need ideas, next 7 days":"Every posting day in the next 7 days has a plan"}</span>`+
+    need.map(x=>{const nm=x.c.name||x.c.abbr;return `<button class="c ${q&&q===nm.toLowerCase()?"on":""}" data-need="${esc(nm)}" title="Show ${esc(nm)} on the calendar">${esc(nm)}<em>${x.n}</em></button>`;}).join("")+`</div>`:"";
   let title, cells="", dowRow="";
   if(calMode==="week"){
     const ws=new Date(calAt.getFullYear(),calAt.getMonth(),calAt.getDate()-calAt.getDay()), we=new Date(ws.getFullYear(),ws.getMonth(),ws.getDate()+6);
@@ -596,7 +608,7 @@ function renderCal(){
     for(let i=0;i<42;i++){const d=new Date(start.getFullYear(),start.getMonth(),start.getDate()+i), ds=ymd(d);
       cells+=`<div class="cal-cell ${d.getMonth()!==m?"other":""} ${ds===td?"today":""}"><span class="cal-num">${d.getDate()}</span>${chipsFor(ds)}</div>`;}
   }
-  el.innerHTML=`<div class="pcal"><div class="cal-head"><h3>${title}</h3><div class="cal-nav"><button data-cal="prev" aria-label="Earlier">‹</button><button data-cal="next" aria-label="Later">›</button></div><button class="cal-today" data-cal="today">Today</button><input class="cal-q" id="calQ" value="${esc(calQ)}" placeholder="Search clients or posts" aria-label="Search the calendar" autocomplete="off"><span class="sp"></span>
+  el.innerHTML=needHTML+`<div class="pcal"><div class="cal-head"><h3>${title}</h3><div class="cal-nav"><button data-cal="prev" aria-label="Earlier">‹</button><button data-cal="next" aria-label="Later">›</button></div><button class="cal-today" data-cal="today">Today</button><input class="cal-q" id="calQ" value="${esc(calQ)}" placeholder="Search clients or posts" aria-label="Search the calendar" autocomplete="off"><span class="sp"></span>
     <div class="cal-seg">${["month","week"].map(mo=>`<button class="cseg ${calMode===mo?"active":""}" data-mode="${mo}">${mo[0].toUpperCase()+mo.slice(1)}</button>`).join("")}</div></div>
     <div class="cal-hint"><span>${it?"Click an open slot to plan this idea there.":"Dashed slots are open posting days."}</span><span><i class="sw" style="background:var(--psage)"></i>Planned in this meeting. Not in the pipeline until you push.</span></div>
     ${dowRow}<div class="cal-grid">${cells}</div></div>`;
@@ -637,7 +649,7 @@ function render(){
 
 /* ───────── clicks ───────── */
 document.addEventListener("click",e=>{
-  const t=e.target.closest("[data-open],[data-del],[data-tab],[data-act],[data-add],[data-addcat],[data-unpick],[data-cal],[data-mode],[data-slot],[data-plan],[data-popclose],[data-vault],[data-vback],[data-vshare],[data-slide],[data-like],[data-day],#mtBtn,[data-card],[data-cardclose],[data-push],#close,#openPanel"); if(!t) return;
+  const t=e.target.closest("[data-open],[data-del],[data-tab],[data-act],[data-add],[data-addcat],[data-unpick],[data-cal],[data-mode],[data-slot],[data-plan],[data-popclose],[data-vault],[data-vback],[data-vshare],[data-slide],[data-like],[data-day],#mtBtn,[data-card],[data-cardclose],[data-push],[data-need],#close,#openPanel"); if(!t) return;
   const it=byId(cur);
   if(t.id==="mtBtn") return menu($("mtMenu").hidden);
   if(t.dataset.day!==undefined){menu(false);return goDay(t.dataset.day);}
@@ -667,6 +679,7 @@ document.addEventListener("click",e=>{
     addText="";focusAdd=true;sugOpen=!!t.dataset.add;return savePicks(it,picks);
   }
   if(t.dataset.slot&&it){const [a,ds]=t.dataset.slot.split("|"), r=t.getBoundingClientRect();pop={abbr:a,x:r.left,y:r.bottom};popKey="";return togglePick(it,a,ds);}
+  if(t.dataset.need){calQ=calQ.trim().toLowerCase()===t.dataset.need.toLowerCase()?"":t.dataset.need;return renderCal();}
   if(t.dataset.push&&it) return push(it);
   if(t.dataset.card){cardOpen=true;cardKey="";return renderCard();}
   if(t.dataset.cardclose){cardOpen=false;sugOpen=false;return renderCard();}
