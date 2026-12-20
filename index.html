@@ -198,6 +198,15 @@ h1 .serif{color:var(--sage);font-size:1.04em}
 .arow input.show{display:block}
 .asave{margin-top:14px;border:0;background:var(--ink);color:#000;border-radius:999px;padding:11px 22px;font-size:13px;font-weight:500;cursor:pointer}
 .anote{font-size:12px;color:var(--faint);margin-top:11px;line-height:1.5}
+.tadd{display:flex;gap:8px;flex-wrap:wrap}
+.tadd input{flex:2 1 220px;border:1px solid var(--line-2);background:var(--card-2);border-radius:999px;padding:10px 16px;font-size:13px;color:var(--ink);outline:none}
+.tadd select,.trow select{border:1px solid var(--line-2);background:var(--card-2);border-radius:999px;padding:8px 12px;font-size:12.5px;color:var(--ink);outline:none}
+.tadd input:focus,.tadd select:focus,.trow select:focus{border-color:var(--sage)}
+.tier{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);margin:20px 0 8px}
+.trow{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:14px;padding:9px 12px 9px 14px;margin-bottom:7px}
+.trow b{flex:1;min-width:0;font-size:13.5px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trow i{font-style:normal;font-size:12px;color:var(--faint)}
+.trow button{background:none;border:0;color:var(--faint);font-size:12.5px;cursor:pointer;padding:6px 8px;border-radius:8px}.trow button:hover{color:var(--red)}
 .asrow{display:flex;align-items:center;gap:12px;font-size:15px;color:var(--ink);cursor:pointer;padding:6px 0}
 .asrow input{width:18px;height:18px;accent-color:var(--sage)}
 .anote.err{color:var(--red)}
@@ -393,11 +402,18 @@ h1 .serif{color:var(--sage);font-size:1.04em}
         <div class="pdesc" id="admDesc">Per platform: everyone on the team, managers &amp; admins, only you, or specific emails. Contractors you send direct links to are unaffected.</div></div>
       <button class="pclose" data-aclose>✕</button>
     </div>
-    <div class="remtab" id="admTabs"><button data-t="access" class="on">Access</button><button data-t="conn">Connections</button><button data-t="mac">This Mac</button></div>
+    <div class="remtab" id="admTabs"><button data-t="access" class="on">Access</button><button data-t="team">Team</button><button data-t="conn">Connections</button><button data-t="mac">This Mac</button></div>
     <div id="admAccess">
     <div id="adminList"></div>
     <button class="asave" id="adminSave">Save access</button>
     <div class="anote" id="adminNote"></div>
+    </div>
+    <div id="admTeam" hidden>
+      <div class="tadd"><input type="email" id="tmEmail" placeholder="name@anomalycreativestudio.com" autocomplete="off" spellcheck="false" aria-label="Email to add">
+        <select id="tmRole" aria-label="Role"><option value="manager">Manager</option><option value="contractor">Contractor</option><option value="admin">Admin</option></select>
+        <button class="asave" id="tmAdd" style="margin:0">Add</button></div>
+      <div class="anote" id="tmNote"></div>
+      <div id="teamList"></div>
     </div>
     <div id="admMac" hidden>
       <label class="asrow"><input type="checkbox" id="asOther"><span id="asLbl"></span></label>
@@ -435,14 +451,14 @@ h1 .serif{color:var(--sage);font-size:1.04em}
 /* ───────── firebase ───────── */
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithPopup,GoogleAuthProvider,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {getFirestore,doc,getDoc,setDoc,addDoc,serverTimestamp,getDocs,collection,collectionGroup,onSnapshot,query,where} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getFirestore,doc,getDoc,setDoc,deleteDoc,addDoc,serverTimestamp,getDocs,collection,collectionGroup,onSnapshot,query,where} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app=initializeApp({apiKey:"AIzaSyDqSNiF9EP_rV2rDRo1lf7IFqrKVPQ6tgw",authDomain:"anomaly-post-pipeline.firebaseapp.com",projectId:"anomaly-post-pipeline",appId:"1:657647176747:web:cee710794e2b04a3572e6e"});
 const auth=getAuth(app), db=getFirestore(app);
 const AUTH_USER={get getIdToken(){return auth.currentUser?(()=>auth.currentUser.getIdToken()):null;}};
 
 /* Bump on every deploy. GitHub Pages caches at the edge for ~10 minutes. */
-const APP_VERSION="3.7.5", APP_BUILD="2026-12-20";
+const APP_VERSION="3.8.0", APP_BUILD="2026-12-20";
 
 const esc=v=>String(v==null?"":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const cap=s=>{s=String(s||"").trim();return s?s.charAt(0).toUpperCase()+s.slice(1):"";};
@@ -1199,7 +1215,42 @@ document.getElementById("adminSave").onclick=async()=>{
 /* ───────── settings window (gear): Access and Connections ───────── */
 const ADM_HEAD={access:["Founder · Settings","Who sees what","Per platform: everyone on the team, managers &amp; admins, only you, or specific emails. Contractors you send direct links to are unaffected."],
   conn:["Founder · Settings","Connections","One Slack connection and one Frame.io sign-in, shared by every hub app."],
-  mac:["Founder · Settings","This Mac","For testing with two Macs signed in to the same account."]};
+  mac:["Founder · Settings","This Mac","For testing with two Macs signed in to the same account."],
+  team:["Founder · Settings","Team","Who can sign in, and what they can do. Contractors can view and copy links in the pipeline. Managers can do everything except these settings. Admins can also change pipeline settings."]};
+/* ───────── Team: the roles list every hub app and the pipeline sign people in against ───────── */
+let TEAM_ROLES={};
+const tmSay=(t,err)=>{const n=document.getElementById("tmNote");n.className="anote"+(err?" err":"");n.textContent=t;};
+async function loadTeam(){
+  try{ const rs=await getDocs(collection(db,"roles")); TEAM_ROLES={}; rs.docs.forEach(d=>{TEAM_ROLES[d.id.toLowerCase()]=(d.data()||{}).role||"contractor";}); }
+  catch(e){ tmSay("Couldn't load the team ("+(e.code||e.message)+").",true); return; }
+  const opt=r=>["manager","contractor","admin"].map(v=>`<option value="${v}"${v===r?" selected":""}>${v[0].toUpperCase()+v.slice(1)}</option>`).join("");
+  let html=`<div class="tier">Owners</div>`+OWNERS.map(o=>`<div class="trow"><b>${esc(o)}</b><i>Permanent</i></div>`).join("");
+  for(const [tier,label] of [["admin","Admins"],["manager","Managers"],["contractor","Contractors"]]){
+    const ppl=Object.keys(TEAM_ROLES).filter(e=>TEAM_ROLES[e]===tier&&!OWNERS.includes(e)).sort();
+    if(ppl.length) html+=`<div class="tier">${label} · ${ppl.length}</div>`+ppl.map(e=>`<div class="trow"><b title="${esc(e)}">${esc(e)}</b><select data-tmrole="${esc(e)}" aria-label="Role for ${esc(e)}">${opt(tier)}</select><button data-tmdel="${esc(e)}">Remove</button></div>`).join("");
+  }
+  document.getElementById("teamList").innerHTML=html;
+}
+async function teamSet(email,role,done){
+  try{ await setDoc(doc(db,"roles",email),{role,at:Date.now()}); tmSay(done); }
+  catch(e){ tmSay("Couldn't save ("+(e.code||e.message)+").",true); }
+  await loadTeam();
+}
+document.getElementById("tmAdd").onclick=()=>{
+  const inp=document.getElementById("tmEmail"), email=inp.value.trim().toLowerCase(), role=document.getElementById("tmRole").value;
+  if(!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(email)) return tmSay("Type the person's full email address.",true);
+  if(OWNERS.includes(email)) return tmSay(email+" is an owner already.",true);
+  if(TEAM_ROLES[email]) return tmSay(email+" is already on the team as "+TEAM_ROLES[email]+".",true);
+  inp.value=""; teamSet(email,role,"Added "+email+" as "+role+". It applies the next time they sign in.");
+};
+document.getElementById("tmEmail").addEventListener("keydown",e=>{ if(e.key==="Enter") document.getElementById("tmAdd").click(); });
+document.getElementById("teamList").addEventListener("change",e=>{ const s=e.target.closest("[data-tmrole]"); if(s) teamSet(s.dataset.tmrole,s.value,s.dataset.tmrole+" is now "+s.value+"."); });
+document.getElementById("teamList").addEventListener("click",async e=>{
+  const b=e.target.closest("[data-tmdel]"); if(!b) return; const email=b.dataset.tmdel;
+  if(!confirm("Remove "+email+"? They will no longer be able to sign in to the hub or the pipeline.")) return;
+  try{ await deleteDoc(doc(db,"roles",email)); tmSay("Removed "+email+"."); }catch(er){ tmSay("Couldn't remove ("+(er.code||er.message)+").",true); }
+  await loadTeam();
+});
 /* Owner only, saved on this Mac: appear as the other owner account in the War Room, so one person can test as two. */
 const otherOwner=()=>OWNERS.find(e=>e!==MYEMAIL)||"";
 window.hubAlias=()=>effOwner()&&localStorage.getItem("hub-alias")==="1"?otherOwner():"";
@@ -1213,8 +1264,9 @@ function aliasUI(){
 }
 function admTab(t){
   document.querySelectorAll("#admTabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));
-  document.getElementById("admAccess").hidden=t!=="access"; document.getElementById("admConn").hidden=t!=="conn"; document.getElementById("admMac").hidden=t!=="mac";
+  document.getElementById("admAccess").hidden=t!=="access"; document.getElementById("admConn").hidden=t!=="conn"; document.getElementById("admMac").hidden=t!=="mac"; document.getElementById("admTeam").hidden=t!=="team";
   if(t==="mac") aliasUI();
+  if(t==="team"){ tmSay(""); loadTeam(); }
   const h=ADM_HEAD[t]; document.getElementById("admKick").textContent=h[0]; document.getElementById("admTitle").textContent=h[1]; document.getElementById("admDesc").innerHTML=h[2];
   if(t==="conn") loadShared();
 }
