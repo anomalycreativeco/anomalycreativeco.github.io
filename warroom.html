@@ -233,7 +233,7 @@ button.cchip.ghost:hover{border-color:var(--psage);color:#aecbc5;background:var(
 <div class="ver" id="ver"></div>
 
 <script type="module">
-const VERSION="1.0.0";
+const VERSION="1.0.1";
 const KEEP_DAYS=90;                 /* a meeting's chat and links are removed this many days later */
 const cutoff=()=>Date.now()-KEEP_DAYS*864e5;
 const $=id=>document.getElementById(id);
@@ -292,10 +292,17 @@ async function helper(body){
   const r=await fetch(HELPER+"/api/resolve",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   return r.json();
 }
+let helperTries=0;
 async function checkHelper(){
   if(DEMO==="nohelper"){canResolve=false;return;}
-  try{const s=await (await fetch(HELPER+"/api/status")).json();canResolve=parseFloat(s.version)>=1.3;}catch(e){canResolve=false;}
-  viewKey="";render();sweep();
+  const was=canResolve;
+  try{
+    const st=await (await fetch(HELPER+"/api/status")).json();
+    canResolve=parseFloat(st.version)>=1.3;
+    /* An older helper is told to fetch its update, then asked again until the new one answers. */
+    if(!canResolve&&helperTries<20){ if(!helperTries) fetch(HELPER+"/api/update",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}).catch(()=>{}); helperTries++; setTimeout(checkHelper,5000); }
+  }catch(e){canResolve=false; if(helperTries<3){helperTries++;setTimeout(checkHelper,60000);}}
+  if(canResolve!==was){viewKey="";render();sweep();}
 }
 /* Whoever in the room has the helper fills in what a link is, and for a reel the address of its video. */
 async function resolve(id,mine){
