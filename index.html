@@ -324,7 +324,7 @@ h1 .serif{color:var(--sage);font-size:1.04em}
     <a class="vbtn" id="vExt" target="_blank" rel="noopener" title="Open in its own tab">↗</a>
     <button class="vbtn" id="vClose" title="Back to hub">✕</button>
   </div>
-  <iframe id="vFrame" src="about:blank" allow="clipboard-write; clipboard-read"></iframe>
+  <iframe id="vFrame" src="about:blank" allow="clipboard-write; clipboard-read; autoplay; fullscreen"></iframe>
 </div>
 
 <!-- reminders sheet -->
@@ -405,7 +405,7 @@ const auth=getAuth(app), db=getFirestore(app);
 const AUTH_USER={get getIdToken(){return auth.currentUser?(()=>auth.currentUser.getIdToken()):null;}};
 
 /* Bump on every deploy. GitHub Pages caches at the edge for ~10 minutes. */
-const APP_VERSION="3.6.1", APP_BUILD="2026-12-16";
+const APP_VERSION="3.7.0", APP_BUILD="2026-12-20";
 
 const esc=v=>String(v==null?"":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const cap=s=>{s=String(s||"").trim();return s?s.charAt(0).toUpperCase()+s.slice(1):"";};
@@ -431,6 +431,7 @@ const PLATFORMS={
   tickets:{name:"Website Tickets (client requests funnel)",def:"owners"},
   hires:{name:"Employee Onboarding (send new hires their documents)",def:"owners"},
   shoots:{name:"Shoot Tracker (shoots per person, owners only)",def:"owners"},
+  warroom:{name:"War Room (weekly content planning meeting)",def:"owners"},
   ares:{name:"Ares Digital (company switch)",def:"owners"},
   requests:{name:"Feature Requests",def:"everyone"},
   social:{name:"Social Stats (weekly views · IG / TikTok / YT)",def:"everyone"}
@@ -443,6 +444,7 @@ const STUDIO=[
   {key:"mls",name:"MLS Studio",short:"MLS Studio",url:"mls-studio.html"},
   {key:"carousels",name:"Carousel Studio",short:"Carousels",url:"carousels.html"},
   {key:"grabber",name:"Content Grabber",short:"Content Grabber",url:"content-grabber.html"},
+  {key:"warroom",name:"War Room",short:"War Room",url:"warroom.html"},
   {key:"brief",name:"Pre-Production Brief",short:"Brief",url:"brief.html"},
   {key:"rchplanner",name:"RCH Content Planner",short:"RCH Planner",url:"https://anomalycreativeco.github.io/Anomaly-x-RCH---Content-Planning/"},
   {key:"ufplanner",name:"Universal Furniture Planner",short:"UF Planner",url:"https://anomalycreativeco.github.io/Anomaly-x-Universal-Furniture-Planner/"},
@@ -464,7 +466,7 @@ const PIPE_URL=STUDIO[0].url;
 const ARES={key:"ares",name:"Ares Digital",short:"Ares ↗",url:"ares.html",direct:true};
 const DOCK=[
   {cat:"Post",keys:["pipeline","josh","mls","carousels","captionwriter","grabber"]},
-  {cat:"Planning",keys:["brief","rchplanner","ufplanner","renewplanner"]},
+  {cat:"Planning",keys:["warroom","brief","rchplanner","ufplanner","renewplanner"]},
   {cat:"Clients",keys:["onboarding","relmap","tickets","iganalytics"]},
   {cat:"Business",keys:["hires","automations","financials","shoots","ares"]}
 ];

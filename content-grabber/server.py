@@ -44,7 +44,7 @@ import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-APP_VERSION = "1.2"          # the only place the version lives; release.sh writes version.json from it
+APP_VERSION = "1.3"          # the only place the version lives; release.sh writes version.json from it
 APP_NAME = "Content Grabber"
 LABEL = "com.anomaly.content-grabber"
 HUB = "https://anomalycreativeco.github.io"
@@ -1202,6 +1202,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": False, "error": "That file is no longer where it was saved. It may have been moved or deleted."})
             subprocess.Popen(["/usr/bin/open", "-R", p])
             return self._send(200, {"ok": True})
+        if path == "/api/resolve":
+            try:
+                return self._send(200, (resolve_video if body.get("want") == "video" else resolve_meta)(body.get("link")))
+            except UserError as e:
+                return self._send(200, {"ok": False, "error": {"kind": e.kind, "text": e.text}})
+            except Exception:
+                return self._send(200, {"ok": False, "error": {"kind": "unknown", "text": "Could not read that Instagram link. Try again in a minute."}})
         if path == "/api/clear":
             with LOCK:
                 for i in [i for i in ORDER if JOBS[i]["status"] in ("done", "failed") and (not body.get("id") or body.get("id") == i)]:
@@ -1213,6 +1220,57 @@ class Handler(BaseHTTPRequestHandler):
             threading.Thread(target=check_update, daemon=True).start()
             return self._send(200, {"ok": True})
         return self._send(404, {"error": "not found"})
+
+
+# ───────────────────────── War Room: what a public Instagram post is, and a reel's playable address ─────────────────────────
+
+CTX_RE = re.compile(r'"contextJSON":"((?:[^"\\]|\\.)*)"')
+
+
+def _expires(url):
+    try:
+        return int((urllib.parse.parse_qs(urllib.parse.urlsplit(url).query).get("oe") or ["0"])[0], 16)
+    except ValueError:
+        return 0
+
+
+def resolve_meta(link):
+    """The post's public embed page: who posted it, the caption, a still, and each slide of a carousel. About a second."""
+    p = parse_link(link)
+    if p.get("site") != "Instagram":
+        raise UserError("notlink", "The War Room shows Instagram links only.")
+    out = {"ok": True, "code": p["code"], "url": p["url"], "kind": "reel" if p["kind"] == "reel" else "post",
+           "handle": "", "caption": "", "thumb": "", "seconds": 0, "slides": []}
+    try:
+        page = http_bytes("https://www.instagram.com/p/%s/embed/captioned/" % p["code"],
+                          {"User-Agent": BROWSER_UA, "Accept": "text/html,application/xhtml+xml", "Accept-Language": "en-US,en;q=0.9"},
+                          timeout=15, limit=4 << 20).decode("utf-8", "ignore")
+        m = CTX_RE.search(page)
+        sm = ((json.loads(json.loads('"' + m.group(1) + '"')).get("gql_data") or {}).get("shortcode_media") or {}) if m else {}
+    except Exception:
+        sm = {}
+    if sm:
+        kids = [e.get("node") or {} for e in ((sm.get("edge_sidecar_to_children") or {}).get("edges") or [])]
+        cap = ((sm.get("edge_media_to_caption") or {}).get("edges") or [{}])[0].get("node", {}).get("text", "")
+        out.update(kind="reel" if sm.get("is_video") else "post", handle=(sm.get("owner") or {}).get("username") or "",
+                   caption=str(cap)[:600], thumb=sm.get("display_url") or "", seconds=round(float(sm.get("video_duration") or 0)),
+                   slides=[k.get("display_url") for k in (kids or [sm]) if k.get("display_url")][:20] if not sm.get("is_video") else [])
+    return out
+
+
+def resolve_video(link):
+    """The address of the reel's ready-made video file, straight from Instagram. Nothing is saved on this Mac."""
+    p = parse_link(link)
+    if p.get("site") != "Instagram":
+        raise UserError("notlink", "The War Room shows Instagram links only.")
+    try:
+        r = run_ytdlp(["-g", "-f", "b[ext=mp4]/b", "--no-warnings", "--no-playlist", "--socket-timeout", "15", "--retries", "1", p["url"]], timeout=45)
+    except subprocess.TimeoutExpired:
+        raise UserError("network", "Instagram took too long to answer. Try again in a minute.")
+    url = next((l.strip() for l in r.stdout.splitlines() if l.strip().startswith("https://")), "")
+    if not url:
+        raise classify(r.stderr)
+    return {"ok": True, "code": p["code"], "video": url, "expires": _expires(url)}
 
 
 # ───────────────────────── install, uninstall, run ─────────────────────────

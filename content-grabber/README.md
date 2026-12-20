@@ -94,3 +94,9 @@ IGDL_BIN=/path/with/ffmpeg/and/yt-dlp IGDL_DATA=/tmp/igdl IGDL_SAVE_DIR=/tmp/igd
 
 Uses [FFmpeg](https://ffmpeg.org) (LGPL v2.1+), [LAME](https://lame.sourceforge.io) (LGPL) and
 [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense).
+
+## War Room (helper 1.3)
+
+The hub's War Room page asks the helper what a public Instagram link is, so a pasted reel plays for everyone in the room.
+`POST /api/resolve {"link": ..., "want": "meta"}` reads the post's public embed page (account, caption, a still, a carousel's slides).
+`"want": "video"` returns the address of the reel's ready-made video file. Nothing is saved on the Mac, and no login is used.
