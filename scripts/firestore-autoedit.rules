@@ -1,0 +1,50 @@
+// The Darkroom (Auto Editor) rules. NOT deployed by this file: merge this block by hand into the project's
+// live rules (Firebase console, project anomaly-post-pipeline), inside
+// `match /databases/{database}/documents { ... }`. Keep every existing rule.
+//
+// Everyone signed in with an Anomaly account can hand over videos, keep or skip clips, change an
+// edit or its caption words, approve, and ask for a delivery. The studio Mac
+// (auto-editor/runner.py) signs in as an owner account, so the parts only it writes (results,
+// cost, files, "delivered") are open to owners. It reads captionClients and never writes it.
+
+function isAutoEditStudio() {
+  return request.auth != null && request.auth.token.email_verified == true
+    && request.auth.token.email.matches('.*@anomalycreativestudio[.]com$');
+}
+function isAutoEditOwner() {
+  return isAutoEditStudio() && (request.auth.token.email in ['daniel@anomalycreativestudio.com', 'info@anomalycreativestudio.com']);
+}
+
+// A client's animation brand (colors, fonts, look, tier), under the same key as captionClients.
+match /autoEditClients/{client} {
+  allow read, create, update: if isAutoEditStudio();
+  allow delete: if isAutoEditOwner();
+}
+
+// One raw video, one clip cut from it, or a Frame.io folder to look in.
+// A person may only move a record to a state a person is allowed to choose. "delivered" and
+// every working state are the studio Mac's. Approving records who approved: the name written
+// must be the account that is signed in.
+match /autoEditJobs/{job} {
+  allow read: if isAutoEditStudio();
+  allow create: if isAutoEditStudio() && request.resource.data.kind in ['video', 'list']
+    && request.resource.data.status == 'queued';
+  allow update: if isAutoEditStudio()
+    && request.resource.data.diff(resource.data).affectedKeys()
+         .hasOnly(['status', 'todo', 'progress', 'title', 'range', 'seconds', 'dest', 'after', 'auto',
+                   'approvedBy', 'approvedAt', 'error', 'updatedAt'])
+    && request.resource.data.status in ['queued', 'suggested', 'skipped', 'review', 'approved']
+    && (request.resource.data.status != 'approved' || request.resource.data.approvedBy == request.auth.token.email)
+    && (!(request.resource.data.get('todo', '') in ['send', 'link']) || resource.data.get('approvedBy', '') != '');
+  allow delete: if isAutoEditStudio() && resource.data.kind in ['video', 'list'];
+  allow update, delete: if isAutoEditOwner();
+  match /data/{doc} {
+    allow read, write: if isAutoEditStudio();   // caption words, the edit's graphics, the storyboard picture
+  }
+}
+
+// The studio Mac's heartbeat and any switches: owners write.
+match /autoEditSettings/{doc} {
+  allow read: if isAutoEditStudio();
+  allow write: if isAutoEditOwner();
+}
