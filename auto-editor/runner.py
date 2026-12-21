@@ -24,9 +24,12 @@ Records (in the hub's Firestore, or on disk when run locally):
   autoEditSettings/queue     the line on this Mac, in the order it will be worked
 
 A clip's status says which page it sits on (Clips, Edit, Caption, Deliver):
-  suggested > (queued/writing/rendering) > edit-check > (captioning) > review
-  > approved > (sending) > delivered.   Also: failed, skipped.
-"review" means the captions are drawn and the clip waits on the Caption page for Approve.
+  suggested (Clips: approve or skip) > (stripping) > picked (Edit: not rendered yet)
+  > (writing/rendering/captioning) > edit-check (Edit: version N ready to review)
+  > review (Caption: words and the final Approve) > approved > (sending) > delivered.
+  Also: failed, skipped.   `todo` is one of: pick, strip, preview, edit, render, caption, send, link.
+Every finished render is a numbered version (v1, v2 ...) kept beside the work files. Comments on a
+version go to Claude on the next render.
 The runner only ever picks up records whose status is "queued"; `todo` says what to do with one."""
 import base64
 import datetime as dt
@@ -63,7 +66,7 @@ from engine import correct, layout, looks, render, transcribe   # noqa: E402
 import brain                       # noqa: E402
 
 shared.sc.APP = "auto-editor"
-VERSION = "2.0.0"
+VERSION = "3.0.0"
 SAFE_WIDTH = 72        # percent of the frame width inside the Instagram Reel safe sides
 PORT = int(os.environ.get("AUTOEDIT_PORT", "8772"))
 DATA = os.environ.get("AUTOEDIT_DATA") or os.path.expanduser("~/Library/Application Support/Anomaly Studio Hub/auto-editor")
@@ -77,8 +80,9 @@ PRICE_IN, PRICE_OUT = 4.0 / 1e6, 20.0 / 1e6     # Claude Opus 5.5, dollars per t
 KEEP_DAYS = 7
 JOBS, CLIENTS, BRANDS, SETTINGS, FEEDBACK = "autoEditJobs", "captionClients", "autoEditClients", "autoEditSettings", "autoEditFeedback"
 HUB_PAGE = "https://anomalycreativeco.github.io/cody.html"
-ABOUT_SECONDS = {"video": 90, "edit": 120, "render": 60, "caption": 30, "send": 20, "link": 20, "list": 10}      # rough, for the line's wait times
-WORKING = ("fetching", "listening", "fixing", "picking", "writing", "rendering", "captioning", "sending", "listing")
+ABOUT_SECONDS = {"video": 90, "edit": 150, "render": 90, "caption": 30, "send": 20, "link": 20, "list": 10, "pick": 10, "strip": 25, "preview": 60}      # rough, for the line's wait times
+WORKING = ("fetching", "listening", "fixing", "picking", "writing", "rendering", "captioning", "sending", "listing", "stripping", "previewing")
+QUICK = ("list", "send", "link", "caption", "pick", "strip", "preview")      # short jobs that go ahead of the long ones
 DEFAULT_BRAND = {"accent": "#3A86FF", "warning": "#F2994A", "title1": "#FFFFFF", "title2": "#3A86FF", "background": "#000000",
                  "titleFont": "Inter Tight Bold", "animationFont": "Inter Tight Bold", "look": "clinical-flat",
                  "variant": "light", "tier": "basic", "titleOn": False, "favor": "", "avoid": "", "titleStyle": "howto",
@@ -221,8 +225,8 @@ class Runner:
     def in_order(self, jobs):
         """Quick things first (a folder look-up, a send, a caption re-draw). Then the heavy work, with
         the clients taking turns: one client's fifteen clips never hold up another client's two."""
-        quick = sorted([j for j in jobs if self.what(j[1]) in ("list", "send", "link", "caption")],
-                       key=lambda x: (("list", "send", "link", "caption").index(self.what(x[1])), x[1].get("createdAt") or 0))
+        quick = sorted([j for j in jobs if self.what(j[1]) in QUICK],
+                       key=lambda x: (QUICK.index(self.what(x[1])), x[1].get("createdAt") or 0))
         heavy, by_client = [j for j in jobs if j not in quick], {}
         for j in sorted(heavy, key=lambda x: ((x[1].get("priority") or 0) * -1, x[1].get("createdAt") or 0)):
             by_client.setdefault(j[1].get("client") or "general", []).append(j)
@@ -265,6 +269,13 @@ class Runner:
                 self.job_link(jid, job)
             elif todo == "caption":
                 self.job_caption(jid, job)
+            elif todo == "pick":
+                self.pick_copy(jid, job)
+                self.jset(jid, status="suggested", todo="", progress=1, error="")
+            elif todo == "strip":
+                self.job_strip(jid, job)
+            elif todo == "preview":
+                self.job_preview(jid, job)
             else:
                 self.job_edit(jid, job, rewrite=todo != "render")
         except Exception as e:  # noqa: this one failed; the next still runs
@@ -280,23 +291,26 @@ class Runner:
 
     # ---------------------------------------------------------- the Slack note: one per long-form video
     def video_note(self, vid):
-        clips = [c for _, c in self.db.query(JOBS, "video", vid) if c.get("kind") == "clip"]
+        clips = [(i, c) for i, c in self.db.query(JOBS, "video", vid) if c.get("kind") == "clip"]
         v = self.db.get("%s/%s" % (JOBS, vid)) or {}
-        if not clips or v.get("noted") or any(c.get("status") in ("queued",) + WORKING for c in clips):
+        if not clips or any(c.get("status") in ("queued",) + WORKING for _, c in clips):
             return
-        ready = [c for c in clips if c.get("status") in ("review", "edit-check", "suggested")]
-        if not ready:
+        ready = [(i, c) for i, c in clips if c.get("status") in ("review", "edit-check", "suggested")]
+        sig = ",".join(sorted("%s:%s:%s" % (i, c.get("status"), c.get("ver") or 0) for i, c in ready))
+        if not ready or v.get("noted") == sig:
             return
-        look = sum(1 for c in ready if c.get("qa"))
+        page = "edit" if any(c.get("status") == "edit-check" for _, c in ready) else "caption" if any(c.get("status") == "review" for _, c in ready) else "clips"
+        look = sum(1 for _, c in ready if c.get("qa"))
         base = os.path.splitext(v.get("name") or "a video")[0]
+        what = {"clips": "picked and waiting for a yes or no", "edit": "rendered and ready to review", "caption": "ready for the final check"}[page]
         lines = ["*Cody · %s*" % self.client(v.get("client") or "general")["name"],
-                 "%d clip%s from *%s* %s ready to check." % (len(ready), "" if len(ready) == 1 else "s", base, "is" if len(ready) == 1 else "are")]
+                 "%d clip%s from *%s* %s %s." % (len(ready), "" if len(ready) == 1 else "s", base, "is" if len(ready) == 1 else "are", what)]
         if look:
             lines.append("%d %s something the checker wants a person to look at." % (look, "has" if look == 1 else "have"))
-        failed = [c for c in clips if c.get("status") == "failed"]
+        failed = [c for _, c in clips if c.get("status") == "failed"]
         if failed:
             lines.append("%d could not be done." % len(failed))
-        lines.append("<%s?video=%s|Check them>" % (HUB_PAGE, vid))
+        lines.append("<%s?video=%s&page=%s|Open them>" % (HUB_PAGE, vid, page))
         text, sent = "\n".join(lines), "Not sent: this is the try-out copy."
         options = self.db.get(SETTINGS + "/options") or {}
         if self.mode != "local" and options.get("slack") is not False:
@@ -304,7 +318,7 @@ class Runner:
                 sent = "Sent to %s." % shared.slack_post(text)
             except Exception as e:  # noqa
                 sent = "Not sent to Slack: %s" % plain_error(e)
-        self.jset(vid, noted=True, slackNote=text, slackStatus=sent)
+        self.jset(vid, noted=sig, slackNote=text, slackStatus=sent)
 
     # ---------------------------------------------------------- what the team sent back for this client, for Claude
     def lessons(self, client):
@@ -312,12 +326,15 @@ class Runner:
             rows = sorted((f for _, f in self.db.query(FEEDBACK, "client", client)), key=lambda f: -(f.get("at") or 0))[:8]
         except Exception:  # noqa
             return ""
-        lines = ["- %s%s" % (", ".join(f.get("reasons") or [f.get("kind") or ""]), ": " + f["note"] if f.get("note") else "") for f in rows if f.get("reasons") or f.get("note")]
+        lines = ["- %s%s" % (", ".join(f.get("reasons") or [f.get("kind") or ""]), ": " + f["note"] if f.get("note") else "") for f in rows if f.get("reasons") or f.get("note")]      # review comments are rows of kind "comment"
         return "What the team sent back or changed recently on this client's clips. Do not repeat these:\n" + "\n".join(lines) if lines else ""
 
     def with_notes(self, req, client, brand):
         req = dict(req or {})
-        extra = [x for x in (req.get("notes"), "Topics to favor for this client: %s" % brand["favor"] if brand.get("favor") else "",
+        every = ((self.db.get(SETTINGS + "/rules") or {}).get("hooks") or "").strip()
+        extra = [x for x in (req.get("notes"), "House rules for every client:\n%s" % every if every else "",
+                             "Rules for this client only:\n%s" % brand["hooks"] if brand.get("hooks") else "",
+                             "Topics to favor for this client: %s" % brand["favor"] if brand.get("favor") else "",
                              "Topics to pass on for this client: %s" % brand["avoid"] if brand.get("avoid") else "", self.lessons(client)) if x]
         req["notes"] = "\n".join(extra)
         req["titleStyle"] = brand.get("titleStyle") or "howto"
@@ -432,6 +449,8 @@ class Runner:
         fixed = correct.correct(heard["words"], ccfg, shared.claude_key())
         words, cost = fixed["words"], self.cost(fixed["usage"])
         self.db.set("%s/%s/data/words" % (JOBS, jid), {"words": words, "breaks": fixed["breaks"], "at": ST.now_ms()})
+        if req.get("captionOnly"):                               # a finished short: no picking, no edit, straight to captions
+            return self.short_in(jid, job, video, info, words, fixed, cost)
         self.step(jid, "picking")
         if req.get("moments"):                                   # the editor gave the times
             picks = [{"range": [float(m["start"]), float(m["end"])], "hook": "", "why": "Times given by the editor.", "title": ["", ""]}
@@ -443,27 +462,128 @@ class Runner:
             note = "" if shared.claude_key() else "There is no Claude key on the studio Mac, so the opening of the video was taken as the clip."
         if not picks:
             raise RuntimeError("No moment in this video could be picked as a clip.")
-        auto = not req.get("stops")
         base = os.path.splitext(job.get("name") or "video")[0]
+        fmt0 = brand.get("defaultFormat") or "full"
         for n, p in enumerate(picks, 1):
             title = " ".join(x for x in p["title"] if x) or base
-            self.db.add(JOBS, {
+            cid = self.db.add(JOBS, {
                 "kind": "clip", "video": jid, "client": job.get("client") or "general", "n": n, "by": job.get("by"),
-                "name": "%s_%s" % (safe(title), "full edit" if req.get("format", "full") == "full" else "clip%d" % n),
-                "format": req.get("format", "full"), "range": p["range"], "hook": p["hook"], "why": p["why"], "title": p["title"],
+                "name": "%s_%s" % (safe(title), "full edit" if fmt0 == "full" else "caption clip"),
+                "format": fmt0, "range": p["range"], "hook": p["hook"], "why": p["why"], "title": p["title"],
                 "titles": p.get("titles") or [], "kindOf": p.get("kindOf") or "", "suggest": p.get("suggest") or "", "suggestWhy": p.get("suggestWhy") or "",
-                "showTitle": req.get("format", "full") != "full" or bool(brand.get("titleOn")),
-                "request": req, "auto": auto, "seconds": round(p["range"][1] - p["range"][0], 1),
-                "status": "queued" if auto else "suggested", "todo": "edit", "progress": 0,
+                "showTitle": fmt0 != "full" or bool(brand.get("titleOn")),
+                "request": dict(req, format=fmt0), "seconds": round(p["range"][1] - p["range"][0], 1),
+                "status": "suggested", "todo": "", "progress": 0,
                 "createdAt": ST.now_ms() + n, "updatedAt": ST.now_ms()})
-        self.jset(jid, status="done", progress=1, error="", clips=len(picks), cost=round(cost, 4), note=note,
+            try:
+                self.step(jid, "picking", 0.5 + 0.5 * n / len(picks))
+                self.pick_copy(cid, {"video": jid, "range": p["range"]}, video=video, duration=info["duration"])
+            except Exception as e:  # noqa: the clip is still picked; it just has no small copy to watch
+                log("no small copy for clip %d: %s" % (n, e))
+        self.jset(jid, status="done", progress=1, error="", clips=len(picks), cost=round(cost, 4), note=note, thumb=self.thumb(video, info["duration"] * 0.12, 200),
                   info={"w": info["w"], "h": info["h"], "duration": round(info["duration"], 1)},
                   changes=fixed["changes"][:100], flags=fixed["flags"][:50], doneAt=ST.now_ms())
         log("picked %d clip(s) from %s" % (len(picks), job.get("name")))
 
+    def short_in(self, jid, job, video, info, words, fixed, cost):
+        """A short that is already cut and edited and only needs captions. It becomes one clip that
+        skips Clips and Edit and waits on the Caption page."""
+        base = os.path.splitext(job.get("name") or "video")[0]
+        cid = self.db.add(JOBS, {
+            "kind": "clip", "video": jid, "client": job.get("client") or "general", "n": 1, "by": job.get("by"),
+            "name": "%s_captioned" % safe(base), "format": "short", "range": [0, round(info["duration"], 2)], "title": [base, ""],
+            "hook": "", "why": "", "showTitle": False, "request": {}, "seconds": round(info["duration"], 1), "editOk": True,
+            "thumb": self.thumb(video, min(1.0, info["duration"] / 2)), "status": "captioning", "todo": "caption", "progress": 0,
+            "createdAt": ST.now_ms() + 1, "updatedAt": ST.now_ms()})
+        self.db.set("%s/%s/data/words" % (JOBS, cid), {"words": words, "breaks": fixed["breaks"], "at": ST.now_ms()})
+        cdir = os.path.join(WORK, "work", safe(cid))
+        os.makedirs(cdir, exist_ok=True)
+        edit = os.path.join(cdir, "edit.mp4")
+        if os.path.exists(edit):
+            os.remove(edit)
+        try:
+            os.link(video, edit)
+        except OSError:
+            shutil.copy2(video, edit)
+        self.jset(jid, status="done", progress=1, error="", clips=1, cost=round(cost, 4), note="", captionOnly=True,
+                  thumb=self.thumb(video, min(1.0, info["duration"] / 2), 200),
+                  info={"w": info["w"], "h": info["h"], "duration": round(info["duration"], 1)},
+                  changes=fixed["changes"][:100], flags=fixed["flags"][:50], doneAt=ST.now_ms())
+        try:
+            self.job_caption(cid, self.db.get("%s/%s" % (JOBS, cid)))
+        except Exception as e:  # noqa: the short is in; its captions can be tried again from the Caption page
+            self.jset(cid, status="failed", error=plain_error(e), progress=0, failedAt="caption")
+
     def cost(self, usage):
         u = usage or {}
         return u.get("in", 0) * PRICE_IN + u.get("out", 0) * PRICE_OUT
+
+    # ---------------------------------------------------------- small pictures and small copies
+    def thumb(self, video, t, width=120):
+        """One frame as a small JPEG, kept on the record so every page can show a picture. '' if it fails."""
+        try:
+            png = os.path.join(WORK, "work", "thumb-%d.png" % os.getpid())
+            subprocess.run([render.FFMPEG, "-y", "-v", "error", "-ss", "%.2f" % max(0, t), "-i", video, "-frames:v", "1",
+                            "-vf", "scale=%d:-2" % width, png], capture_output=True, timeout=90)
+            from PIL import Image
+            buf = io.BytesIO()
+            Image.open(png).convert("RGB").save(buf, "JPEG", quality=55)
+            os.remove(png)
+            return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+        except Exception:  # noqa
+            return ""
+
+    def hub_copy(self, jid, key, video, cdir, width=360, rate="700k"):
+        """A small copy of `video` in the hub's storage, so a computer that is not the studio Mac can
+        watch it. Returns its address, or '' in try-out mode or when it could not be stored."""
+        if self.mode == "local":
+            return ""
+        try:
+            small = os.path.join(cdir, "small-%s.mp4" % safe(key))
+            made = subprocess.run([render.FFMPEG, "-y", "-v", "error", "-i", video, "-vf", "scale=%d:-2" % width, "-c:v", "h264_videotoolbox",
+                                   "-b:v", rate, "-c:a", "aac_at", "-b:a", "96k", "-movflags", "+faststart", small], capture_output=True)
+            if made.returncode != 0 or not os.path.exists(small):
+                raise RuntimeError("the small copy could not be made")
+            name = shared._preview_name("ae-%s-%s" % (jid, key))
+            with open(small, "rb") as f:
+                req = urllib.request.Request("%s?uploadType=media&name=%s" % (shared.PREVIEW_BUCKET, name), data=f.read(), method="POST",
+                                             headers={"Authorization": "Firebase " + self.db.token(), "Content-Type": "video/mp4"})
+            with urllib.request.urlopen(req, timeout=600) as r:
+                tok = (json.load(r).get("downloadTokens") or "").split(",")[0]
+            os.remove(small)
+            return "%s/%s?alt=media&token=%s" % (shared.PREVIEW_BUCKET, name, tok) if tok else ""
+        except Exception as e:  # noqa: the video is still made; it can be watched at the studio Mac
+            log("no hub copy of %s %s: %s" % (jid, key, plain_error(e)))
+            return ""
+
+    def drop_copy(self, jid, key):
+        if self.mode != "local":
+            shared.preview_delete(self.db, "ae-%s-%s" % (jid, key))
+
+    # ---------------------------------------------------------- 2. clips: a small copy of each picked moment
+    def pick_copy(self, jid, job, video=None, duration=None):
+        """The picked moment with three seconds either side, small, so Clips can play it and the
+        start and end can be judged. Also the clip's picture."""
+        if not video:
+            vjob = self.db.get("%s/%s" % (JOBS, job["video"])) or {}
+            video, _ = self.source_file(job["video"], vjob)
+            duration = render.probe(video)["duration"]
+        a, b = [float(x) for x in job["range"]]
+        a0, b1 = max(0.0, a - 3), min(float(duration), b + 3)
+        cdir = os.path.join(WORK, "work", safe(jid))
+        os.makedirs(cdir, exist_ok=True)
+        out = os.path.join(cdir, "pick.mp4")
+        r = subprocess.run([render.FFMPEG, "-y", "-v", "error", "-ss", "%.3f" % a0, "-t", "%.3f" % (b1 - a0), "-i", video,
+                            "-vf", "scale='if(gt(iw,ih),640,360)':-2", "-c:v", "h264_videotoolbox", "-b:v", "900k",
+                            "-c:a", "aac_at", "-b:a", "96k", "-movflags", "+faststart", out], capture_output=True, text=True, timeout=900)
+        if r.returncode != 0 or not os.path.exists(out):
+            raise RuntimeError("The small copy of this moment could not be made.")
+        old = self.db.get("%s/%s" % (JOBS, jid)) or {}
+        url = ""
+        if self.mode != "local":
+            url = self.hub_copy(jid, "pick", out, cdir, 360, "700k")
+        self.jset(jid, pick={"from": round(a0, 2), "to": round(b1, 2)}, thumb=self.thumb(video, a + 1.0),
+                  copies=dict(old.get("copies") or {}, pick=url))
 
     # ---------------------------------------------------------- 3. edit: cut, title, graphics
     def clip_parts(self, jid, job):
@@ -488,33 +608,78 @@ class Runner:
             fh.write("\n--- %s %s %s\n%s\n%s" % (dt.datetime.now().isoformat(), cmd, spec_path, r.stdout[-6000:], r.stderr[-6000:]))
         return r
 
-    def job_edit(self, jid, job, rewrite=True):
+    def kind_of(self, job, brand):
+        """(format, look) for this clip: the clip type and look chosen on Edit, else the client's usual."""
+        req = job.get("request") or {}
+        fmt = "short" if job.get("format") == "short" else req.get("format") or job.get("format") or "full"
+        return fmt, (req.get("look") or brand["look"], req.get("variant") or brand["variant"], (req.get("tier") or brand["tier"]).lower())
+
+    def look_key(self, fmt, look):
+        return "captioned" if fmt != "full" else "full/" + "/".join(look)
+
+    def base_spec(self, video, words, cdir, fmt, rng, brand, req, out):
+        json.dump([[w["s"], w["e"], w["w"]] for w in words], open(os.path.join(cdir, "words.json"), "w"))
+        return {"source": video, "words": os.path.join(cdir, "words.json"), "format": fmt, "range": list(rng),
+                "tighten": req.get("tighten", True), "captions": False, "sparse": bool(req.get("sparse")), "out": out,
+                "brand": {"accent": brand["accent"], "warning": brand["warning"], "title1": brand["title1"], "title2": brand["title2"],
+                          "background": brand["background"], "title_font": self.font_file(brand["titleFont"]),
+                          "caption_font": self.font_file(brand["titleFont"]), "animation_font": self.font_file(brand["animationFont"])}}
+
+    def clip_words(self, words, made, a, b):
+        """Caption words in the clip's own time: only what was kept by the cuts."""
+        mine = [w for w in words if w["s"] >= a - 0.01 and (w["s"] + w["e"]) / 2 <= b]
+        ranges = made["ranges"]
+        cap = [{"w": w["w"], "s": round(map_time(max(w["s"], x), ranges), 3), "e": round(map_time(min(w["e"], y), ranges), 3),
+                **({"sp": w["sp"]} if w.get("sp") else {})}
+               for w in mine for x, y in ranges if x - 0.02 <= (w["s"] + w["e"]) / 2 <= y + 0.02][:4000]
+        return [dict(w, e=max(w["e"], w["s"] + 0.05)) for w in cap]
+
+    def job_strip(self, jid, job):
+        """Approved on Clips: cut the moment out of the long-form video, with the pauses tightened and
+        nothing drawn on it. This is the source the Edit page shows."""
+        self.step(jid, "stripping")
         video, words, _, cdir = self.clip_parts(jid, job)
-        ccfg, brand, req = self.client(job.get("client") or "general"), self.brand(job.get("client") or "general"), job.get("request") or {}
-        fmt = job.get("format") or "full"
-        look = (req.get("look") or brand["look"], req.get("variant") or brand["variant"], (req.get("tier") or brand["tier"]).lower())
+        brand, req = self.brand(job.get("client") or "general"), job.get("request") or {}
+        a, b = [float(x) for x in job["range"]]
+        if not [w for w in words if w["s"] >= a - 0.01 and (w["s"] + w["e"]) / 2 <= b]:
+            raise RuntimeError("There are no words between those two times. Check the clip's start and end.")
+        out = os.path.join(cdir, "strip.mp4")
+        spec = dict(self.base_spec(video, words, cdir, "full", (a, b), brand, req, out), graphics=[])
+        spec_path = os.path.join(cdir, "strip.json")
+        json.dump(spec, open(spec_path, "w"), indent=1)
+        r = self.reel("render", spec_path)
+        if not os.path.exists(out) or not os.path.exists(out + ".edit.json"):
+            raise RuntimeError("The clip could not be cut: %s" % ((r.stderr.strip().splitlines() or ["FFmpeg stopped"])[-1][:300]))
+        made = json.load(open(out + ".edit.json"))
+        self.db.set("%s/%s/data/words" % (JOBS, jid), {"words": self.clip_words(words, made, a, b), "breaks": [], "at": ST.now_ms()})
+        copies = dict(job.get("copies") or {}, src=self.hub_copy(jid, "src", out, cdir))
+        self.jset(jid, status="picked", todo="", progress=1, error="", seconds=round(made["duration"], 1), pieces=len(made["ranges"]),
+                  cuts=[round(y - x, 2) for x, y in made["ranges"]][:60], thumb=self.thumb(video, a + 1.0) or job.get("thumb") or "",
+                  copies=copies, strippedAt=ST.now_ms())
+        log("stripped %s" % job.get("name"))
+
+    def build(self, jid, job, cdir, rewrite=True, record=True, problems=None, extra_note=""):
+        """Cut the clip and draw its title and graphics (no captions yet). With record=False nothing
+        is saved on the clip: that is how a preview of the opening seconds is made."""
+        video, words, _, _ = self.clip_parts(jid, job)
+        os.makedirs(cdir, exist_ok=True)
+        ccfg, brand, req = self.client(job.get("client") or "general"), self.brand(job.get("client") or "general"), dict(job.get("request") or {})
+        fmt, look = self.kind_of(job, brand)
         if fmt == "full" and look not in READY_LOOKS:
             raise RuntimeError("The %s look at the %s tier is not built on the studio Mac yet. Clinical Flat, Light, Basic is." % (look[0], look[2]))
         a, b = [float(x) for x in job["range"]]
         mine = [w for w in words if w["s"] >= a - 0.01 and (w["s"] + w["e"]) / 2 <= b]
         if not mine:
             raise RuntimeError("There are no words between those two times. Check the clip's start and end.")
-        out_dir = os.path.join(WORK, "finished", safe(ccfg["name"]), time.strftime("%Y-%m-%d"))
-        os.makedirs(out_dir, exist_ok=True)
         edit_path = os.path.join(cdir, "edit.mp4")
-        json.dump([[w["s"], w["e"], w["w"]] for w in words], open(os.path.join(cdir, "words.json"), "w"))
-        spec = {"source": video, "words": os.path.join(cdir, "words.json"), "format": fmt, "range": [a, b],
-                "tighten": req.get("tighten", True), "captions": False, "sparse": bool(req.get("sparse")), "out": edit_path,
-                "brand": {"accent": brand["accent"], "warning": brand["warning"], "title1": brand["title1"], "title2": brand["title2"],
-                          "background": brand["background"], "title_font": self.font_file(brand["titleFont"]),
-                          "caption_font": self.font_file(brand["titleFont"]), "animation_font": self.font_file(brand["animationFont"])}}
+        spec = self.base_spec(video, words, cdir, fmt, (a, b), brand, req, edit_path)
         title = [t for t in (job.get("title") or []) if t]
         if title and (fmt == "captioned" or job.get("showTitle")):
             spec["title"] = title[:2]
         spec_path = os.path.join(cdir, "spec.json")
-        saved = self.db.get("%s/%s/data/spec" % (JOBS, jid)) or {}
+        saved = (self.db.get("%s/%s/data/spec" % (JOBS, jid)) or {}) if record else {}
         graphics = json.loads(saved["graphics"]) if saved.get("graphics") else []
-        cost, notes = float(job.get("cost") or 0), []
+        cost, notes = 0.0, []
 
         def check(g):
             """Write the spec and run the storyboard, which is the cheap check. Returns the problems found."""
@@ -524,35 +689,42 @@ class Runner:
                 return [(r.stderr.strip().splitlines() or ["the storyboard could not be drawn"])[-1][:300]]
             return [l.split(" - ", 1)[1] for l in r.stdout.splitlines() if "fix before showing it - " in l]
 
+        def keep(g):
+            if record:
+                self.db.set("%s/%s/data/spec" % (JOBS, jid), {"graphics": json.dumps(g), "at": ST.now_ms()})
+                self.save_storyboard(jid, edit_path + "_storyboard.png")
+
         fresh = fmt == "full" and (rewrite or not saved.get("graphics"))
         repaired = False
         if fmt == "full":
-            if rewrite or not saved.get("graphics"):
-                self.step(jid, "writing")
+            if fresh:
+                self.step(jid, "writing" if record else "previewing")
                 req = self.with_notes(req, job.get("client") or "general", brand)
-                graphics, usage = brain.write_edit(mine, req, brand, ccfg["name"], shared.claude_key())
+                if extra_note:
+                    req["notes"] = (req.get("notes") or "") + "\n" + extra_note
+                if problems and graphics:                       # a person's comments on the last version: do those, keep the rest
+                    graphics, usage = brain.write_edit(mine, req, brand, ccfg["name"], shared.claude_key(), None, graphics, comments=problems)
+                else:
+                    graphics, usage = brain.write_edit(mine, req, brand, ccfg["name"], shared.claude_key())
                 cost += self.cost(usage)
                 probs = check(graphics)
                 if probs:                                           # one more go with the problems spelled out
                     repaired = True
-                    self.step(jid, "writing", 0.6)
-                    graphics, usage = brain.write_edit(mine, req, brand, ccfg["name"], shared.claude_key(), probs, graphics)
+                    graphics, usage = brain.write_edit(mine, req, brand, ccfg["name"], shared.claude_key(), probs, graphics, comments=problems)
                     cost += self.cost(usage)
                     check(graphics)
             else:
-                self.step(jid, "writing", 0.8)
                 probs = check(graphics)
                 if probs and any("not found" in p or "unknown" in p for p in probs):
                     raise RuntimeError("The edit could not be drawn: %s" % probs[0])
         else:
             graphics = []
             check(graphics)
-        self.db.set("%s/%s/data/spec" % (JOBS, jid), {"graphics": json.dumps(graphics), "at": ST.now_ms()})
-        self.save_storyboard(jid, edit_path + "_storyboard.png")
+        keep(graphics)
 
-        self.step(jid, "rendering")
+        self.step(jid, "rendering" if record else "previewing", 0.3)
         r = self.reel("render", spec_path)
-        if fresh and not repaired and r.returncode == 1 and os.path.exists(os.path.join(edit_path + "_qa", "qa.json")):
+        if fresh and record and not repaired and not problems and r.returncode == 1 and os.path.exists(os.path.join(edit_path + "_qa", "qa.json")):
             probs = json.load(open(os.path.join(edit_path + "_qa", "qa.json"))).get("problems") or []
             if probs:                                               # the finished edit failed a check: one repair, then make it again
                 self.step(jid, "writing", 0.8)
@@ -561,8 +733,7 @@ class Runner:
                     cost += self.cost(usage)
                     if better and not any("not found" in p or "unknown" in p for p in check(better)):
                         graphics = better
-                        self.db.set("%s/%s/data/spec" % (JOBS, jid), {"graphics": json.dumps(graphics), "at": ST.now_ms()})
-                        self.save_storyboard(jid, edit_path + "_storyboard.png")
+                        keep(graphics)
                     else:
                         check(graphics)
                 except brain.BrainError as e:
@@ -579,23 +750,102 @@ class Runner:
             pass
         notes += [p for p in (qa.get("problems") or [])][:12]       # never hidden: shown on the clip for a person to judge
         made = json.load(open(edit_path + ".edit.json"))
-        # caption words in the clip's own time: only what was kept by the cuts
-        ranges = made["ranges"]
-        cap = [{"w": w["w"], "s": round(map_time(max(w["s"], x), ranges), 3), "e": round(map_time(min(w["e"], y), ranges), 3),
-                **({"sp": w["sp"]} if w.get("sp") else {})}
-               for w in mine for x, y in ranges if x - 0.02 <= (w["s"] + w["e"]) / 2 <= y + 0.02][:4000]
-        cap = [dict(w, e=max(w["e"], w["s"] + 0.05)) for w in cap]
-        self.db.set("%s/%s/data/words" % (JOBS, jid), {"words": cap, "breaks": [], "at": ST.now_ms()})
-        fields = {"cost": round(cost, 4), "qa": notes, "error": "", "edit": int(job.get("edit") or 0) + (0 if rewrite else 1),
-                  "graphics": len(graphics), "seconds": round(made["duration"], 1), "pieces": len(ranges),
-                  "cuts": [round(y - x, 2) for x, y in ranges][:60],
-                  "marks": [{"t0": round(g["t0"], 2), "t1": round(g["t1"], 2), "type": g["type"]} for g in made.get("graphics") or []][:40],
-                  "look": " · ".join(x.replace("-", " ").title() for x in look) if fmt == "full" else "Captioned Clip", "editedAt": ST.now_ms()}
-        if job.get("auto"):
-            self.jset(jid, status="queued", todo="caption", progress=0, **fields)
-        else:
-            self.jset(jid, status="edit-check", todo="", progress=1, **fields)
-        log("edited %s (%d graphics, %d QA notes)" % (job.get("name"), len(graphics), len(notes)))
+        return {"edit": edit_path, "graphics": graphics, "made": made, "cost": cost, "notes": notes, "fmt": fmt, "look": look,
+                "cap": self.clip_words(words, made, a, b), "client": ccfg, "brand": brand}
+
+    def burn(self, jid, ccfg, brand, edit_path, words, breaks, out_path, status):
+        """Draw the captions in the client's look, inside the safe sides. Returns (output, look name)."""
+        words, breaks = correct.tidy(words or [], breaks or [])
+        if not words:
+            raise RuntimeError("This clip has no words to caption.")
+        look = looks.merged(ccfg.get("look"))
+        look["waitForTitle"] = False
+        look["maxWidth"] = min(float(look.get("maxWidth") or SAFE_WIDTH), SAFE_WIDTH)      # captions stay inside the safe sides
+        if brand.get("captionPosition") not in (None, ""):
+            look["position"] = look["positionBars"] = float(brand["captionPosition"])
+        pages = layout.paginate(words, look, breaks)
+        res = render.burn(edit_path, pages, look, out_path, progress=lambda p: self.step(jid, status, p, force=False),
+                          log_path=os.path.join(DATA, "logs", "ffmpeg.log"))
+        return {"path": out_path, "name": os.path.basename(out_path), "w": res["w"], "h": res["h"],
+                "duration": round(res["duration"], 2), "pages": res["pages"], "size": os.path.getsize(out_path)}, look.get("name") or ccfg["name"]
+
+    def final_path(self, job, ccfg, fmt):
+        out_dir = os.path.join(WORK, "finished", safe(ccfg["name"]), time.strftime("%Y-%m-%d"))
+        os.makedirs(out_dir, exist_ok=True)
+        title = " ".join(t for t in (job.get("title") or []) if t) or (job.get("name") or "clip").rsplit("_", 1)[0]
+        name = "%s_%s" % (safe(title), {"full": "full edit", "short": "captioned"}.get(fmt, "caption clip"))
+        return os.path.join(out_dir, name + ".mp4"), name
+
+    def keep_version(self, jid, job, cdir, out_path, ver):
+        """Each render is kept as vN beside the work files, with a small copy for other computers.
+        Only the newest two small copies are kept in the hub's storage."""
+        shutil.copy2(out_path, os.path.join(cdir, "v%d.mp4" % ver))
+        copies = dict(job.get("copies") or {})
+        copies["v%d" % ver] = self.hub_copy(jid, "v%d" % ver, out_path, cdir, 540, "1500k")
+        for k in [k for k in copies if re.match(r"^v\d+$", k) and int(k[1:]) < ver - 1]:
+            self.drop_copy(jid, k)
+            copies.pop(k)
+        return copies
+
+    def said_near(self, jid, t):
+        cap = (self.db.get("%s/%s/data/words" % (JOBS, jid)) or {}).get("words") or []
+        near = [w["w"] for w in cap if t - 1.0 <= w["s"] <= t + 2.5]
+        return " ".join(near[:10])
+
+    def job_edit(self, jid, job, rewrite=True):
+        """Render: cut, title, graphics, then captions. The result is the next numbered version and
+        waits on the Edit page for review. Open comments go to Claude with the last version."""
+        cdir = os.path.join(WORK, "work", safe(jid))
+        comments = list(job.get("comments") or [])
+        todo = [c for c in comments if not c.get("fixedIn")]
+        problems = []
+        for c in todo:
+            said = self.said_near(jid, float(c.get("t") or 0))
+            problems.append("%s%s" % (c.get("text") or "", ' (left at the moment the speaker says "%s")' % said if said else ""))
+        B = self.build(jid, job, cdir, rewrite=rewrite, problems=problems if rewrite else None)
+        ccfg, brand, fmt, look = B["client"], B["brand"], B["fmt"], B["look"]
+        self.db.set("%s/%s/data/words" % (JOBS, jid), {"words": B["cap"], "breaks": [], "at": ST.now_ms()})
+        self.step(jid, "captioning")
+        out_path, name = self.final_path(job, ccfg, fmt)
+        old = (job.get("output") or {}).get("path")
+        output, look_name = self.burn(jid, ccfg, brand, B["edit"], B["cap"], [], out_path, "captioning")
+        if old and old != out_path and os.path.realpath(old).startswith(os.path.realpath(WORK)) and os.path.exists(old):
+            os.remove(old)
+        ver = int(job.get("ver") or 0) + 1
+        copies = self.keep_version(jid, job, cdir, out_path, ver)
+        made, shown = B["made"], " · ".join(x.replace("-", " ").title() for x in look) if fmt == "full" else "Caption clip"
+        versions = (job.get("versions") or [])[-19:] + [{"v": ver, "at": ST.now_ms(), "look": shown, "seconds": round(made["duration"], 1),
+                                                        "graphics": len(B["graphics"]), "fixed": len(todo)}]
+        self.jset(jid, status="edit-check", todo="", progress=1, error="", editOk=False, ver=ver, versions=versions, copies=copies,
+                  comments=[dict(c, fixedIn=ver) if not c.get("fixedIn") else c for c in comments][-60:],
+                  output=output, name=name, format=fmt, captionLook=look_name, readyAt=ST.now_ms(), editedAt=ST.now_ms(),
+                  cost=round(float(job.get("cost") or 0) + B["cost"], 4), qa=B["notes"], graphics=len(B["graphics"]),
+                  seconds=round(made["duration"], 1), pieces=len(made["ranges"]), cuts=[round(y - x, 2) for x, y in made["ranges"]][:60],
+                  marks=[{"t0": round(g["t0"], 2), "t1": round(g["t1"], 2), "type": g["type"]} for g in made.get("graphics") or []][:40],
+                  look=shown)
+        log("rendered %s v%d (%d graphics, %d QA notes)" % (name, ver, len(B["graphics"]), len(B["notes"])))
+
+    def job_preview(self, jid, job):
+        """The opening seconds of this clip in the look picked on Edit, as a real render, so the look
+        can be judged before a full render is spent on it."""
+        self.step(jid, "previewing")
+        a, b = [float(x) for x in job["range"]]
+        pdir = os.path.join(WORK, "work", safe(jid), "pv")
+        j2 = dict(job, range=[a, min(b, a + 7.0)])
+        back = "edit-check" if job.get("ver") else "picked"
+        try:
+            B = self.build(jid, j2, pdir, rewrite=True, record=False,
+                           extra_note="This is only the opening seconds of the clip, for a quick preview of the look. Write one or two graphics.")
+            out = os.path.join(pdir, "pv.mp4")
+            self.burn(jid, B["client"], B["brand"], B["edit"], B["cap"], [], out, "previewing")
+        except Exception as e:  # noqa: a preview that fails must not lose the clip's place
+            self.jset(jid, status=back, todo="", progress=1, pv={"key": "", "error": plain_error(e), "at": ST.now_ms()})
+            log("preview failed for %s: %s" % (job.get("name"), e))
+            return
+        copies = dict(job.get("copies") or {}, pv=self.hub_copy(jid, "pv", out, pdir))
+        self.jset(jid, status=back, todo="", progress=1, copies=copies, cost=round(float(job.get("cost") or 0) + B["cost"], 4),
+                  pv={"key": self.look_key(B["fmt"], B["look"]) + ("/t" if B["fmt"] != "full" or j2.get("showTitle") else ""), "at": ST.now_ms(), "seconds": round(B["made"]["duration"], 1)})
+        log("preview made for %s" % job.get("name"))
 
     def save_storyboard(self, jid, png):
         """A small JPEG of the storyboard sheet, kept on the record so any computer can see it."""
@@ -611,44 +861,27 @@ class Runner:
                 break
         self.db.set("%s/%s/data/storyboard" % (JOBS, jid), {"jpeg": base64.b64encode(buf.getvalue()).decode(), "at": ST.now_ms()})
 
-    # ---------------------------------------------------------- 4. caption: the Captioning Bot's engine, the client's look
+    # ---------------------------------------------------------- 4. caption: words changed by hand, drawn again on the same version
     def job_caption(self, jid, job):
         ccfg, brand = self.client(job.get("client") or "general"), self.brand(job.get("client") or "general")
         cdir = os.path.join(WORK, "work", safe(jid))
         edit_path = os.path.join(cdir, "edit.mp4")
         if not os.path.exists(edit_path):
-            raise RuntimeError("The edit is no longer on the studio Mac. Open the clip in Edit and press Make the edit again.")
+            raise RuntimeError("The edit is no longer on the studio Mac. Open the clip in Edit and render it again.")
         saved = self.db.get("%s/%s/data/words" % (JOBS, jid)) or {}
-        words, breaks = correct.tidy(saved.get("words") or [], saved.get("breaks") or [])
-        if not words:
-            raise RuntimeError("This clip has no words to caption.")
-        look = looks.merged(ccfg.get("look"))
-        look["waitForTitle"] = False
-        look["maxWidth"] = min(float(look.get("maxWidth") or SAFE_WIDTH), SAFE_WIDTH)      # captions stay inside the safe sides
-        if brand.get("captionPosition") not in (None, ""):
-            look["position"] = look["positionBars"] = float(brand["captionPosition"])
         self.step(jid, "captioning")
-        pages = layout.paginate(words, look, breaks)
-        out_dir = os.path.join(WORK, "finished", safe(ccfg["name"]), time.strftime("%Y-%m-%d"))
-        os.makedirs(out_dir, exist_ok=True)
+        fmt, _ = self.kind_of(job, brand)
+        out_path, name = self.final_path(job, ccfg, fmt)
         old = (job.get("output") or {}).get("path")
-        out_path = os.path.join(out_dir, safe(job.get("name") or jid) + ".mp4")
-        res = render.burn(edit_path, pages, look, out_path, progress=lambda p: self.step(jid, "captioning", p, force=False),
-                          log_path=os.path.join(DATA, "logs", "ffmpeg.log"))
+        output, look_name = self.burn(jid, ccfg, brand, edit_path, saved.get("words"), saved.get("breaks"), out_path, "captioning")
         if old and old != out_path and os.path.realpath(old).startswith(os.path.realpath(WORK)) and os.path.exists(old):
             os.remove(old)
-        output = {"path": out_path, "name": os.path.basename(out_path), "w": res["w"], "h": res["h"],
-                  "duration": round(res["duration"], 2), "pages": res["pages"], "size": os.path.getsize(out_path)}
-        notes = list(job.get("qa") or [])
-        if self.mode != "local":
-            try:
-                output["preview"] = shared.preview_put(self.db, "ae-" + jid, out_path, render.FFMPEG, cdir)
-            except Exception as e:  # noqa: the video is still made; it can be watched at the studio Mac
-                notes.append("The copy for watching in the hub could not be made (%s)." % plain_error(e))
-        nxt = "review"                                       # captions drawn: it waits on the Caption page for Approve
-        self.jset(jid, status=nxt, todo="", progress=1, output=output, qa=notes, error="", captionLook=look.get("name") or ccfg["name"],
+        ver = int(job.get("ver") or 0) or 1
+        copies = self.keep_version(jid, job, cdir, out_path, ver)
+        nxt = "review" if job.get("editOk") else "edit-check"
+        self.jset(jid, status=nxt, todo="", progress=1, output=output, name=name, error="", captionLook=look_name, ver=ver, copies=copies,
                   version=int(job.get("version") or 0) + 1, readyAt=ST.now_ms())
-        log("captioned %s -> %s" % (job.get("name"), nxt))
+        log("captions drawn again on %s -> %s" % (name, nxt))
 
     # ---------------------------------------------------------- 6. deliver: only ever after Approve
     def approved_file(self, job):
@@ -666,9 +899,10 @@ class Runner:
         self.step(jid, "sending")
         up = shared.frameio_upload(job["dest"], out["path"])
         out.update(frameioId=up["id"], url=up["url"])
-        if out.pop("preview", None) and self.mode != "local":
-            shared.preview_delete(self.db, "ae-" + jid)
-        self.jset(jid, status="delivered", todo="", progress=1, output=out, error="", deliveredAt=ST.now_ms())
+        out.pop("preview", None)
+        for k in list(job.get("copies") or {}):               # the small copies in the hub's storage are no longer needed
+            self.drop_copy(jid, k)
+        self.jset(jid, status="delivered", todo="", progress=1, output=out, error="", deliveredAt=ST.now_ms(), copies={})
         log("sent %s to Frame.io" % job.get("name"))
 
     def job_link(self, jid, job):
@@ -771,8 +1005,15 @@ def make_handler(runner):
         def video(self, jid, which):
             job = runner.db.get("%s/%s" % (JOBS, jid)) or {}
             path = (job.get("output") or {}).get("path") or ""
-            if which == "edit" or not path:
-                path = os.path.join(WORK, "work", safe(jid), "edit.mp4")
+            cdir = os.path.join(WORK, "work", safe(jid))
+            if which in ("pick", "strip"):
+                path = os.path.join(cdir, which + ".mp4")
+            elif which == "pv":
+                path = os.path.join(cdir, "pv", "pv.mp4")
+            elif re.match(r"^v\d+$", which):
+                path = os.path.join(cdir, which + ".mp4")
+            elif which == "edit" or not path:
+                path = os.path.join(cdir, "edit.mp4")
             if not os.path.realpath(path).startswith(os.path.realpath(WORK)) or not os.path.exists(path):
                 return self._send(404, {"error": "That video is not on the studio Mac any more."})
             size = os.path.getsize(path)

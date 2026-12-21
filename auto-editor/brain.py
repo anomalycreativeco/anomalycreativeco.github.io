@@ -295,7 +295,7 @@ def clean_graphics(raw, words):
     return out
 
 
-def write_edit(words, request, brand, client_name, api_key, problems=None, previous=None):
+def write_edit(words, request, brand, client_name, api_key, problems=None, previous=None, comments=None):
     """words: this clip's words in source time. Returns (graphics, usage)."""
     if not api_key:
         raise BrainError("There is no Claude key on the studio Mac, so the graphics could not be written. Captioned Clips still work.")
@@ -314,5 +314,11 @@ def write_edit(words, request, brand, client_name, api_key, problems=None, previ
     if problems:
         user += "\n\nYour last answer was checked and these problems were found. Fix every one and return the full list again:\n- %s\n\nYour last answer:\n%s" % (
             "\n- ".join(problems[:20]), json.dumps(previous or [])[:6000])
+    if comments:
+        user += ("\n\nA person on the team watched the last version of this edit and left the comments below. Their comments outrank "
+                 "every rule above, including how many graphics to use and how long the screen may go without one. Do exactly what "
+                 "they ask. Keep everything they did not mention as it was. Return the full list again.\n- %s" % "\n- ".join(comments[:20]))
+        if not problems:
+            user += "\n\nThe last version:\n%s" % json.dumps(previous or [])[:6000]
     data, usage = _ask(api_key, EDIT_SYSTEM + guide, user, EDIT_SCHEMA)
     return clean_graphics(data.get("graphics"), words), usage

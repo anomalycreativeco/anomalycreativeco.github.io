@@ -32,7 +32,7 @@ match /autoEditJobs/{job} {
   allow update: if isAutoEditStudio()
     && request.resource.data.diff(resource.data).affectedKeys()
          .hasOnly(['status', 'todo', 'progress', 'title', 'showTitle', 'range', 'seconds', 'request', 'dest', 'auto',
-                   'approvedBy', 'approvedAt', 'sentBack', 'pipelineTask', 'error', 'updatedAt'])
+                   'approvedBy', 'approvedAt', 'sentBack', 'pipelineTask', 'error', 'updatedAt', 'comments', 'editOk'])
     && request.resource.data.status in ['queued', 'suggested', 'skipped', 'edit-check', 'review', 'approved', 'done', 'failed']
     && (request.resource.data.status == resource.data.status
         || request.resource.data.status in ['queued', 'suggested', 'skipped', 'edit-check', 'review', 'approved'])
@@ -56,5 +56,5 @@ match /autoEditFeedback/{note} {
 // The studio Mac's heartbeat, its queue and any switches: owners write.
 match /autoEditSettings/{doc} {
   allow read: if isAutoEditStudio();
-  allow write: if isAutoEditOwner();
+  allow write: if isAutoEditOwner() || (isAutoEditStudio() && doc == 'rules');   // 'rules' holds the hook rules for every client, which the team edits
 }

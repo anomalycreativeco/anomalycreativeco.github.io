@@ -130,6 +130,31 @@ button.it{width:100%} .ell{overflow:hidden;text-overflow:ellipsis;white-space:no
 .dsep{width:1px;align-self:stretch;margin:8px 3px;background:var(--line-2)}
 @media(min-width:900px){.topbar{flex-wrap:nowrap}.topbar>*{flex-shrink:0}.topbar .crumb{flex-shrink:1}}
 @media(max-width:700px){.shell{padding:12px 12px 120px}.topbar{padding:8px 12px;gap:8px}.hidem,.appver{display:none}.grid2,.grid3{grid-template-columns:1fr}.list{max-width:none}.view{flex:1 1 100%;max-width:340px;margin:0 auto}.dock{width:calc(100% - 16px);gap:2px}.dk{min-width:0;flex:1 1 0;padding:6px 2px;font-size:10.5px}.dsep{margin:8px 1px}.words{line-height:2.2;font-size:14px}.dots{flex:1 1 100%}.chart span{font-size:9px}.mac span{display:none}}
+
+/* version 3 */
+.pickv{width:auto;max-width:420px;min-width:0;flex:0 1 420px;font-weight:600}
+.btn.sm{min-height:44px;padding:0 12px} .check.tight{min-height:0;text-transform:none;letter-spacing:0;font-size:13px}
+.lb{font-size:11px;letter-spacing:.09em;text-transform:uppercase;font-weight:700;color:var(--ink-2)}
+.seg{display:flex;border:1px solid var(--line-2);border-radius:8px;overflow:hidden} .seg.segw{width:320px;max-width:100%}
+.seg button{flex:1;min-height:44px;border:0;background:var(--paper);font-weight:600;padding:0 10px} .seg button+button{border-left:1px solid var(--line-2)} .seg button.on{background:var(--ink);color:#fff}
+.th{width:30px;height:53px;border-radius:4px;background:linear-gradient(170deg,#3a4441,#151918) center/cover;flex:none;display:inline-block} .th.wide{width:92px;height:52px;border-radius:6px}
+.h3{display:grid;grid-template-columns:250px 370px minmax(0,1fr);gap:14px;align-items:start}
+.e3{display:grid;grid-template-columns:290px minmax(0,1fr) 330px;gap:14px;align-items:start}
+@media(max-width:1100px){.h3,.e3{grid-template-columns:1fr}}
+.mons{display:flex;gap:16px;justify-content:center;flex-wrap:wrap} .mon{flex:0 1 250px;min-width:170px;display:flex;flex-direction:column;gap:6px;align-items:center;text-align:center} .mon .vw{width:100%}
+.view.wide{flex:0 1 270px;display:flex;flex-direction:column;gap:10px} .view .mon{flex:none}
+.vtag{position:absolute;left:8px;top:8px;background:rgba(0,0,0,.62);color:#fff;font-size:11px;font-weight:700;border-radius:5px;padding:2px 7px;z-index:2}
+.vw .stylepv{width:100%;height:100%;aspect-ratio:auto;border-radius:0;object-fit:cover}
+.vw.bars .bt1,.vw.bars .bt2{position:absolute;left:0;right:0;height:22%;background:#000;display:grid;place-items:center;text-align:center;padding:0 10%;font:700 13px var(--head)} .vw.bars{background:linear-gradient(170deg,#3a4441,#151918)} .vw.bars .bt1{top:0} .vw.bars .bt2{bottom:0;font:800 13px var(--sans)} .vw.bars b{color:#F7C531}
+.cm{padding:9px 11px;border-radius:8px;border:1px solid var(--line);background:#f7f9f8} .cm .mu{display:block}
+details.gfx{border:1px solid var(--line);border-radius:9px;padding:0 11px} details.gfx summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer} details.gfx[open]{padding-bottom:11px} details.gfx .it{margin-bottom:8px}
+.vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;flex-direction:initial}
+.vcard{display:flex;flex-direction:column;gap:3px;align-items:flex-start;text-align:left;padding:9px;border-radius:10px;border:1px solid var(--line);background:#f7f9f8;min-width:0} .vcard.on{border-color:var(--sage-800);background:var(--soft)} .vcard .th.wide{width:100%;height:auto;aspect-ratio:16/9} .vcard b{overflow-wrap:anywhere}
+.files .th.wide{width:64px;height:36px}
+.head .spacer{flex:1}
+.e3 .pb .fl{flex:none} .e3 .pb{gap:10px} .mon .lb{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st.ok{color:var(--done)}
+@media(max-width:700px){.pickv{flex:1 1 100%;max-width:none;order:9}}
 </style>
 </head>
 <body>
@@ -143,22 +168,21 @@ button.it{width:100%} .ell{overflow:hidden;text-overflow:ellipsis;white-space:no
 <div class="hidden" id="app">
   <header class="topbar">
     <a class="brand" href="#home" id="home" aria-label="Cody home"><span class="mk"><img src="logomark-white.png" alt=""></span><b>Cody</b></a>
-    <span class="crumb" id="crumb"></span>
+    <select class="in pickv" id="pick" aria-label="Client and long-form video"></select>
     <span class="appver" id="ver"></span>
     <span class="demo hidden" id="demoTag">Demo data</span>
     <span class="spacer"></span>
     <span class="mac" id="mac"><i></i><span id="macText">Studio Mac</span></span>
     <a class="btn" href="#clients">Client settings</a>
-    <a class="btn go" href="#new">New video</a>
     <button class="who" id="who" title="Sign out"></button>
   </header>
   <main class="shell"><div class="msg err" id="topMsg"></div><div class="head hidden" id="head"></div><div id="pane"></div></main>
-  <nav class="dock hidden" id="dock" aria-label="Pages"></nav>
+  <nav class="dock" id="dock" aria-label="Pages"></nav>
 </div>
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="2.0.0";
+const APP_VERSION="3.0.0";
 const P=new URLSearchParams(location.search);
 const ON_LOCALHOST=location.hostname==="localhost"||location.hostname==="127.0.0.1";
 const HELPER=ON_LOCALHOST&&location.port==="8772"?location.origin:"http://localhost:8772";     // the runner on the studio Mac
@@ -180,7 +204,7 @@ const base=n=>String(n||"").replace(/\.(mp4|mov|m4v)$/i,"");
 const icon=d=>`<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"></path></svg>`;
 
 let ME="", CLIENTS=[], BRANDS=[], JOBS=[], FEED=[], RUNNER=null, QUEUE=null, HELP=false, api=null, LISTING=null;
-let ROUTE={view:"home"}, SEL={}, TICK={}, MINE=localStorage.getItem("codyMine")==="1";
+let ROUTE={view:"home"}, SEL={}, TICK={}, CUR=localStorage.getItem("codyVideo")||"", HC=localStorage.getItem("codyHomeClient")||"", RULES=null;
 
 const LOOKS=[["clinical-flat","Clinical Flat"],["explainer","Explainer"],["signal","Signal"],["glass-lab","Glass Lab"],["3d-science","3D Science"]];
 const TIERS=[["basic","Basic"],["moderate","Moderate"],["premium","Premium"]];
@@ -244,48 +268,60 @@ function demoApi(){
   put(CLIENTS_COL+"/general",{name:"General",look:{name:"General",font:"Avenir Next Heavy",highlight:{color:"#F7C531"},position:70},frameio:{}});
   put(CLIENTS_COL+"/demo-clinic",{name:"Demo Clinic",about:"Sleep and longevity clinic",terms:["melatonin","circadian","REM"],heard:{"mela tonin":"melatonin"},look:{name:"Demo Clinic",font:"Avenir Next Heavy",highlight:{color:"#F7C531"},position:70},frameio:{source:"https://next.frame.io/project/demo/view/raw",output:"https://next.frame.io/project/demo/view/finals"}});
   put(CLIENTS_COL+"/demo-builder",{name:"Demo Builder",about:"Custom home builder",terms:["punch list","rough-in"],look:{name:"Demo Builder",font:"Futura Bold",highlight:{color:"#FFFFFF"},position:70},frameio:{}});
-  put(BRANDS_COL+"/demo-clinic",{accent:"#2A9D8F",warning:"#E76F51",title2:"#2A9D8F",favor:"One named topic, one mechanism, one fix",avoid:"Business and mindset talk"});
-  put(BRANDS_COL+"/demo-builder",{accent:"#C9A24A",warning:"#D0631E",title2:"#C9A24A",titleOn:true});
-  put(RUNNER_DOC,{at:t,version:"2.0.0",state:"idle",mode:"demo",mac:"Studio M3 (pretend)",connections:{claude:true,frameio:true,slack:true,hub:true},looks:["clinical-flat/light/basic"],fonts:["Inter Tight Bold","Avenir Next Heavy","Futura Bold"]});
-  const req={format:"full",clips:3,minLength:40,maxLength:65,look:"clinical-flat",variant:"light",tier:"basic"};
+  put(BRANDS_COL+"/demo-clinic",{accent:"#2A9D8F",warning:"#E76F51",title2:"#2A9D8F",favor:"One named topic, one mechanism, one fix",avoid:"Business and mindset talk",hooks:"Open on the mistake, then name the fix."});
+  put(BRANDS_COL+"/demo-builder",{accent:"#C9A24A",warning:"#D0631E",title2:"#C9A24A",titleOn:true,defaultFormat:"captioned"});
+  put("autoEditSettings/rules",{hooks:"The first line names the topic. No greetings."});
+  put(RUNNER_DOC,{at:t,version:"3.0.0",state:"idle",mode:"demo",mac:"Studio M3 (pretend)",connections:{claude:true,frameio:true,slack:true,hub:true},looks:["clinical-flat/light/basic"],fonts:["Inter Tight Bold","Avenir Next Heavy","Futura Bold"]});
+  const req={format:"full",clips:6,minLength:40,maxLength:65,look:"clinical-flat",variant:"light",tier:"basic"};
   const vid=(id,client,name,status,more)=>put(JOBS_COL+"/"+id,{kind:"video",client,name,status,progress:1,by:"demo@anomalycreativestudio.com",createdAt:t-3*day,request:req,source:{kind:"frameio"},...more});
   const clip=(id,client,video,n,title,status,more)=>{ const one=title.join(" ");
     put(JOBS_COL+"/"+id,{kind:"clip",client,video,n,title,titles:[one,"How to protect your sleep without quitting late work","How to get your energy back without more coffee"],name:one+"_full edit",format:"full",status,todo:"",progress:1,
-      range:[62+n*140,62+n*140+48],seconds:44.6,kindOf:"substance",hook:"Most people think sleep is the first thing to cut.",why:"Answers one viewer question, names the topic in the first line, and ends on a simple fix.",
-      showTitle:false,request:req,by:"demo@anomalycreativestudio.com",createdAt:t-3*day+n,look:"Clinical Flat · Light · Basic",graphics:G.length,pieces:5,cuts:[11.4,4,7.6,5.2,9.8],marks:G.map(g=>({t0:g.start,t1:g.start+g.dur,type:g.type})),cost:0.11,qa:[],...more});
+      range:[62+n*90,62+n*90+48],pick:{from:59+n*90,to:113+n*90},seconds:44.6,kindOf:"substance",hook:"Most people think sleep is the first thing to cut.",why:"Answers one viewer question, names the topic in the first line, and ends on a simple fix.",
+      showTitle:false,request:req,by:"demo@anomalycreativestudio.com",createdAt:t-3*day+n,pieces:5,cuts:[11.4,4,7.6,5.2,9.8],cost:0.11,qa:[],comments:[],...more});
     put(JOBS_COL+"/"+id+"/data/spec",{graphics:JSON.stringify(G)});
     put(JOBS_COL+"/"+id+"/data/words",{words:W("Most people think sleep is the first thing to cut. It is not. Your melatonin drops, and everything runs low. So protect your seven hours.",0.2),breaks:[]}); };
-  vid("v1","demo-clinic","Dr Lee sleep talk.mov","done",{clips:3,cost:0.03,info:{w:1080,h:1920,duration:612},changes:[{heard:"mela tonin",fixed:"melatonin",at:42},{heard:"sir cadian",fixed:"circadian",at:151},{heard:"rem",fixed:"REM",at:247}]});
+  const done=(ver,more)=>({ver,look:"Clinical Flat · Light · Basic",graphics:G.length,marks:G.map(g=>({t0:g.start,t1:g.start+g.dur,type:g.type})),versions:[...Array(ver)].map((_,i)=>({v:i+1,at:t-(ver-i)*40*min,look:"Clinical Flat · Light · Basic",seconds:44.6,graphics:4})),output:{name:"clip.mp4",duration:44.6},readyAt:t-30*min,...more});
+  vid("v1","demo-clinic","Dr Lee sleep talk.mov","done",{clips:6,cost:0.03,info:{w:1080,h:1920,duration:612},changes:[{heard:"mela tonin",fixed:"melatonin",at:42},{heard:"sir cadian",fixed:"circadian",at:151},{heard:"rem",fixed:"REM",at:247}]});
   vid("v2","demo-builder","Site walk Q&A.mp4","done",{clips:2,cost:0.02,info:{w:1080,h:1920,duration:760},createdAt:t-5*day});
-  vid("v3","demo-builder","Founder story.mp4","listening",{progress:0.4,createdAt:t-3*min,_do:"video",_steps:["listening","fixing","picking"],request:{...req,stops:true}});
-  clip("c1","demo-clinic","v1",1,["How to sleep seven hours","without feeling behind"],"edit-check",{});
-  clip("c2","demo-clinic","v1",2,["How to fix your energy","without more coffee"],"review",{output:{name:"clip2.mp4",duration:47.9},suggest:"explainer",suggestWhy:"it explains a body process",qa:["nothing on screen from 31.0s to 38.4s: add a graphic there (max 7s bare)"]});
-  clip("c3","demo-clinic","v1",3,["Seven Hours","Every Night"],"review",{output:{name:"clip3.mp4",duration:51.2},kindOf:"velocity"});
-  clip("c4","demo-builder","v2",1,["What A Punch List","Really Is"],"approved",{approvedBy:"demo@anomalycreativestudio.com",approvedAt:t-20*min,output:{name:"What A Punch List Really Is_full edit.mp4",duration:42.0}});
-  clip("c5","demo-builder","v2",2,["Framing Day","Explained"],"delivered",{approvedBy:"demo@anomalycreativestudio.com",approvedAt:t-50*min,deliveredAt:t-40*min,output:{name:"Framing Day Explained_full edit.mp4",duration:39.5,url:"https://next.frame.io/"}});
+  vid("v3","demo-builder","Founder story.mp4","listening",{progress:0.4,createdAt:t-3*min,_do:"video",_steps:["listening","fixing","picking"]});
+  clip("c1","demo-clinic","v1",1,["How to sleep seven hours","without feeling behind"],"picked",{});
+  clip("c2","demo-clinic","v1",2,["How to fix your energy","without more coffee"],"picked",{suggest:"explainer",suggestWhy:"it explains a body process"});
+  clip("c3","demo-clinic","v1",3,["How to wind down","without your phone"],"edit-check",done(2,{comments:[{id:"k1",v:1,t:9,text:"The list card covers his hands while he shows the routine. Move it later.",by:"daniel@anomalycreativestudio.com",at:t-70*min,fixedIn:2},{id:"k2",v:1,t:31,text:"Too many graphics in the back half.",by:"tyler@anomalycreativestudio.com",at:t-65*min,fixedIn:2}],qa:["nothing on screen from 31.0s to 38.4s: add a graphic there (max 7s bare)"]}));
+  clip("c4","demo-clinic","v1",4,["Seven Hours","Every Night"],"edit-check",done(1,{kindOf:"velocity"}));
+  clip("c5","demo-clinic","v1",5,["How to nap","without ruining tonight"],"review",done(1,{editOk:true}));
+  clip("c6","demo-clinic","v1",6,["How to wake up","without the snooze button"],"suggested",{});
+  clip("c7","demo-builder","v2",1,["What A Punch List","Really Is"],"approved",done(1,{editOk:true,approvedBy:"demo@anomalycreativestudio.com",approvedAt:t-20*min,output:{name:"What A Punch List Really Is_full edit.mp4",duration:42.0}}));
+  clip("c8","demo-builder","v2",2,["Framing Day","Explained"],"delivered",done(2,{editOk:true,approvedBy:"demo@anomalycreativestudio.com",approvedAt:t-50*min,deliveredAt:t-40*min,output:{name:"Framing Day Explained_full edit.mp4",duration:39.5,url:"https://next.frame.io/"}}));
   [5,6,4,7,9,8,8,10].forEach((n,w)=>{ for(let i=0;i<n;i++) put(JOBS_COL+"/old"+w+"_"+i,{kind:"clip",client:i%3?"demo-clinic":"demo-builder",video:"old",title:["Earlier clip"],status:"delivered",deliveredAt:t-(7-w)*7*day-i*3600000-3600000,createdAt:t-(7-w)*7*day-2*day,cost:0.1,seconds:45}); });
   put(FEED_COL+"/f1",{kind:"sendback",client:"demo-clinic",reasons:["Too many graphics"],note:"felt busy",at:t-2*day,by:"demo"});
-  put(FEED_COL+"/f2",{kind:"sendback",client:"demo-clinic",reasons:["Graphic is wrong"],note:"",at:t-4*day,by:"demo"});
+  put(FEED_COL+"/f2",{kind:"comment",client:"demo-clinic",reasons:["Comment on a render"],note:"Move the list card later",at:t-4*day,by:"demo"});
   put(FEED_COL+"/f3",{kind:"sendback",client:"demo-builder",reasons:["Too many graphics","A cut feels off"],note:"",at:t-6*day,by:"demo"});
   const col=c=>Object.keys(D).filter(k=>k.startsWith(c+"/")&&k.split("/").length===c.split("/").length+1).map(k=>({...D[k],id:k.split("/").pop()}));
   let cb=null, n=100; const push=()=>cb&&cb({clients:col(CLIENTS_COL),brands:col(BRANDS_COL),jobs:col(JOBS_COL),feed:col(FEED_COL),runner:D[RUNNER_DOC],queue:D[QUEUE_DOC]});
-  const PATH={video:["fetching","listening","fixing","picking"],edit:["writing","rendering"],render:["rendering"],caption:["captioning"],send:["sending"],link:["sending"],list:["listing"]};
-  const SECS={video:90,edit:120,render:60,caption:30,send:20,link:20,list:10};
+  const PATH={video:["fetching","listening","fixing","picking"],pick:["stripping"],strip:["stripping"],preview:["previewing"],edit:["writing","rendering","captioning"],render:["rendering","captioning"],caption:["captioning"],send:["sending"],link:["sending"],list:["listing"]};
+  const SECS={video:90,edit:150,render:90,caption:30,send:20,link:20,list:10,pick:10,strip:25,preview:60}, QK=["list","send","link","caption","pick","strip","preview"];
+  const what=j=>j.kind==="clip"?(j.todo||"edit"):j.kind;
   setInterval(()=>{ D[RUNNER_DOC].at=now();
     const all=col(JOBS_COL), busy=all.find(j=>j._steps&&j._steps.length);
-    const waiting=all.filter(j=>j.status==="queued").sort((a,b)=>(a.kind==="list"?0:1)-(b.kind==="list"?0:1)||a.createdAt-b.createdAt), next=busy||waiting[0];
-    let wait=busy?40:0; D[QUEUE_DOC]={at:now(),items:waiting.map(j=>{ const d=j.kind==="clip"?(j.todo||"edit"):j.kind, it={id:j.id,name:j.name,client:j.client,video:j.video||"",do:d,wait}; wait+=SECS[d]||60; return it; }),seconds:wait};
+    const waiting=all.filter(j=>j.status==="queued").sort((a,b)=>(QK.includes(what(a))?0:1)-(QK.includes(what(b))?0:1)||a.createdAt-b.createdAt), next=busy||waiting[0];
+    let wait=busy?40:0; D[QUEUE_DOC]={at:now(),items:waiting.map(j=>{ const d=what(j), it={id:j.id,name:j.name,client:j.client,video:j.video||"",do:d,wait}; wait+=SECS[d]||60; return it; }),seconds:wait};
     D[RUNNER_DOC].state=next?"working":"idle"; D[RUNNER_DOC].job=next?next.name:null;
     if(next){ const j=D[JOBS_COL+"/"+next.id];
-      if(!j._steps){ j._do=j.kind==="clip"?(j.todo||"edit"):j.kind; j._steps=[...PATH[j._do]]; j.progress=0; j.status=j._steps[0]; }
-      else if(j.progress<0.99) j.progress=Math.min(1,j.progress+0.34);
+      if(!j._steps){ j._do=what(j); j._steps=[...PATH[j._do]]; j.progress=0; j.status=j._steps[0]; }
+      else if(j.progress<0.99) j.progress=Math.min(1,j.progress+0.5);
       else { j._steps.shift(); j.progress=0;
         if(j._steps.length) j.status=j._steps[0];
-        else { delete j._steps; j.progress=1; const d=j._do;
+        else { delete j._steps; j.progress=1; const d=j._do, r=j.request||{}; j.updatedAt=now();
           if(d==="list"){ j.status="listed"; j.account="demo"; j.files=/youtu|vimeo/.test((j.folders||[""])[0])?[{id:j.folders[0],name:"Podcast episode 12.mp4",where:"YouTube · 48 min",link:j.folders[0]}]:["Interview A-cam.mov","Founder story.mp4","Office hours Q&A.mp4"].map((name,i)=>({id:"f"+i,name,size:(i+2)*4e8,where:"Demo project / RAW"})); }
-          else if(d==="video"){ j.status="done"; j.clips=j.request.clips||1; j.cost=0.03; j.info={w:1080,h:1920,duration:900}; for(let i=1;i<=j.clips;i++) clip("n"+(n++),j.client,next.id,i,[["How to start a project","without the delays"],["Fifteen Minutes","That Save Days"],["How to write a brief","without the rework"]][(i-1)%3],j.request.stops?"suggested":"queued",{todo:"edit",auto:!j.request.stops,createdAt:now()+i,format:j.request.format,request:j.request}); }
-          else if(d==="edit"||d==="render"){ if(j.auto){ j.status="queued"; j.todo="caption"; } else j.status="edit-check"; }
-          else if(d==="caption"){ j.status="review"; j.output={name:j.name+".mp4",duration:j.seconds}; }
+          else if(d==="video"){ j.status="done"; j.cost=0.03; j.info={w:1080,h:1920,duration:900};
+            if(r.captionOnly){ j.clips=1; j.captionOnly=true; clip("n"+(n++),j.client,next.id,1,[base(j.name),""],"review",{format:"short",editOk:true,ver:1,request:{},titles:[],hook:"",why:"",createdAt:now(),output:{name:base(j.name)+"_captioned.mp4",duration:38}}); }
+            else { j.clips=r.clips||1; for(let i=1;i<=j.clips;i++) clip("n"+(n++),j.client,next.id,i,[["How to start a project","without the delays"],["Fifteen Minutes","That Save Days"],["How to write a brief","without the rework"]][(i-1)%3],"suggested",{createdAt:now()+i,request:r}); } }
+          else if(d==="pick") j.status="suggested";
+          else if(d==="strip"){ j.status="picked"; j.strippedAt=now(); }
+          else if(d==="preview"){ j.status=j.ver?"edit-check":"picked"; j.pv={key:(r.format&&r.format!=="full"?"captioned":"full/"+[r.look,r.variant,r.tier].join("/"))+(r.format!=="full"||j.showTitle?"/t":""),at:now(),seconds:6.4}; }
+          else if(d==="edit"||d==="render"){ j.ver=(j.ver||0)+1; j.status="edit-check"; j.editOk=false; j.readyAt=now(); j.format=r.format||"full"; j.look=j.format==="full"?lookName(r.look)+" · Light · Basic":"Caption clip"; j.graphics=j.format==="full"?4:0;
+            j.marks=j.format==="full"?G.map(g=>({t0:g.start,t1:g.start+g.dur,type:g.type})):[]; j.versions=[...(j.versions||[]),{v:j.ver,at:now(),look:j.look,seconds:j.seconds,graphics:j.graphics}]; j.comments=(j.comments||[]).map(c=>c.fixedIn?c:{...c,fixedIn:j.ver}); j.output={name:j.name+".mp4",duration:j.seconds}; }
+          else if(d==="caption"){ j.status=j.editOk?"review":"edit-check"; j.readyAt=now(); }
           else if(d==="send"){ j.status="delivered"; j.deliveredAt=now(); j.output={...j.output,url:"https://next.frame.io/"}; }
           else if(d==="link"){ j.status="approved"; j.output={...j.output,download:"#demo-download"}; }
           if(j.status!=="queued") j.todo=""; } } }
@@ -296,21 +332,25 @@ function demoApi(){
 
 /* ───────── status, pages, routing ───────── */
 const STATUS={queued:["In line on the studio Mac",""],fetching:["Getting the video","go"],listening:["Listening","go"],fixing:["Checking the words","go"],picking:["Picking the moments","go"],done:["Clips picked","ok"],
-  listing:["Looking","go"],suggested:["Keep or skip","wait"],writing:["Writing the graphics","go"],rendering:["Cutting and animating","go"],"edit-check":["Edit ready to look at","wait"],
-  captioning:["Drawing captions","go"],review:["Ready to approve","wait"],approved:["Approved, not sent","wait"],sending:["Sending","go"],delivered:["Delivered","ok"],failed:["Could not be done","bad"],skipped:["Skipped",""]};
-const WORKING=["fetching","listening","fixing","picking","writing","rendering","captioning","sending","listing"];
-const NEEDS=["suggested","edit-check","review","approved"];
-const PAGES=[["ingest","Ingest","Bring a long-form video in and give it a client.","M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"],
-  ["clips","Clips","Choose which moments of the long-form video become clips.","M6 4v16M18 4v16M6 8h12M6 16h12M6 12h12"],
-  ["edit","Edit","Cuts and graphics for each clip.","M4 20h16M6 16l9-9 3 3-9 9H6v-3zM14 8l3 3"],
-  ["caption","Caption","Check the words on the finished clip, then approve it or send it back.","M4 6h16v10H9l-5 4V6zM8 10h8M8 13h5"],
+  listing:["Looking","go"],suggested:["Approve or skip","wait"],stripping:["Cutting the clip","go"],picked:["Not rendered yet","wait"],previewing:["Making a preview","go"],writing:["Writing the graphics","go"],rendering:["Cutting and animating","go"],"edit-check":["Ready to review","wait"],
+  captioning:["Drawing captions","go"],review:["Ready for the final check","wait"],approved:["Approved, not sent","wait"],sending:["Sending","go"],delivered:["Delivered","ok"],failed:["Could not be done","bad"],skipped:["Skipped",""]};
+const WORKING=["fetching","listening","fixing","picking","stripping","previewing","writing","rendering","captioning","sending","listing"];
+const NEEDS=["suggested","picked","edit-check","review","approved"];
+const PAGES=[["ingest","Ingest","Bring footage in and give it a client.","M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"],
+  ["clips","Clips","Set each clip's start and end, then approve it or skip it.","M6 4v16M18 4v16M6 8h12M6 16h12M6 12h12"],
+  ["edit","Edit","Pick the look, render, then review.","M4 20h16M6 16l9-9 3 3-9 9H6v-3zM14 8l3 3"],
+  ["caption","Caption","Check the words on the finished clip, then give the final approval.","M4 6h16v10H9l-5 4V6zM8 10h8M8 13h5"],
   ["deliver","Deliver","Download approved clips or send them to Frame.io.","M4 12l16-8-6 16-3-7-7-1z"]];
-function pageOf(j){ const s=j.status, todo=s==="failed"?j.failedAt:j.todo;
+const HOME_ICON="M4 11l8-7 8 7v8a1 1 0 01-1 1h-4v-6h-6v6H5a1 1 0 01-1-1v-8z";
+const isShort=j=>j.format==="short";
+const todoPage=(j,todo)=>todo==="pick"?"clips":todo==="caption"?(j.editOk?"caption":"edit"):todo==="send"||todo==="link"?"deliver":"edit";
+function pageOf(j){ const s=j.status;
   if(s==="suggested"||s==="skipped") return "clips";
-  if(s==="edit-check"||s==="writing"||s==="rendering") return "edit";
-  if(s==="review"||s==="captioning") return "caption";
+  if(["picked","stripping","previewing","writing","rendering","edit-check"].includes(s)) return "edit";
+  if(s==="captioning") return j.editOk?"caption":"edit";
+  if(s==="review") return "caption";
   if(s==="approved"||s==="delivered"||s==="sending") return "deliver";
-  return todo==="caption"?"caption":todo==="send"||todo==="link"?"deliver":"edit"; }
+  return todoPage(j,s==="failed"?j.failedAt:j.todo); }
 const clips=()=>JOBS.filter(j=>j.kind==="clip");
 const videos=()=>JOBS.filter(j=>j.kind==="video").sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
 const clipsOf=v=>clips().filter(c=>c.video===v).sort((a,b)=>(a.n||0)-(b.n||0));
@@ -318,95 +358,95 @@ const titleOf=j=>((j.title||[]).filter(Boolean).join(" ")||base(j.name)||"Clip")
 const upd=(id,data)=>api.set(JOBS_COL+"/"+id,{...data,updatedAt:now()},true).catch(e=>top(e.message));
 const top=t=>{ $("#topMsg").textContent=t||""; };
 const feedback=(kind,j,more)=>api.add(FEED_COL,{kind,client:j.client,clip:j.id,video:j.video||"",clipTitle:titleOf(j),look:j.look||"",by:ME,at:now(),...more}).catch(()=>{});
-function go(r){ ROUTE=r; const h=r.view==="video"?"v/"+r.id+"/"+(r.page||"edit"):r.view; if(location.hash.replace(/^#/,"")!==h) location.hash=h; LASTKEY=""; draw(true); window.scrollTo(0,0); }
+const VIEWS=["home","ingest","clips","edit","caption","deliver","clients"];
+function setCur(id){ CUR=id||""; localStorage.setItem("codyVideo",CUR); }
+function go(r){ ROUTE=r; const h=r.view+(CUR&&PAGES.some(p=>p[0]===r.view)?"/"+CUR:""); if(location.hash.replace(/^#/,"")!==h) location.hash=h; LASTKEY=""; draw(true); window.scrollTo(0,0); }
 function readHash(){ const h=location.hash.replace(/^#/,"").split("/");
-  ROUTE=h[0]==="v"&&h[1]?{view:"video",id:h[1],page:h[2]||"edit"}:h[0]==="clients"?{view:"clients"}:h[0]==="new"?{view:"new"}:{view:"home"}; }
+  if(h[0]==="v"&&h[1]){ setCur(h[1]); ROUTE={view:VIEWS.includes(h[2])?h[2]:"edit"}; return; }      // links from before version 3
+  ROUTE={view:h[0]==="new"?"ingest":VIEWS.includes(h[0])?h[0]:"home"}; if(h[1]&&PAGES.some(p=>p[0]===ROUTE.view)) setCur(h[1]); }
 window.addEventListener("hashchange",()=>{ readHash(); LASTKEY=""; draw(true); window.scrollTo(0,0); });
 
 /* ───────── shared pieces ───────── */
-const pill=j=>{ const [t,c]=STATUS[j.status]||[j.status,""]; return `<span class="pill ${c}">${esc(t)}</span>`; };
+const pill=j=>{ const [t,c]=STATUS[j.status]||[j.status,""]; return `<span class="pill ${c}">${esc(stateLine(j))}</span>`.replace("pill ","pill "+c+" "); };
 const bar=j=>WORKING.includes(j.status)?`<div class="bar"><i style="width:${Math.round((j.progress||0)*100)}%"></i></div>`:"";
 const waitOf=id=>{ const it=QUEUE&&(QUEUE.items||[]).find(x=>x.id===id); if(!it) return ""; const i=QUEUE.items.indexOf(it); return (i?["","2nd","3rd"][i]||(i+1)+"th":"Next")+" in line · "+mins(it.wait); };
-const stateLine=j=>j.status==="queued"?(waitOf(j.id)||"In line on the studio Mac"):j.status==="failed"?(j.error||"Could not be done"):(STATUS[j.status]||[j.status])[0];
-const stateCls=j=>j.status==="failed"?"err":NEEDS.includes(j.status)?"need":"";
-function vsrc(j,which){ const O=j.output||{}; if(which!=="edit"&&O.preview) return O.preview; return HELP?`${HELPER}/video?job=${j.id}&which=${which||"final"}&v=${(j.version||0)+"."+(j.edit||0)}`:""; }
-function viewer(j,which){ if(!j) return `<div class="vw"></div>`; const src=DEMO?"":vsrc(j,which), pos=((clientOf(j.client).look||{}).position)||70;
-  if(src) return `<div class="vw"><video src="${esc(src)}" controls playsinline preload="none"></video></div>`;
-  return `<div class="vw"><div class="safe"></div>${which==="edit"||DEMO?`<div class="vg">graphic</div>`:""}${which!=="edit"||DEMO?`<div class="vc" style="top:${pos}%">captions sit <b>here</b></div>`:""}<div class="vn">${DEMO?"Demo: no real video":"Watch this one at the studio Mac"}</div></div>`; }
-const styleOf=c=>{ const r=c.request||{}; return r.look?lookName(r.look)+" · "+((TIERS.find(t=>t[0]===r.tier)||TIERS[0])[1]):(c.look||""); };
-const clipList=(list,sel,extra,style)=>list.map(c=>`<div class="it sel${c.id===sel?" on":""}" data-clip="${c.id}">${extra?extra(c):""}<button class="plain" data-a="pick"><b>${esc(titleOf(c))}</b>${style?`<span class="mu">${esc(styleOf(c))}</span>`:""}<span class="st ${stateCls(c)}">${esc(stateLine(c))}</span>${bar(c)}</button></div>`).join("");
+function stateLine(j){ const s=j.status, v=j.ver>1?"Version "+j.ver+" ":"", up=t=>v?v+t:t[0].toUpperCase()+t.slice(1);
+  if(s==="queued") return waitOf(j.id)||"In line on the studio Mac";
+  if(s==="failed") return j.error||"Could not be done";
+  if(s==="edit-check") return up("ready to review");
+  if(s==="review") return up("ready for the final check");
+  if(s==="approved") return up("approved");
+  if(s==="rendering"||s==="writing") return j.ver?"Rendering version "+(j.ver+1):"Rendering";
+  return (STATUS[s]||[s])[0]; }
+const stateCls=j=>j.status==="failed"?"err":NEEDS.includes(j.status)?"need":j.status==="delivered"?"ok":"";
+const stateTag=j=>`<span class="tg ${stateCls(j)==="err"?"need":stateCls(j)}">${esc(stateLine(j))}</span>`;
+/* which: pick (the moment with 3 seconds either side), strip (the cut clip, nothing on it), pv (opening seconds in a look), v1 v2 … (a render), final */
+function vsrc(c,which){ if(DEMO||!c) return ""; const C=c.copies||{}, O=c.output||{};
+  if(HELP) return `${HELPER}/video?job=${c.id}&which=${which}&s=${(c.readyAt||0)+"."+(c.strippedAt||0)+"."+((c.pv||{}).at||0)+"."+((c.pick||{}).from||0)}`;
+  return which==="strip"?C.src||"":which==="final"?C["v"+(c.ver||1)]||O.preview||"":C[which]||""; }
+function mon(c,which,label,tag,note){ const s=vsrc(c,which);
+  return `<div class="mon"><span class="lb">${esc(label)}</span><div class="vw"${!s&&c&&c.thumb?` style="background-image:url(${c.thumb});background-size:cover;background-position:center"`:""}>${tag?`<span class="vtag">${esc(tag)}</span>`:""}${s?`<video src="${esc(s)}" controls playsinline preload="metadata" data-mon="${which}"></video>`:`<div class="vn">${esc(note||(DEMO?"Demo: no real video":"Watch this one at the studio Mac"))}</div>`}</div></div>`; }
+const th=(j,wide)=>`<span class="th${wide?" wide":""}"${j&&j.thumb?` style="background-image:url(${j.thumb})"`:""}></span>`;
+const typeName=f=>f==="short"?"Finished short":f==="full"?"Full edit":"Caption clip";
+const clipList=(list,sel)=>list.map(c=>`<div class="it sel${c.id===sel?" on":""}" data-clip="${c.id}">${th(c)}<button class="plain" data-a="pick"><b>${esc(titleOf(c))}</b><span class="st ${stateCls(c)}">${esc(stateLine(c))}</span>${bar(c)}</button></div>`).join("");
 const failBtn=j=>j&&j.status==="failed"?`<button class="btn" data-a="retry">Try again</button>`:"";
 const empty=t=>`<div class="empty">${t}</div>`;
+const needVideo=()=>empty(videos().length?"Pick a client and a long-form video at the top of the page.":"No videos yet. Bring one in on the Ingest page.");
 
-/* ───────── home: the summary ───────── */
+/* ───────── home: client, then long-form video, then everything made from it ───────── */
+function sumOf(v){ const cl=clipsOf(v.id); if(v.status!=="done") return stateLine(v);
+  const n=f=>cl.filter(f).length, parts=[[n(c=>c.status==="suggested"),"to approve"],[n(c=>c.status==="picked"),"to edit"],[n(c=>c.status==="edit-check"),"to review"],[n(c=>c.status==="review"),"for the final check"],[n(c=>c.status==="approved"),"approved"],[n(c=>c.status==="queued"||WORKING.includes(c.status)),"on the studio Mac"],[n(c=>c.status==="delivered"),"delivered"]].filter(p=>p[0]);
+  const all=cl.filter(c=>c.status!=="skipped").length;
+  return all+" clip"+(all===1?"":"s")+(parts.length?" · "+(parts.length===1&&parts[0][0]===all?"all "+parts[0][1]:parts.map(p=>p[0]+" "+p[1]).join(", ")):""); }
 function homeHtml(){
-  const cs=clips(), wk=7*86400000, t=now(), mine=x=>!MINE||x.by===ME;
-  const delivered=cs.filter(c=>c.status==="delivered"&&c.deliveredAt), thisW=delivered.filter(c=>t-c.deliveredAt<wk).length, lastW=delivered.filter(c=>t-c.deliveredAt>=wk&&t-c.deliveredAt<2*wk).length;
-  const need=cs.filter(c=>NEEDS.includes(c.status)&&mine(c)), oldest=need.reduce((m,c)=>Math.min(m,c.readyAt||c.updatedAt||c.createdAt||t),t);
-  const vids=videos().filter(v=>v.status!=="done"||clipsOf(v.id).some(c=>c.status!=="delivered"&&c.status!=="skipped"));
-  const month=delivered.filter(c=>t-c.deliveredAt<30*86400000), turn=month.map(c=>{ const v=JOBS.find(j=>j.id===c.video); return v&&v.createdAt?c.deliveredAt-v.createdAt:c.deliveredAt-(c.createdAt||c.deliveredAt); }).filter(x=>x>0);
-  const days=turn.length?(turn.reduce((a,b)=>a+b,0)/turn.length/86400000):0;
-  const mStart=new Date(); mStart.setDate(1); mStart.setHours(0,0,0,0);
-  const spent=JOBS.filter(j=>(j.createdAt||0)>=mStart.getTime()).reduce((a,j)=>a+(j.cost||0),0), mClips=cs.filter(c=>(c.createdAt||0)>=mStart.getTime()&&c.cost).length;
-  const weeks=[...Array(8)].map((_,i)=>{ const a=t-(8-i)*wk, b=a+wk; return {n:delivered.filter(c=>c.deliveredAt>=a&&c.deliveredAt<b).length,label:i===7?"This week":new Date(a+wk).toLocaleDateString("en-US",{month:"short",day:"numeric"})}; }), wmax=Math.max(1,...weeks.map(w=>w.n));
-  const stage=PAGES.map(([k,name])=>k==="ingest"?[name,videos().filter(v=>v.status!=="done"&&v.status!=="failed").length,false]:[name,cs.filter(c=>pageOf(c)===k&&c.status!=="delivered"&&c.status!=="skipped").length,cs.some(c=>pageOf(c)===k&&NEEDS.includes(c.status))]), smax=Math.max(1,...stage.map(s=>s[1]));
-  const byC={}; month.forEach(c=>{ byC[c.client]=(byC[c.client]||0)+1; }); const bc=Object.entries(byC).sort((a,b)=>b[1]-a[1]).slice(0,6), bmax=Math.max(1,...bc.map(b=>b[1]));
-  const why={}; FEED.filter(f=>f.kind==="sendback"&&t-(f.at||0)<30*86400000).forEach(f=>(f.reasons||[]).forEach(r=>{ why[r]=(why[r]||0)+1; })); const wy=Object.entries(why).sort((a,b)=>b[1]-a[1]).slice(0,5), ymax=Math.max(1,...wy.map(b=>b[1]));
-  const sentIds=new Set(FEED.filter(f=>f.kind==="sendback").map(f=>f.clip)), appr=cs.filter(c=>c.approvedAt&&t-c.approvedAt<30*86400000), first=appr.filter(c=>!sentIds.has(c.id)).length;
-  const prow=(name,n,max,color)=>`<div class="prow"><span>${esc(name)}</span><span class="pbar"><i style="width:${Math.round(n/max*100)}%;background:${color}"></i></span><b>${n}</b></div>`;
-  const q=(QUEUE&&QUEUE.items)||[];
-  return `<div class="kpis">
-    <div class="pn kp dark"><span>Clips delivered this week</span><b>${thisW}</b><span>${thisW>=lastW?(thisW-lastW)+" more than":(lastW-thisW)+" fewer than"} last week</span></div>
-    <div class="pn kp"><span>Waiting on ${MINE?"you":"a person"}</span><b class="${need.length?"need":""}">${need.length}</b><span>${need.length?"Oldest has waited "+ago(oldest).replace(" ago",""):"Nothing is waiting"}</span></div>
-    <div class="pn kp"><span>Long-form videos in progress</span><b>${vids.length}</b><span>${RUNNER&&RUNNER.state==="working"?"1 on the studio Mac now":"The studio Mac is free"}</span></div>
-    <div class="pn kp"><span>Raw to delivered</span><b>${days?days.toFixed(1)+" days":"n/a"}</b><span>Average over the last 30 days</span></div>
-    <div class="pn kp"><span>Claude cost this month</span><b>${money(spent)}</b><span>${mClips?"About "+Math.round(spent/mClips*100)+" cents a clip":"No clips yet this month"}</span></div></div>
-  <div class="cols"><section class="pn grow2"><div class="ph">Clips delivered each week</div><div class="chart" role="img" aria-label="Clips delivered in each of the last eight weeks">${weeks.map((w,i)=>`<div><b>${w.n}</b><i style="height:${Math.round(w.n/wmax*120)}px;background:${i===7?"#1c211f":"#92ABA7"}"></i><span>${esc(w.label)}</span></div>`).join("")}</div></section>
-    <section class="pn grow1"><div class="ph">Where clips are right now</div><div class="pb">${stage.map(s=>prow(s[0],s[1],smax,s[2]?"#d0631e":"#c1873a")).join("")}<span class="mu">Orange is waiting on a person.</span></div></section></div>
-  <div class="cols top"><section class="pn grow2"><div class="ph row">Long-form videos<span class="spacer"></span><button class="link" id="hMine">${MINE?"Show everyone's":"Show only mine"}</button></div>
-      ${vids.filter(mine).map(v=>{ const cl=clipsOf(v.id); return `<button class="vrow" data-v="${v.id}"><span class="vt"><b>${esc(base(v.name))}</b><span class="mu">${esc(clientOf(v.client).name)}${v.info?" · "+clock(v.info.duration):""} · ${v.status==="done"?cl.length+" clip"+(cl.length===1?"":"s"):esc(stateLine(v))}</span>${bar(v)}</span>
-        <span class="dots">${PAGES.map(([k,name])=>{ const n=k==="ingest"?(v.status==="done"?0:1):cl.filter(c=>pageOf(c)===k&&c.status!=="delivered"&&c.status!=="skipped").length, needs=cl.some(c=>pageOf(c)===k&&NEEDS.includes(c.status)); return `<span><i class="${n?(needs?"need":"busy"):""}">${n||""}</i><em class="${n?"on":""}">${name}</em></span>`; }).join("")}</span></button>`; }).join("")||empty("No videos in progress. Press New video to start one.")}</section>
-    <div class="grow1 stack"><section class="pn"><div class="ph">Needs ${MINE?"you":"a person"}</div>${need.slice(0,8).map(c=>`<button class="nrow" data-v="${c.video}" data-p="${pageOf(c)}" data-c="${c.id}"><span class="tg need">${PAGES.find(p=>p[0]===pageOf(c))[1]}</span><span><b>${esc(titleOf(c))}</b><span class="mu">${esc(base((JOBS.find(j=>j.id===c.video)||{}).name||""))}</span></span></button>`).join("")||`<div class="pb mu">Nothing is waiting.</div>`}</section>
-      <section class="pn"><div class="ph">Studio Mac queue${q.length?" · "+mins(QUEUE.seconds||0):""}</div>${q.slice(0,6).map((j,i)=>`<div class="nrow"><span class="num${i?"":" now"}">${i+1}</span><span><b>${esc(base(j.name))}</b><span class="mu">${esc(clientOf(j.client).name)} · ${esc({video:"listen and pick",edit:"edit",render:"re-make",caption:"captions",send:"send",link:"download link",list:"look up"}[j.do]||j.do)}</span></span><span class="mu">${i?mins(j.wait):"next"}</span></div>`).join("")||`<div class="pb mu">Nothing in line.</div>`}<div class="pb mu line">Clients take turns, so one client's big batch never blocks another's.</div></section>
-      <section class="pn"><div class="ph">Sent back, and why · last 30 days</div><div class="pb">${wy.map(b=>prow(b[0],b[1],ymax,"#d0631e")).join("")||`<span class="mu">Nothing has been sent back.</span>`}${appr.length?`<span class="mu">${first} of ${appr.length} approved clips were approved first time.</span>`:""}</div></section>
-      <section class="pn"><div class="ph">Delivered this month, by client</div><div class="pb">${bc.map(b=>prow(clientOf(b[0]).name,b[1],bmax,"#1c211f")).join("")||`<span class="mu">Nothing delivered yet this month.</span>`}</div></section></div></div>`;
+  const cs=clips(), wk=7*86400000, t=now(), vs=videos();
+  const thisW=cs.filter(c=>c.status==="delivered"&&c.deliveredAt&&t-c.deliveredAt<wk).length, need=cs.filter(c=>NEEDS.includes(c.status)).length, q=(QUEUE&&QUEUE.items)||[];
+  const ids=[...new Set(vs.map(v=>v.client||"general"))], needOf=k=>cs.filter(c=>c.client===k&&NEEDS.includes(c.status)).length;
+  ids.sort((a,b)=>needOf(b)-needOf(a)||clientOf(a).name.localeCompare(clientOf(b).name));
+  const cur=vs.find(v=>v.id===CUR); if(cur&&!HC) HC=cur.client||"general"; if(!ids.includes(HC)) HC=cur?cur.client:(ids[0]||"");
+  const mineV=vs.filter(v=>(v.client||"general")===HC), v=mineV.find(x=>x.id===CUR)||mineV[0]; if(v&&v.id!==CUR) setCur(v.id); const cl=v?clipsOf(v.id).filter(c=>c.status!=="skipped"):[];
+  const why={}; FEED.filter(f=>(f.kind==="sendback"||f.kind==="comment")&&t-(f.at||0)<30*86400000).forEach(f=>(f.reasons||[]).forEach(r=>{ why[r]=(why[r]||0)+1; })); const wy=Object.entries(why).sort((a,b)=>b[1]-a[1]).slice(0,5), ymax=Math.max(1,...wy.map(b=>b[1]));
+  return `<div class="head"><h2>Home</h2><span class="spacer"></span><span class="mu">This week: ${thisW} clip${thisW===1?"":"s"} delivered · ${need} waiting on a person · Studio Mac line: ${q.length?q.length+" job"+(q.length===1?"":"s")+", "+mins(QUEUE.seconds||0):"empty"}</span><a class="btn go" href="#ingest">New long-form video</a></div>
+  ${vs.length?`<div class="h3"><section class="pn"><div class="ph">Clients</div><div class="pb">${ids.map(k=>{ const n=needOf(k), nv=vs.filter(x=>(x.client||"general")===k).length; return `<button class="it sel${k===HC?" on":""}" data-hc="${esc(k)}"><span class="grow"><b>${esc(clientOf(k).name)}</b><span class="mu">${nv} long-form · ${n?n+" clip"+(n===1?" needs":"s need")+" you":"nothing waiting"}</span></span></button>`; }).join("")}</div></section>
+    <section class="pn"><div class="ph">${esc(clientOf(HC).name)} · long-form videos</div><div class="pb">${mineV.map(x=>`<button class="it sel${v&&x.id===v.id?" on":""}" data-hv="${x.id}">${th(x,true)}<span class="grow"><b>${esc(base(x.name))}</b><span class="mu">${x.info?clock(x.info.duration)+" · ":""}added ${new Date(x.createdAt||t).toLocaleDateString("en-US",{month:"short",day:"numeric"})}</span><span class="mu">${esc(sumOf(x))}</span>${bar(x)}</span></button>`).join("")}</div></section>
+    <section class="pn"><div class="ph">${v?esc(base(v.name))+" · everything made from it":"Clips"}</div><div class="pb">${cl.map(c=>{ const p=pageOf(c); return `<div class="it">${th(c)}<span class="grow"><b>${esc(titleOf(c))}</b><span class="mu">${esc([c.ver||isShort(c)?typeName(c.format):"",c.look&&c.format==="full"?c.look:"",c.seconds?clock(c.seconds):""].filter(Boolean).join(" · "))}</span>${bar(c)}</span>${stateTag(c)}<button class="btn sm" data-open="${c.id}" data-p="${p}">${PAGES.find(x=>x[0]===p)[1]}</button></div>`; }).join("")||`<div class="mu">${v?(v.status==="done"?"No clips were picked from this video.":esc(stateLine(v))+". Clips show up here when it is done."):""}</div>`}</div></section></div>
+  <div class="cols top"><section class="pn grow1"><div class="ph">Studio Mac line${q.length?" · "+mins(QUEUE.seconds||0):""}</div>${q.slice(0,6).map((j,i)=>`<div class="nrow"><span class="num${i?"":" now"}">${i+1}</span><span><b>${esc(base(j.name))}</b><span class="mu">${esc(clientOf(j.client).name)} · ${esc({video:"listen and pick",edit:"render",render:"render again",caption:"captions",send:"send",link:"download link",list:"look up",pick:"small copy",strip:"cut the clip",preview:"preview"}[j.do]||j.do)}</span></span><span class="mu">${i?mins(j.wait):"next"}</span></div>`).join("")||`<div class="pb mu">Nothing in line.</div>`}<div class="pb mu line">Clients take turns, so one client's big batch never blocks another's.</div></section>
+    <section class="pn grow1"><div class="ph">Comments and send-backs · last 30 days</div><div class="pb">${wy.map(b=>`<div class="prow"><span>${esc(b[0])}</span><span class="pbar"><i style="width:${Math.round(b[1]/ymax*100)}%;background:#d0631e"></i></span><b>${b[1]}</b></div>`).join("")||`<span class="mu">Nothing has been sent back.</span>`}<span class="mu">Each one is saved for its client and given to Claude on that client's next edit.</span></div></section></div>`
+  :empty(`No videos yet. <a href="#ingest">Bring one in on the Ingest page.</a>`)}`;
 }
 function homeWire(){
-  $("#hMine").onclick=()=>{ MINE=!MINE; localStorage.setItem("codyMine",MINE?"1":"0"); draw(true); };
-  $("#pane").querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{ const v=b.dataset.v, cl=clipsOf(v), need=cl.find(c=>NEEDS.includes(c.status)); if(b.dataset.c) SEL[v]=b.dataset.c;
-    go({view:"video",id:v,page:b.dataset.p||(need?pageOf(need):cl.length?"edit":"ingest")}); });
+  $("#pane").querySelectorAll("[data-hc]").forEach(b=>b.onclick=()=>{ HC=b.dataset.hc; localStorage.setItem("codyHomeClient",HC); const v=videos().find(x=>(x.client||"general")===HC); setCur(v?v.id:""); draw(true); });
+  $("#pane").querySelectorAll("[data-hv]").forEach(b=>b.onclick=()=>{ setCur(b.dataset.hv); draw(true); });
+  $("#pane").querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>{ const c=JOBS.find(j=>j.id===b.dataset.open); if(!c) return; setCur(c.video); SEL[c.video]=c.id; go({view:b.dataset.p}); });
 }
 
 /* ───────── ingest ───────── */
-let RUNMSG="", LINK="", FOUND=[], LOCALS=[], FORM={client:localStorage.getItem("codyClient")||"general",format:"",clips:3,length:"",stops:false,notes:""};
+let RUNMSG="", LINK="", FOUND=[], LOCALS=[], FORM={client:localStorage.getItem("codyClient")||"general",clips:3,length:"",shorts:false,notes:""};
 function ingestNewHtml(){
   const list=[...CLIENTS].sort((a,b)=>a.id==="general"?-1:b.id==="general"?1:(a.name||"").localeCompare(b.name||""));
   if(!list.some(c=>c.id===FORM.client)) FORM.client=(list[0]||{}).id||"general";
-  const b=brandOf(FORM.client), fmt=FORM.format||b.defaultFormat, len=FORM.length||b.clipLength, ok=fmt!=="full"||canBuild(b.look,b.variant,b.tier), n=FOUND.filter(f=>f.on).length+LOCALS.length, up=macUp();
+  const b=brandOf(FORM.client), len=FORM.length||b.clipLength, n=FOUND.filter(f=>f.on).length+LOCALS.length, up=macUp();
   return `<div class="cols top"><section class="pn grow1"><div class="ph">Bring footage in</div><div class="pb">
-      <button class="drop${HELP||DEMO?"":" off"}" id="iDrop">Drop long-form videos here<br><span class="mu">at the studio Mac</span></button><input type="file" id="iPick" accept="video/mp4,video/quicktime,.mp4,.mov,.m4v" multiple hidden>
+      <button class="drop${HELP||DEMO?"":" off"}" id="iDrop">Drop videos here<br><span class="mu">at the studio Mac</span></button><input type="file" id="iPick" accept="video/mp4,video/quicktime,.mp4,.mov,.m4v" multiple hidden>
       <label class="mu" for="iLink">${HELP||DEMO?"Or paste a link":"Paste a link"}</label><input class="in" id="iLink" value="${esc(LINK)}" placeholder="Paste a video or folder link">
       <div class="chips"><span class="tg">next.frame.io</span><span class="tg">f.io</span><span class="tg">YouTube</span></div>
       <button class="btn" id="iFind"${up?"":" disabled"}>Find videos</button><span class="msg" id="iMsg"></span>
       <div class="mu">The studio Mac fetches the video. Nothing downloads to your computer.</div></div></section>
     <section class="pn grow2"><div class="ph">This batch</div><div class="pb">
       <span class="mu">Client</span><div class="chips" id="iClients">${list.map(c=>`<button class="cl${c.id===FORM.client?" on":""}" data-id="${esc(c.id)}">${esc(c.name||c.id)}</button>`).join("")}</div>
-      ${FOUND.length||LOCALS.length?`<div class="files">${FOUND.map((f,i)=>`<label><input type="checkbox" data-i="${i}"${f.on?" checked":""}><span>${esc(f.name)}<em>${esc(f.where||"")}</em></span><small>${f.size?Math.round(f.size/1e6)+" MB":""}</small></label>`).join("")}${LOCALS.map(f=>`<label><input type="checkbox" checked disabled><span>${esc(f.file)}<em>Dropped on the studio Mac</em></span></label>`).join("")}</div>`:`<div class="mu">No videos added yet.</div>`}
-      <div class="grid3"><label class="fl"><span class="mu">Make</span><select class="in" id="iFormat">${[["full","Full Edits with graphics"],["captioned","Captioned Clips with a title"]].map(([k,t])=>`<option value="${k}"${k===fmt?" selected":""}>${t}</option>`).join("")}</select></label>
-        <label class="fl"><span class="mu">Clips per video, up to</span><select class="in" id="iClips">${[1,2,3,4,5,6,8,10,12].map(x=>`<option${x==FORM.clips?" selected":""}>${x}</option>`).join("")}</select></label>
+      ${FOUND.length||LOCALS.length?`<div class="files">${FOUND.map((f,i)=>`<label><input type="checkbox" data-i="${i}"${f.on?" checked":""}>${th(f,true)}<span>${esc(f.name)}<em>${esc(f.where||"")}</em></span><small>${f.size?Math.round(f.size/1e6)+" MB":""}</small></label>`).join("")}${LOCALS.map(f=>`<label><input type="checkbox" checked disabled>${th(null,true)}<span>${esc(f.file)}<em>Dropped on the studio Mac</em></span></label>`).join("")}</div>`:`<div class="mu">No videos added yet.</div>`}
+      <label class="check"><input type="checkbox" id="iShorts"${FORM.shorts?" checked":""}>These are finished shorts. Captions only.</label>
+      ${FORM.shorts?`<div class="mu">Each video skips Clips and Edit, gets ${esc(clientOf(FORM.client).name)}'s captions, and waits on the Caption page for a check.</div>`:`<div class="grid2"><label class="fl"><span class="mu">Clips per video, up to</span><select class="in" id="iClips">${[1,2,3,4,5,6,8,10,12].map(x=>`<option${x==FORM.clips?" selected":""}>${x}</option>`).join("")}</select></label>
         <label class="fl"><span class="mu">Length of each</span><select class="in" id="iLength">${[["20-40","20 to 40 seconds"],["40-65","45 to 60 seconds"],["60-90","60 to 90 seconds"]].map(([k,t])=>`<option value="${k}"${k===len?" selected":""}>${t}</option>`).join("")}</select></label></div>
-      <div class="it"><span class="tg">Style</span><span class="grow">${esc(lookName(b.look))} · ${esc(b.variant)} · ${esc(b.tier)}<span class="mu">${esc(clientOf(FORM.client).name)}'s usual style. Change it per clip on the Edit page.</span></span></div>
-      ${ok?"":`<div class="msg err">That style is not built on the studio Mac yet. Clinical Flat, Light, Basic is.</div>`}
-      <label class="fl"><span class="mu">Notes for this batch</span><input class="in" id="iNotes" value="${esc(FORM.notes)}" placeholder="Must include, avoid, a hook to look for"></label>
-      <label class="check"><input type="checkbox" id="iStops"${FORM.stops?" checked":""}>Stop on Clips and Edit for a look before going on</label>
-      <div class="row end"><span class="msg">${esc(RUNMSG)}</span><button class="btn go" id="iRun"${n&&ok?"":" disabled"}>${n?"Start "+n+" video"+(n===1?"":"s"):"Start"}</button></div></div></section></div>`;
+      <label class="fl"><span class="mu">Notes for this batch</span><input class="in" id="iNotes" value="${esc(FORM.notes)}" placeholder="Must include, avoid, a hook to look for"></label>`}
+      <div class="row end"><span class="msg">${esc(RUNMSG)}</span><button class="btn go" id="iRun"${n?"":" disabled"}>${n?(FORM.shorts?"Caption ":"Start ")+n+(FORM.shorts?" short":" video")+(n===1?"":"s"):"Start"}</button></div></div></section></div>`;
 }
 const say=(t,err)=>{ const m=$("#iMsg"); if(m){ m.textContent=t||""; m.className="msg"+(err?" err":""); } };
 function ingestNewWire(){
-  $("#iClients").onclick=e=>{ const b=e.target.closest("button"); if(b){ FORM.client=b.dataset.id; FORM.format=FORM.length=""; localStorage.setItem("codyClient",FORM.client); draw(true); } };
+  $("#iClients").onclick=e=>{ const b=e.target.closest("button"); if(b){ FORM.client=b.dataset.id; FORM.length=""; localStorage.setItem("codyClient",FORM.client); draw(true); } };
   $("#iLink").oninput=e=>{ LINK=e.target.value; };
-  $("#iFormat").onchange=e=>{ FORM.format=e.target.value; draw(true); }; $("#iClips").onchange=e=>{ FORM.clips=+e.target.value; }; $("#iLength").onchange=e=>{ FORM.length=e.target.value; };
-  $("#iNotes").oninput=e=>{ FORM.notes=e.target.value; }; $("#iStops").onchange=e=>{ FORM.stops=e.target.checked; };
+  $("#iShorts").onchange=e=>{ FORM.shorts=e.target.checked; draw(true); };
+  if($("#iClips")){ $("#iClips").onchange=e=>{ FORM.clips=+e.target.value; }; $("#iLength").onchange=e=>{ FORM.length=e.target.value; }; $("#iNotes").oninput=e=>{ FORM.notes=e.target.value; }; }
   const files=$(".files"); if(files) files.onchange=e=>{ const i=e.target.dataset.i; if(i!=null){ FOUND[+i].on=e.target.checked; draw(true); } };
   $("#iFind").onclick=async()=>{ const link=LINK.trim(); if(!/^https?:\/\//.test(link)) return say("Paste a link first.",true);
     say("Looking…"); LISTING=await api.add(JOBS_COL,{kind:"list",client:FORM.client,folders:[link],status:"queued",name:"Looking at a link",createdAt:now(),by:ME}); };
@@ -421,12 +461,12 @@ function ingestNewWire(){
   drop.addEventListener("dragleave",()=>drop.classList.remove("over"));
   drop.addEventListener("drop",e=>{ e.preventDefault(); drop.classList.remove("over"); take(e.dataTransfer.files); });
   $("#iRun").onclick=async()=>{ const b=brandOf(FORM.client), [lo,hi]=(FORM.length||b.clipLength).split("-").map(Number);
-    const request={format:FORM.format||b.defaultFormat,clips:FORM.clips,minLength:lo,maxLength:hi,look:b.look,variant:b.variant,tier:b.tier,notes:FORM.notes.trim(),stops:FORM.stops};
+    const request=FORM.shorts?{captionOnly:true}:{clips:FORM.clips,minLength:lo,maxLength:hi,look:b.look,variant:b.variant,tier:b.tier,notes:FORM.notes.trim()};
     const mk={kind:"video",client:FORM.client,status:"queued",progress:0,by:ME,request}; let k=0, first="";
     for(const f of FOUND.filter(f=>f.on)){ const id=await api.add(JOBS_COL,{...mk,name:f.name,createdAt:now()+(k++),source:f.link?{kind:"link",url:f.link}:{kind:"frameio",account:f.account,fileId:f.id,folder:f.folder||""}}); first=first||id; }
     for(const f of LOCALS){ const id=await api.add(JOBS_COL,{...mk,name:f.file,createdAt:now()+(k++),source:{kind:"local",batch:f.batch,file:f.file}}); first=first||id; }
-    FOUND=[]; LOCALS=[]; LINK=""; RUNMSG=k+" video"+(k===1?"":"s")+" in line. You can close this page.";
-    if(k===1) go({view:"video",id:first,page:"ingest"}); else go({view:"home"}); };
+    FOUND=[]; LOCALS=[]; LINK=""; RUNMSG=k+(FORM.shorts?" short":" video")+(k===1?"":"s")+" in line. You can close this page.";
+    if(first) setCur(first); draw(true); };
 }
 function takeListing(){
   const j=LISTING&&JOBS.find(x=>x.id===LISTING); if(!j) return;
@@ -436,13 +476,13 @@ function takeListing(){
   say(FOUND.length?"":"No videos were found there.");
 }
 function ingestHtml(v){
-  const b=brandOf(v.client), r=v.request||{}, t=v.pipelineTask;
-  return `<div class="cols top"><section class="pn grow2"><div class="ph">This video</div><div class="pb">
-      <div class="it"><span class="tg">File</span><span class="grow">${esc(v.name)}<span class="mu">${esc({frameio:"From Frame.io",link:"From a link",local:"Dropped on the studio Mac"}[(v.source||{}).kind]||"")}${v.info?" · "+clock(v.info.duration)+" · "+v.info.w+" by "+v.info.h:""}</span></span>${pill(v)}</div>${bar(v)}
+  const vs=videos(), t=v&&v.pipelineTask;
+  const grid=vs.length?`<section class="pn"><div class="ph">Already in Cody</div><div class="pb vgrid">${vs.slice(0,24).map(x=>`<button class="vcard${v&&x.id===v.id?" on":""}" data-hv="${x.id}">${th(x,true)}<b>${esc(base(x.name))}</b><span class="mu">${esc(clientOf(x.client).name)}${x.info?" · "+clock(x.info.duration):""}</span><span class="st ${stateCls(x)}">${esc(x.status==="done"?(x.captionOnly?"Finished short":sumOf(x).split(" · ")[0]):stateLine(x))}</span>${bar(x)}</button>`).join("")}</div></section>`:"";
+  if(!v) return ingestNewHtml()+grid;
+  return ingestNewHtml()+grid+`<div class="cols top"><section class="pn grow2"><div class="ph">${esc(base(v.name))}</div><div class="pb">
+      <div class="it">${th(v,true)}<span class="grow">${esc(v.name)}<span class="mu">${esc({frameio:"From Frame.io",link:"From a link",local:"Dropped on the studio Mac"}[(v.source||{}).kind]||"")}${v.info?" · "+clock(v.info.duration)+" · "+v.info.w+" by "+v.info.h:""}</span></span>${pill(v)}</div>${bar(v)}
       ${v.status==="failed"?`<div class="msg err">${esc(v.error||"")}</div><div class="row end"><button class="btn" id="vRetry">Try again</button></div>`:""}
       <div class="it"><span class="tg">Client</span><span class="grow">${esc(clientOf(v.client).name)}<span class="mu">Sets the caption look, the terms and the brand colors</span></span><a class="btn" href="#clients">Client settings</a></div>
-      <div class="it"><span class="tg">Make</span><span class="grow">${r.format==="captioned"?"Captioned Clips with a title":"Full Edits with graphics"}<span class="mu">Up to ${r.clips||1} clip${r.clips===1?"":"s"} · ${r.minLength||40} to ${r.maxLength||65} seconds each</span></span></div>
-      <div class="it"><span class="tg">Style</span><span class="grow">${esc(lookName(r.look||b.look))} · ${esc(r.variant||b.variant)} · ${esc(r.tier||b.tier)}</span></div>
       <div class="it"><span class="tg">Pipeline</span><span class="grow">${t?esc(t.label):"Not linked to a pipeline task"}<span class="mu">Read only. Cody never changes the pipeline.</span></span>${t?`<a class="btn" href="${PIPELINE_URL}" target="_blank" rel="noopener">Open the pipeline</a>`:""}<button class="btn" id="vTask">${t?"Change":"Link a task"}</button></div>
       <div id="vTasks"></div>
       ${v.slackNote?`<div class="it"><span class="tg">Slack</span><span class="grow">${esc(v.slackStatus||"")}</span></div>`:""}
@@ -450,8 +490,11 @@ function ingestHtml(v){
     <section class="pn grow1"><div class="ph">What it heard</div><div class="pb">${v.status==="done"?`<div class="mu">${(v.changes||[]).length} word${(v.changes||[]).length===1?"":"s"} fixed${v.cost?" · "+money(v.cost):""}</div>${(v.changes||[]).slice(0,8).map(c=>`<div class="it"><span class="grow">${esc(c.fixed)}<span class="mu">heard “${esc(c.heard)}”</span></span><span class="mu">${clock(c.at||0)}</span></div>`).join("")}${(v.flags||[]).slice(0,4).map(f=>`<div class="it"><span class="tg need">Listen</span><span class="grow">${esc(f.heard)}<span class="mu">${esc(f.note)}</span></span></div>`).join("")}${v.note?`<div class="mu">${esc(v.note)}</div>`:""}`:`<div class="mu">${esc(stateLine(v))}</div>`}</div></section></div>`;
 }
 function ingestWire(v){
+  ingestNewWire();
+  $("#pane").querySelectorAll("[data-hv]").forEach(b=>b.onclick=()=>{ setCur(b.dataset.hv); go({view:"ingest"}); });
+  if(!v) return;
   if($("#vRetry")) $("#vRetry").onclick=()=>upd(v.id,{status:"queued",error:"",progress:0});
-  if($("#vRemove")) $("#vRemove").onclick=()=>{ if(confirm("Remove "+v.name+" from Cody? Clips already made from it are kept.")){ api.del(JOBS_COL+"/"+v.id); go({view:"home"}); } };
+  if($("#vRemove")) $("#vRemove").onclick=()=>{ if(confirm("Remove "+v.name+" from Cody? Clips already made from it are kept.")){ api.del(JOBS_COL+"/"+v.id); setCur(""); go({view:"ingest"}); } };
   $("#vTask").onclick=async()=>{ const box=$("#vTasks"); box.innerHTML=`<div class="mu">Reading the pipeline…</div>`;
     try{ const ts=(await api.tasks()).filter(x=>!x.delivered).sort((a,b)=>String(a.dueDate||"").localeCompare(String(b.dueDate||""))).slice(0,300);
       box.innerHTML=ts.length?`<label class="fl"><span class="mu">Open pipeline tasks</span><select class="in" id="vPick"><option value="">Choose a task</option>${ts.map(x=>`<option value="${esc(x.id)}">${esc([x.clientAbbr,x.type,x.dueDate?"due "+x.dueDate:"",(x.notes||"").slice(0,60)].filter(Boolean).join(" · "))}</option>`).join("")}</select></label>`:`<div class="mu">${LOCAL?"The try-out copy cannot see the pipeline.":"No open pipeline tasks were found."}</div>`;
@@ -459,31 +502,45 @@ function ingestWire(v){
     }catch(e){ box.innerHTML=`<div class="msg err">The pipeline could not be read (${esc(e.code||e.message)}).</div>`; } };
 }
 
-/* ───────── clips ───────── */
+/* ───────── clips: start, end, approve. Nothing about the look. ───────── */
 function clipsHtml(v,list,c){
-  const dur=(v.info&&v.info.duration)||Math.max(60,...list.map(x=>x.range[1]));
-  if(!list.length) return empty(v.status==="done"?"No clips were picked from this video.":"Clips show up here once the video has been listened to.");
-  const cur=titleOf(c), opts=(c.titles&&c.titles.length?c.titles:[cur]);
-  return `<section class="pn"><div class="ph">The long-form video · ${clock(dur)}</div><div class="pb"><div class="longbar" role="img" aria-label="The whole video as a bar, with the picked moments marked">${list.map(x=>`<i class="${x.status==="skipped"?"off":""}${x.id===c.id?" on":""}" style="left:${(x.range[0]/dur*100).toFixed(2)}%;width:${Math.max(1.2,(x.range[1]-x.range[0])/dur*100).toFixed(2)}%">${x.n}</i>`).join("")}</div>
+  list=list.filter(x=>!isShort(x));
+  if(!list.length) return empty(v.captionOnly?"This is a finished short. It goes straight to Caption.":v.status==="done"?"No clips were picked from this video.":"Clips show up here once the video has been listened to.");
+  if(!list.includes(c)) c=list.find(x=>x.status==="suggested")||list[0];
+  const dur=(v.info&&v.info.duration)||Math.max(60,...list.map(x=>x.range[1])), open=list.filter(x=>x.status==="suggested").length, P=c.pick||{from:c.range[0],to:c.range[1]};
+  const busy=c.status==="queued"||WORKING.includes(c.status);
+  return `<section class="pn"><div class="ph row">The long-form video · ${clock(dur)}<span class="spacer"></span>${open>1?`<button class="link" id="cAll">Approve all ${open}</button>`:""}</div><div class="pb"><div class="longbar" role="img" aria-label="The whole video as a bar, with the picked moments marked">${list.map(x=>`<i class="${x.status==="skipped"?"off":""}${x.id===c.id?" on":""}" style="left:${Math.min(98.8,x.range[0]/dur*100).toFixed(2)}%;width:${Math.max(1.2,Math.min(100-x.range[0]/dur*100,(x.range[1]-x.range[0])/dur*100)).toFixed(2)}%">${x.n}</i>`).join("")}</div>
       <div class="ticks mu">${[0,.25,.5,.75,1].map(f=>`<span>${clock(dur*f)}</span>`).join("")}</div></div></section>
-    <div class="cols top"><section class="pn grow2"><div class="ph">Picked moments</div><div class="pb">${clipList(list,c.id,x=>`<span class="tg">Clip ${x.n}</span>`)}</div></section>
-    <section class="pn grow1" data-clip="${c.id}"><div class="ph">Clip ${c.n} · why it was picked</div><div class="pb">
+    <div class="cols top"><section class="pn list"><div class="ph">Picked moments</div><div class="pb">${list.map(x=>`<div class="it sel${x.id===c.id?" on":""}" data-clip="${x.id}">${th(x)}<button class="plain" data-a="pick"><b>${esc(titleOf(x))}</b><span class="mu">${clock(x.range[0])} to ${clock(x.range[1])}</span><span class="st ${x.status==="suggested"?"need":x.status==="skipped"?"":"ok"}">${x.status==="suggested"?"Approve or skip":x.status==="skipped"?"Skipped":pageOf(x)==="clips"?esc(stateLine(x)):"Approved"}</span>${pageOf(x)==="clips"?bar(x):""}</button></div>`).join("")}</div></section>
+    <section class="view wide" data-clip="${c.id}">${mon(c,"pick","Clip "+c.n+" · with 3 seconds either side")}
+      <div class="row" style="justify-content:center"><button class="btn" data-play="all">Play the clip</button><button class="btn" data-play="start">Play the start</button><button class="btn" data-play="end">Play the end</button></div></section>
+    <section class="pn grow2" data-clip="${c.id}"><div class="ph">Clip ${c.n} · why it was picked</div><div class="pb">
       <div class="chips">${c.kindOf?`<span class="tg">${c.kindOf==="velocity"?"Quotable moment":"Teaches one thing"}</span>`:""}<span class="tg">${clock(c.range[0])} to ${clock(c.range[1])}</span></div>
       ${c.hook?`<div class="quote">“${esc(c.hook)}”</div>`:""}<div class="mu big">${esc(c.why||"")}</div>
-      <b>On-screen title${opts.length>1?" · pick one":""}</b>
-      ${opts.length>1?opts.map(t=>`<label class="it sel${t===cur?" on":""}"><input type="radio" name="ttl" value="${esc(t)}"${t===cur?" checked":""}><span>${esc(t)}</span></label>`).join(""):""}
-      <input class="in" id="cTitle" value="${esc(cur)}" aria-label="Title, 10 words or fewer">
-      <label class="check"><input type="checkbox" id="cShow"${c.showTitle||c.format==="captioned"?" checked":""}${c.format==="captioned"?" disabled":""}>Show the title on screen for the opening seconds</label>
-      <div class="grid2"><label class="fl"><span class="mu">Start (seconds)</span><input class="in" id="cA" type="number" step="0.1" value="${c.range[0]}"></label><label class="fl"><span class="mu">End (seconds)</span><input class="in" id="cB" type="number" step="0.1" value="${c.range[1]}"></label></div>
-      <div class="row end">${c.status==="skipped"?`<button class="btn" data-a="unskip">Bring it back</button>`:`<button class="btn" data-a="skip">Skip this clip</button>`}${c.status==="suggested"?`<button class="btn go" data-a="keep">Keep and edit</button>`:c.status!=="skipped"?`<button class="btn" data-a="savecut">Save and make it again</button>`:""}</div></div></section></div>`;
+      <div class="grid2"><label class="fl"><span class="mu">Start (seconds into the long-form)</span><span class="row nowrap"><button class="btn sm" data-nudge="cA" data-by="-0.5" aria-label="Start half a second earlier">−</button><input class="in" id="cA" type="number" step="0.1" value="${c.range[0]}"><button class="btn sm" data-nudge="cA" data-by="0.5" aria-label="Start half a second later">+</button></span></label>
+        <label class="fl"><span class="mu">End</span><span class="row nowrap"><button class="btn sm" data-nudge="cB" data-by="-0.5" aria-label="End half a second earlier">−</button><input class="in" id="cB" type="number" step="0.1" value="${c.range[1]}"><button class="btn sm" data-nudge="cB" data-by="0.5" aria-label="End half a second later">+</button></span></label></div>
+      <div class="mu">The player holds ${clock(P.from)} to ${clock(P.to)}. Move a time further than that and save it to get a new copy to watch.</div>
+      ${c.status==="failed"?`<div class="msg err">${esc(c.error||"")}</div>`:""}
+      <div class="row end">${failBtn(c)}${c.status==="skipped"?`<button class="btn" data-a="unskip">Bring it back</button>`:busy?"":`<button class="btn" data-a="skip">Skip this clip</button><button class="btn" data-a="savecut" id="cSave" disabled>${c.status==="suggested"?"Save the new times":"Save and cut it again"}</button>`}${c.status==="suggested"?`<button class="btn go" data-a="approveclip">Approve clip</button>`:""}</div>
+      ${!busy&&pageOf(c)!=="clips"?`<div class="mu">Approved. Changing its times cuts it again and sends it back to the start of Edit.</div>`:""}</div></section></div>`;
+}
+function clipTimes(){ const a=+$("#cA").value, b=+$("#cB").value; return b>a?{range:[+a.toFixed(2),+b.toFixed(2)],seconds:+(b-a).toFixed(1)}:{}; }
+function clipsWire(v,list,c){
+  list=list.filter(x=>!isShort(x)); if(!list.length) return; if(!list.includes(c)) c=list.find(x=>x.status==="suggested")||list[0];
+  const vid=$("#pane video"), P=c.pick||{from:c.range[0]}, A=()=>(+$("#cA").value||c.range[0])-P.from, B=()=>(+$("#cB").value||c.range[1])-P.from; let stop=0;
+  if(vid){ vid.addEventListener("loadedmetadata",()=>{ vid.currentTime=Math.max(0,A()); });
+    vid.addEventListener("timeupdate",()=>{ if(stop&&vid.currentTime>=stop){ vid.pause(); stop=0; } }); }
+  $("#pane").querySelectorAll("[data-play]").forEach(b=>b.onclick=()=>{ if(!vid) return; const k=b.dataset.play, a=Math.max(0,A()), e=B();
+    vid.currentTime=k==="end"?Math.max(a,e-3):a; stop=k==="start"?Math.min(e,a+3):e; vid.play().catch(()=>{}); });
+  const dirty=()=>{ const s=$("#cSave"); if(s) s.disabled=+$("#cA").value===c.range[0]&&+$("#cB").value===c.range[1]; };
+  $("#cA").oninput=$("#cB").oninput=dirty;
+  $("#pane").querySelectorAll("[data-nudge]").forEach(b=>b.onclick=()=>{ const i=$("#"+b.dataset.nudge); i.value=Math.max(0,+(+i.value+ +b.dataset.by).toFixed(2)); dirty(); });
+  if($("#cAll")) $("#cAll").onclick=()=>list.filter(x=>x.status==="suggested").forEach(x=>upd(x.id,{status:"queued",todo:"strip",progress:0}));
 }
 const two=t=>{ const w=String(t||"").trim().split(/\s+/); if(w.length<2) return [w[0]||"",""]; let best=1,d=1e9; for(let k=1;k<w.length;k++){ const x=Math.abs(w.slice(0,k).join(" ").length-w.slice(k).join(" ").length); if(x<d){ d=x; best=k; } } return [w.slice(0,best).join(" "),w.slice(best).join(" ")]; };
-function clipFields(){ const a=+$("#cA").value, b=+$("#cB").value, t=$("#cTitle").value.trim().split(/\s+/).slice(0,10).join(" ");
-  return {title:two(t),showTitle:$("#cShow").checked,...(b>a?{range:[a,b],seconds:+(b-a).toFixed(1)}:{})}; }
-function clipsWire(){ $("#pane").querySelectorAll("input[name=ttl]").forEach(r=>r.onchange=()=>{ $("#cTitle").value=r.value; }); }
 
-/* ───────── edit ───────── */
-let SPEC={}, WORDS={}, PV={};
+/* ───────── edit: set up (clip type, look, render), then review (comments, versions, approve) ───────── */
+let SPEC={}, WORDS={}, DR={}, EMODE={}, LEFT={};
 async function loadClip(c){ if(!c) return; const key=c.id+":"+(c.editedAt||0)+":"+(c.readyAt||0);
   if(SPEC[c.id]&&SPEC[c.id].key.startsWith(key)) return;
   SPEC[c.id]={key,g:null}; const [s,w]=await Promise.all([api.get(JOBS_COL+"/"+c.id+"/data/spec"),api.get(JOBS_COL+"/"+c.id+"/data/words")]);
@@ -491,64 +548,115 @@ async function loadClip(c){ if(!c) return; const key=c.id+":"+(c.editedAt||0)+":
   SPEC[c.id]={key,g,orig:JSON.stringify(g)}; WORDS[c.id]={key,words:(w.words||[]).map(x=>({...x}))}; LASTKEY=""; draw(true); }
 const gKey=g=>["text","title","label","wrong","left","name"].find(k=>g[k]);
 const gText=g=>g[gKey(g)]||(g.items||[]).map(i=>["chips","count"].includes(g.type)?i[1]:i[0]).join(", ")||"";
+function draftOf(c){ const b=brandOf(c.client), r=c.request||{};
+  return DR[c.id]||(DR[c.id]={format:r.format||(c.format&&c.ver?c.format:"")||b.defaultFormat||"full",look:r.look||b.look,variant:r.variant||b.variant,tier:r.tier||b.tier,amt:r.graphics||"",title:titleOf(c),showTitle:!!c.showTitle}); }
+const builtD=d=>d.format!=="full"||canBuild(d.look,d.variant,d.tier);
+const keyOfD=d=>(d.format!=="full"?"captioned":"full/"+[d.look,d.variant,d.tier].join("/"))+(d.format!=="full"||d.showTitle?"/t":"");
+const lookOfD=d=>d.format!=="full"?"Title and captions":lookName(d.look)+" · "+(d.variant==="dark"?"Dark":"Light")+" · "+(TIERS.find(t=>t[0]===d.tier)||TIERS[0])[1];
+const fieldsOfD=(c,d)=>({request:{...(c.request||{}),format:d.format,look:d.look,variant:d.variant,tier:d.tier,graphics:d.amt},title:two(d.title.trim().split(/\s+/).slice(0,10).join(" ")||titleOf(c)),showTitle:d.format!=="full"||d.showTitle});
+const editLive=list=>list.filter(x=>!isShort(x)&&!["suggested","skipped"].includes(x.status)&&!(x.status==="queued"&&x.todo==="pick")&&!(x.status==="failed"&&x.failedAt==="pick"));
+const canRender=x=>["picked","edit-check","failed"].includes(x.status);
+function timeline(c){ const dur=c.seconds||1, cuts=c.cuts||[], marks=c.ver?(c.marks||[]):[];
+  return `<div class="tl"><span class="mu">Graphics</span><div class="track">${marks.map(m=>`<i style="left:${(m.t0/dur*100).toFixed(2)}%;width:${Math.max(1,(m.t1-m.t0)/dur*100).toFixed(2)}%" title="${esc(m.type)}"></i>`).join("")}</div>
+      <span class="mu">Cuts</span><div class="cuts">${(cuts.length?cuts:[dur]).map(x=>`<i style="flex:${x}"></i>`).join("")}</div><span class="mu">Voice</span><div class="voice"></div></div>`; }
 function editHtml(v,list,c){
-  const live=list.filter(x=>x.status!=="skipped"&&x.status!=="suggested"); if(!live.length) return empty("No clips are being edited yet. Keep a clip on the Clips page first.");
-  if(!live.includes(c)) c=live[0];
-  const tk=TICK[v.id]||(TICK[v.id]=new Set(live.filter(x=>x.status==="edit-check").map(x=>x.id))), nT=live.filter(x=>tk.has(x.id)).length, b=brandOf(v.client), r=c.request||{};
-  const pv=PV[v.id]||(PV[v.id]={look:r.look||b.look,tier:r.tier||b.tier,amt:"",show:false}), built=canBuild(pv.look,b.variant,pv.tier);
-  const S=SPEC[c.id], dur=c.seconds||1, cuts=c.cuts||[], marks=c.marks||[];
-  return `<section class="pn"><div class="pb batch"><label class="check strong"><input type="checkbox" id="eAll"${nT===live.length?" checked":""}>Select all ${live.length} clip${live.length===1?"":"s"}</label>
-      <label class="fl"><span class="mu">Style</span><select class="in" id="eLook">${LOOKS.map(l=>`<option value="${l[0]}"${l[0]===pv.look?" selected":""}>${l[1]}${canBuild(l[0],b.variant,"basic")?" · about 2 min a clip":" · not built yet"}</option>`).join("")}</select></label>
-      <label class="fl sm"><span class="mu">Tier</span><select class="in" id="eTier">${TIERS.map(t=>`<option value="${t[0]}"${t[0]===pv.tier?" selected":""}>${t[1]}${canBuild(pv.look,b.variant,t[0])?"":" · not built yet"}</option>`).join("")}</select></label>
-      <label class="fl sm"><span class="mu">Graphics</span><select class="in" id="eAmt">${[["","Usual amount"],["5 or fewer","Only a few"],["as many as fit","As many as fit"]].map(o=>`<option value="${o[0]}"${o[0]===pv.amt?" selected":""}>${o[1]}</option>`).join("")}</select></label>
-      <button class="btn" id="ePvBtn" aria-expanded="${pv.show}">${pv.show?"Hide the example":"See an example"}</button>
-      <button class="btn go" id="eApply"${nT&&built?"":" disabled"}>${!built?"This style is not built yet":nT?"Apply to "+nT+" clip"+(nT===1?"":"s")+" and queue":"Pick clips first"}</button>
-      <span class="mu wide">Starts from ${esc(clientOf(v.client).name)}'s usual style. Queued clips keep working with the page closed${RUNNER&&RUNNER.connections&&RUNNER.connections.slack?", and Slack tells you when they are ready":""}.</span>
-      ${pv.show?`<div class="pvwrap wide"><video class="stylepv" src="${esc(exampleOf(pv.look,b.variant,pv.tier))}" muted loop autoplay playsinline preload="metadata" aria-label="Example of ${esc(lookName(pv.look))} at ${esc(pv.tier)}"></video><span><b>${esc(lookName(pv.look))} · ${esc((TIERS.find(t=>t[0]===pv.tier)||TIERS[0])[1])}</b><span class="mu">An 8 second example made in code. Your clip uses ${esc(clientOf(v.client).name)}'s colors and fonts, not these.</span></span></div>`:""}</div></section>
-    <div class="cols top"><section class="pn list"><div class="ph">Clips</div><div class="pb">${clipList(live,c.id,x=>`<input type="checkbox" data-tick="${x.id}"${tk.has(x.id)?" checked":""} aria-label="Pick ${esc(titleOf(x))}">`,true)}${live.filter(x=>x.suggest&&x.suggest!==((x.request||{}).look||b.look)).map(x=>`<span class="tip">Clip ${x.n}: ${esc(lookName(x.suggest))} would suit it${x.suggestWhy?", "+esc(x.suggestWhy):""}</span>`).join("")}</div></section>
-      <section class="view">${viewer(c,"edit")}</section>
-      <section class="pn grow2" data-clip="${c.id}"><div class="ph">Graphics on clip ${c.n}, in order</div><div class="pb">
-        ${c.format==="captioned"?`<div class="mu">A Captioned Clip has a title and no graphics.</div>`:!S||!S.g?`<div class="mu">Loading…</div>`:S.g.map((g,i)=>`<div class="it"><span class="tg">${esc(g.type)}${g.mode&&g.mode!=="over"?" · "+esc(g.mode):""}</span><input class="in grow" data-g="${i}" value="${esc(gText(g))}"${gKey(g)?"":" disabled"} aria-label="Words on this graphic"><span class="mu nowrap">on “${esc(g.said||"")}”</span><button class="btn" data-gx="${i}">Remove</button></div>`).join("")||`<div class="mu">This clip has no graphics yet.</div>`}
-        ${(c.qa||[]).length?`<div class="note"><b>The checker noted:</b><br>${c.qa.map(esc).join("<br>")}</div>`:c.status==="edit-check"?`<div class="mu">The checker found nothing to fix.</div>`:""}
-        ${c.sentBack&&c.status==="edit-check"?`<div class="note"><b>Sent back by ${esc((c.sentBack.by||"").split("@")[0])}:</b> ${esc((c.sentBack.reasons||[]).join(", "))}${c.sentBack.note?". "+esc(c.sentBack.note):""}</div>`:""}
-        <div class="row end">${failBtn(c)}<button class="btn" data-a="rewrite">Write new graphics</button><button class="btn" data-a="savegfx" id="eSave"${S&&S.g&&JSON.stringify(S.g)!==S.orig?"":" disabled"}>Save changes and make it again</button>${c.status==="edit-check"?`<button class="btn go" data-a="tocaption">Looks good, add captions</button>`:""}</div></div></section></div>
-    <section class="pn"><div class="ph">Timeline · ${clock(dur)} after cuts</div><div class="pb tl"><span class="mu">Graphics</span><div class="track">${marks.map(m=>`<i style="left:${(m.t0/dur*100).toFixed(2)}%;width:${Math.max(1,(m.t1-m.t0)/dur*100).toFixed(2)}%" title="${esc(m.type)}"></i>`).join("")}</div>
-      <span class="mu">Cuts</span><div class="cuts">${(cuts.length?cuts:[dur]).map(x=>`<i style="flex:${x}"></i>`).join("")}</div><span class="mu">Voice</span><div class="voice"></div></div></section>`;
+  const live=editLive(list); if(!live.length) return empty(v.captionOnly?"This is a finished short. It goes straight to Caption.":"No clips have been approved yet. Approve them on the Clips page first.");
+  if(!live.includes(c)) c=live.find(x=>NEEDS.includes(x.status)&&pageOf(x)==="edit")||live[0];
+  const mode=EMODE[v.id]||(EMODE[v.id]=live.some(x=>x.status==="picked")?"setup":"review");
+  const tk=TICK[v.id]||(TICK[v.id]=new Set(live.filter(x=>x.status==="picked").map(x=>x.id))), ticked=live.filter(x=>tk.has(x.id)&&canRender(x));
+  const nRev=live.filter(x=>x.status==="edit-check").length, d=draftOf(c), b=brandOf(v.client), S=SPEC[c.id];
+  const working=c.status==="queued"||WORKING.includes(c.status);
+  const rail=live.map(x=>{ const dx=draftOf(x); return `<div class="it sel${x.id===c.id?" on":""}" data-clip="${x.id}" style="align-items:flex-start">${mode==="setup"?`<input type="checkbox" data-tick="${x.id}"${tk.has(x.id)?" checked":""}${canRender(x)?"":" disabled"} aria-label="Pick ${esc(titleOf(x))}">`:""}${th(x)}<button class="plain" data-a="pick"><b>${esc(titleOf(x))}</b><span class="mu">${esc(mode==="setup"||!x.ver?lookOfD(dx):(x.format==="full"&&x.look?x.look:"Title and captions"))}</span><span class="st ${stateCls(x)}">${esc(stateLine(x))}${x.status==="edit-check"&&(x.comments||[]).some(k=>!k.fixedIn)?" · "+(x.comments||[]).filter(k=>!k.fixedIn).length+" open comment"+((x.comments||[]).filter(k=>!k.fixedIn).length===1?"":"s"):""}</span>${bar(x)}</button></div>`; }).join("");
+  let centre, insp;
+  if(mode==="setup"){
+    const pvBusy=c.status==="previewing"||(c.status==="queued"&&c.todo==="preview"), hasPv=c.pv&&c.pv.key===keyOfD(d);
+    const pvMon=pvBusy?`<div class="mon"><span class="lb">Preview · ${esc(lookOfD(d))}</span><div class="vw"><div class="vn">${esc(stateLine(c))}</div></div></div>`
+      :hasPv?mon(c,"pv","Preview · "+lookOfD(d),"Opening seconds of this clip")
+      :d.format==="full"?`<div class="mon"><span class="lb">Preview · ${esc(lookOfD(d))}</span><div class="vw"><span class="vtag">Example of this look</span><video class="stylepv" src="${esc(exampleOf(d.look,d.variant,d.tier))}" muted loop autoplay playsinline preload="metadata" aria-label="Example of ${esc(lookOfD(d))}"></video></div></div>`
+      :`<div class="mon"><span class="lb">Preview · title and captions</span><div class="vw bars"><span class="vtag">How a caption clip is laid out</span><div class="bt1">${esc(d.title)}</div><div class="bt2">captions sit <b>here</b></div></div></div>`;
+    centre=`<div class="mons">${c.status==="stripping"||(c.status==="queued"&&c.todo==="strip")?`<div class="mon"><span class="lb">Source · stripped clip</span><div class="vw"><div class="vn">${esc(stateLine(c))}</div></div></div>`:mon(c,"strip","Source · stripped clip")}${pvMon}</div>${timeline(c)}`;
+    const opts=(c.titles&&c.titles.length?c.titles:[titleOf(c)]), est=ticked.reduce((a,x)=>a+(draftOf(x).format==="full"?150:45),0), bad=ticked.filter(x=>!builtD(draftOf(x)));
+    insp=`<div class="ph">Edit this clip</div><div class="pb" data-clip="${c.id}">
+      ${d.format==="full"?`<label class="fl"><span class="lb">Look</span><select class="in" id="eLook">${LOOKS.map(l=>`<option value="${l[0]}"${l[0]===d.look?" selected":""}>${l[1]}${canBuild(l[0],d.variant,"basic")?" · about 2 min a clip":" · not built yet"}</option>`).join("")}</select></label>
+      <div class="grid2"><label class="fl"><span class="lb">Light or dark</span><select class="in" id="eVar">${[["light","Light"],["dark","Dark"]].map(o=>`<option value="${o[0]}"${o[0]===d.variant?" selected":""}>${o[1]}</option>`).join("")}</select></label><label class="fl"><span class="lb">3D graphics tier</span><select class="in" id="eTier">${TIERS.map(t=>`<option value="${t[0]}"${t[0]===d.tier?" selected":""}>${t[1]}</option>`).join("")}</select></label></div>
+      <label class="fl"><span class="lb">Graphics</span><select class="in" id="eAmt">${[["","Usual amount"],["5 or fewer","Only a few"],["as many as fit","As many as fit"]].map(o=>`<option value="${o[0]}"${o[0]===d.amt?" selected":""}>${o[1]}</option>`).join("")}</select></label>
+      ${c.suggest&&c.suggest!==d.look?`<span class="tip">${esc(lookName(c.suggest))} would suit this clip${c.suggestWhy?", "+esc(c.suggestWhy):""}</span>`:""}
+      ${builtD(d)?"":`<div class="msg err">${esc(lookOfD(d))} is not built on the studio Mac yet. The example shows what it will look like.</div>`}`:`<div class="mu">${esc(clientOf(c.client).name)} is set to caption clips: the clip sits between black bars, with the title on top and captions underneath. Change that in Client settings.</div>`}
+      <label class="fl"><span class="lb">Title</span>${opts.length>1?`<select class="in" id="eTitleSel"><option value="">Pick one of the suggested titles</option>${opts.map(t=>`<option${t===d.title?" selected":""}>${esc(t)}</option>`).join("")}</select>`:""}<input class="in" id="eTitle" value="${esc(d.title)}" aria-label="Title, 10 words or fewer"></label>
+      <label class="check"><input type="checkbox" id="eShow"${d.format!=="full"||d.showTitle?" checked":""}${d.format!=="full"?" disabled":""}>Show the title on screen</label>
+      <div class="row"><button class="btn grow" id="ePv"${builtD(d)&&["picked","edit-check"].includes(c.status)?"":" disabled"}>Make a preview of this clip</button><button class="btn grow" id="eApplyAll"${ticked.filter(x=>x.id!==c.id).length?"":" disabled"}>Apply to all ${ticked.length} ticked</button></div>
+      ${c.pv&&c.pv.error?`<div class="msg err">The preview could not be made: ${esc(c.pv.error)}</div>`:""}
+      <span class="mu">A preview is a real render of the first seconds of this clip in this look. It takes about a minute.</span>
+      <span class="spacer"></span>${failBtn(c)}${c.status==="failed"?`<div class="msg err">${esc(c.error||"")}</div>`:""}
+      <button class="btn go big" id="eRender"${ticked.length&&!bad.length?"":" disabled"}>${ticked.length?"Render "+ticked.length+" clip"+(ticked.length===1?"":"s"):"Tick clips to render"}</button>
+      <span class="mu">${bad.length?esc(titleOf(bad[0]))+" is set to a look that is not built yet.":ticked.length?mins(est+((QUEUE||{}).seconds||0))+" on the Studio Mac. It keeps working with this page closed"+(RUNNER&&RUNNER.connections&&RUNNER.connections.slack?", and Slack tells you when they are ready.":"."):"Tick the clips on the left."}</span></div>`;
+  } else {
+    const vers=[...Array(Math.max(0,(c.ver||1)-1))].map((_,i)=>"v"+(i+1)).filter(k=>HELP||DEMO||(c.copies||{})[k]), L=["strip",...vers].includes(LEFT[c.id])?LEFT[c.id]:"strip";
+    const cms=[...(c.comments||[])].sort((a,b)=>(a.fixedIn?1:0)-(b.fixedIn?1:0)||b.at-a.at), open=cms.filter(k=>!k.fixedIn).length, moved=["review","approved","delivered","sending"].includes(c.status)||(c.status==="captioning"&&c.editOk);
+    centre=`${working?`<div class="it"><span class="grow"><b>${esc(stateLine(c))}</b>${bar(c)}</span></div>`:""}<div class="mons">${mon(c,L,L==="strip"?"Source · stripped clip":"Earlier render · version "+L.slice(1))}${c.ver?mon(c,"v"+c.ver,"The render"+(c.ver>1?" · version "+c.ver:"")):`<div class="mon"><span class="lb">Not rendered yet</span><div class="vw"><div class="vn">Set this clip up and render it first</div></div></div>`}</div>${timeline(c)}`;
+    insp=`<div class="ph">Review${c.ver>1?" · version "+c.ver:""}</div><div class="pb" data-clip="${c.id}">
+      ${c.ver?`${vers.length?`<label class="fl"><span class="lb">Left side shows</span><select class="in" id="eLeft">${["strip",...vers].map(k=>`<option value="${k}"${k===L?" selected":""}>${k==="strip"?"The source clip":"The earlier render, version "+k.slice(1)}</option>`).join("")}</select></label>`:""}
+      ${cms.map(k=>`<div class="cm"><span class="mu"><b>${esc((k.by||"").split("@")[0])}</b> · at ${clock(k.t||0)}${k.fixedIn?" · handled in version "+k.fixedIn:" · open"}</span>${esc(k.text)}</div>`).join("")}
+      ${moved?"":`<label class="fl"><span class="mu">Add a comment at <b id="eCmAt">0:00</b>. Pause the newest version where the problem is.</span><textarea class="in" id="eCm" rows="2" placeholder="What should change"></textarea></label><div class="row end"><button class="btn" id="eCmAdd">Add comment</button></div>`}
+      ${c.format==="full"&&!moved?`<details class="gfx"><summary>Graphics in this version${S&&S.g?" · "+S.g.length:""}</summary>${!S||!S.g?`<div class="mu">Loading…</div>`:S.g.map((g,i)=>`<div class="it"><span class="tg">${esc(g.type)}</span><input class="in grow" data-g="${i}" value="${esc(gText(g))}"${gKey(g)?"":" disabled"} aria-label="Words on this graphic"><button class="btn sm" data-gx="${i}" aria-label="Remove this graphic">Remove</button></div>`).join("")||`<div class="mu">This version has no graphics.</div>`}<div class="row end"><button class="btn" data-a="savegfx" id="eSave"${S&&S.g&&JSON.stringify(S.g)!==S.orig?"":" disabled"}>Save and render again</button></div></details>`:""}
+      ${(c.qa||[]).length?`<div class="note"><b>The checker noted:</b><br>${c.qa.map(esc).join("<br>")}</div>`:""}
+      ${c.sentBack&&c.status==="edit-check"?`<div class="note"><b>Sent back from Caption by ${esc((c.sentBack.by||"").split("@")[0])}:</b> ${esc((c.sentBack.reasons||[]).join(", "))}${c.sentBack.note?". "+esc(c.sentBack.note):""}</div>`:""}
+      ${c.status==="failed"?`<div class="msg err">${esc(c.error||"")}</div>`:""}
+      <span class="spacer"></span>${failBtn(c)}
+      ${moved?`<div class="mu">This clip was approved here and has moved on to ${PAGES.find(p=>p[0]===pageOf(c))[1]}.</div>${["review","approved"].includes(c.status)?`<button class="btn" data-a="backtoedit">Bring it back to review</button>`:""}`
+        :c.status==="edit-check"?`<button class="btn" data-a="rerender">${open?"Render again with "+open+" comment"+(open===1?"":"s"):"Render again"}</button><button class="btn go big" data-a="editok">Approve and send to Caption</button><span class="mu">Comments are saved for ${esc(clientOf(c.client).name)}, so the next edit starts from them.</span>`:""}`
+      :`<div class="mu">This clip has not been rendered yet. Switch to Set up, tick it and render.</div>`}</div>`;
+  }
+  return `<div class="row"><span class="mu">${live.length} approved clip${live.length===1?"":"s"} from Clips</span><span class="spacer"></span><div class="seg segw" id="eMode"><button data-mode="setup" class="${mode==="setup"?"on":""}" aria-pressed="${mode==="setup"}">Set up</button><button data-mode="review" class="${mode==="review"?"on":""}" aria-pressed="${mode==="review"}">Review${nRev?" · "+nRev+" ready":""}</button></div></div>
+    <div class="e3"><section class="pn"><div class="ph row">${mode==="setup"?`<label class="check tight"><input type="checkbox" id="eAll"${ticked.length&&ticked.length===live.filter(canRender).length?" checked":""}>Select all · ${ticked.length} of ${live.length}</label>`:"Clips from this long-form"}</div><div class="pb">${rail}</div></section>
+      <section class="pn"><div class="pb">${centre}</div></section><section class="pn">${insp}</section></div>`;
 }
 function editWire(v,list,c){
-  const live=list.filter(x=>x.status!=="skipped"&&x.status!=="suggested"), tk=TICK[v.id], pv=PV[v.id]; if(!tk||!live.length) return; if(!live.includes(c)) c=live[0]; loadClip(c);
-  $("#eAll").onchange=e=>{ live.forEach(x=>e.target.checked?tk.add(x.id):tk.delete(x.id)); draw(true); };
-  $("#pane").querySelectorAll("[data-tick]").forEach(i=>i.onchange=()=>{ i.checked?tk.add(i.dataset.tick):tk.delete(i.dataset.tick); draw(true); });
-  $("#eLook").onchange=e=>{ pv.look=e.target.value; pv.show=true; draw(true); }; $("#eTier").onchange=e=>{ pv.tier=e.target.value; pv.show=true; draw(true); }; $("#eAmt").onchange=e=>{ pv.amt=e.target.value; };
-  $("#ePvBtn").onclick=()=>{ pv.show=!pv.show; draw(true); };
-  $("#eApply").onclick=()=>{ const b=brandOf(v.client);
-    live.filter(x=>tk.has(x.id)).forEach(x=>upd(x.id,{request:{...(x.request||{}),look:pv.look,tier:pv.tier,variant:b.variant,graphics:pv.amt},status:"queued",todo:"edit",progress:0,error:""})); tk.clear(); };
+  const live=editLive(list); if(!live.length) return; if(!live.includes(c)) c=live.find(x=>NEEDS.includes(x.status)&&pageOf(x)==="edit")||live[0];
+  const tk=TICK[v.id], d=draftOf(c), mode=EMODE[v.id]; loadClip(c);
+  $("#eMode").onclick=e=>{ const b=e.target.closest("[data-mode]"); if(b){ EMODE[v.id]=b.dataset.mode; draw(true); } };
+  if(mode==="setup"){
+    $("#eAll").onchange=e=>{ live.filter(canRender).forEach(x=>e.target.checked?tk.add(x.id):tk.delete(x.id)); draw(true); };
+    $("#pane").querySelectorAll("[data-tick]").forEach(i=>i.onchange=()=>{ i.checked?tk.add(i.dataset.tick):tk.delete(i.dataset.tick); draw(true); });
+    [["eLook","look"],["eVar","variant"],["eTier","tier"],["eAmt","amt"]].forEach(([id,k])=>{ if($("#"+id)) $("#"+id).onchange=e=>{ d[k]=e.target.value; draw(true); }; });
+    if($("#eTitleSel")) $("#eTitleSel").onchange=e=>{ if(e.target.value){ d.title=e.target.value; draw(true); } };
+    $("#eTitle").oninput=e=>{ d.title=e.target.value; }; $("#eShow").onchange=e=>{ d.showTitle=e.target.checked; draw(true); };
+    $("#ePv").onclick=()=>upd(c.id,{...fieldsOfD(c,d),status:"queued",todo:"preview",progress:0,error:""});
+    $("#eApplyAll").onclick=()=>{ live.filter(x=>tk.has(x.id)&&x.id!==c.id).forEach(x=>{ Object.assign(draftOf(x),{format:d.format,look:d.look,variant:d.variant,tier:d.tier,amt:d.amt}); }); draw(true); };
+    $("#eRender").onclick=()=>{ live.filter(x=>tk.has(x.id)&&canRender(x)).forEach(x=>upd(x.id,{...fieldsOfD(x,draftOf(x)),status:"queued",todo:"edit",progress:0,error:""})); tk.clear(); EMODE[v.id]="review"; draw(true); };
+    return; }
+  if($("#eLeft")) $("#eLeft").onchange=e=>{ LEFT[c.id]=e.target.value; draw(true); };
+  const vids=[...$("#pane").querySelectorAll("video[data-mon]")], newest=vids[vids.length-1], at=$("#eCmAt");
+  if(newest&&at) newest.addEventListener("timeupdate",()=>{ at.textContent=clock(newest.currentTime||0); });
+  if($("#eCmAdd")) $("#eCmAdd").onclick=()=>{ const text=$("#eCm").value.trim().slice(0,600); if(!text) return; const t=+(((newest&&newest.currentTime)||0).toFixed(1));
+    upd(c.id,{comments:[...(c.comments||[]),{id:now().toString(36),v:c.ver||1,t,text,by:ME,at:now()}].slice(-60)}); feedback("comment",c,{reasons:["Comment on a render"],note:text.slice(0,500),t,version:c.ver||1}); $("#eCm").value=""; document.activeElement.blur(); };
   const S=SPEC[c.id]; if(!S||!S.g) return;
   $("#pane").querySelectorAll("[data-g]").forEach(i=>i.oninput=()=>{ const g=S.g[+i.dataset.g]; if(g&&gKey(g)){ g[gKey(g)]=i.value; $("#eSave").disabled=JSON.stringify(S.g)===S.orig; } });
-  $("#pane").querySelectorAll("[data-gx]").forEach(b=>b.onclick=()=>{ S.g.splice(+b.dataset.gx,1); draw(true); });
+  $("#pane").querySelectorAll("[data-gx]").forEach(b=>b.onclick=()=>{ S.g.splice(+b.dataset.gx,1); S.open=true; draw(true); });
+  const det=$("#pane details.gfx"); if(det){ det.open=!!S.open; det.ontoggle=()=>{ S.open=det.open; }; }
 }
 
-/* ───────── caption (and approve) ───────── */
+/* ───────── caption: the words, and the final approval ───────── */
 const REASONS=[["Wrong moment","clips"],["Starts or ends badly","clips"],["A cut feels off","edit"],["Graphic is wrong","edit"],["Too many graphics","edit"],["Something else","edit"]];
 let WHY={}, WNOTE={};
+const capLive=list=>list.filter(x=>pageOf(x)==="caption"||pageOf(x)==="deliver");
 function captionHtml(v,list,c){
-  const live=list.filter(x=>pageOf(x)==="caption"||pageOf(x)==="deliver"); if(!live.length) return empty("No clips have captions yet. They arrive here from the Edit page.");
+  const live=capLive(list); if(!live.length) return empty("No clips are here yet. They arrive once a version is approved on the Edit page.");
   if(!live.includes(c)) c=live.find(x=>x.status==="review")||live[0];
   const W=WORDS[c.id], why=WHY[c.id]||(WHY[c.id]=new Set()), dest=REASONS.filter(r=>why.has(r[0])).map(r=>r[1]), to=dest.includes("clips")?"Clips":"Edit";
   return `<div class="cols top" data-clip="${c.id}"><section class="pn list"><div class="ph">Clips</div><div class="pb">${clipList(live,c.id)}</div></section>
-    <section class="view">${viewer(c,"final")}</section>
+    <section class="view">${mon(c,"final",isShort(c)?"Finished short":"The finished clip")}</section>
     <section class="pn grow2"><div class="ph">Words on screen · click one to change it</div><div class="pb">
       ${!W?`<div class="mu">Loading…</div>`:`<div class="words" id="wW">${W.words.map((w,i)=>`<span class="w${w.sp===2?" sp2":""}" contenteditable="true" spellcheck="false" data-i="${i}">${esc(w.w)}</span>`).join(" ")}</div>`}
       <div class="mu">${esc(c.captionLook||clientOf(c.client).name)} caption look. Clear a word to remove it.</div>
-      <div class="row"><button class="btn" data-a="redraw" id="wSave" disabled>Draw the captions again</button>${failBtn(c)}</div><span class="spacer"></span>
-      ${(c.qa||[]).length?c.qa.map(q=>`<div class="it"><span class="tg need">Look</span><span class="grow">${esc(q)}</span></div>`).join(""):c.status==="review"?`<div class="it"><span class="tg ok">OK</span><span class="grow">${c.seconds?"Length "+clock(c.seconds)+". ":""}The checker found nothing to fix.</span></div>`:""}
+      <div class="row"><button class="btn" data-a="redraw" id="wSave" disabled>Draw the captions again</button>${failBtn(c)}</div>${c.status==="failed"?`<div class="msg err">${esc(c.error||"")}</div>`:""}<span class="spacer"></span>
       ${c.status==="review"?`<div class="row end"><span class="mu">Nothing goes to Frame.io before this.</span><button class="btn go big" data-a="approve">Approve</button></div>`:c.status==="approved"||c.status==="delivered"?`<div class="row end"><span class="mu">Approved by ${esc((c.approvedBy||"").split("@")[0])} ${ago(c.approvedAt||now())}.</span>${c.status==="approved"?`<button class="btn" data-a="unapprove">Take the approval back</button>`:""}</div>`:""}</div></section>
-    ${c.status==="review"?`<section class="pn grow1"><div class="ph">Not right yet?</div><div class="pb"><b>Send it back. What is wrong?</b><div class="chips">${REASONS.map(r=>`<button class="cl reason${why.has(r[0])?" on":""}" data-r="${esc(r[0])}" aria-pressed="${why.has(r[0])}">${r[0]}</button>`).join("")}</div>
+    ${c.status==="review"&&!isShort(c)?`<section class="pn grow1"><div class="ph">Not right yet?</div><div class="pb"><b>Send it back. What is wrong?</b><div class="chips">${REASONS.map(r=>`<button class="cl reason${why.has(r[0])?" on":""}" data-r="${esc(r[0])}" aria-pressed="${why.has(r[0])}">${r[0]}</button>`).join("")}</div>
       <label class="fl"><span class="mu">Anything else the editor should know</span><input class="in" id="wNote" value="${esc(WNOTE[c.id]||"")}" placeholder="Optional note"></label>
       <div class="row end"><button class="btn" data-a="sendback"${why.size?"":" disabled"}>${why.size?"Send back to "+to:"Pick a reason first"}</button></div></div></section>`:""}</div>`;
 }
 function captionWire(v,list,c){
-  const live=list.filter(x=>pageOf(x)==="caption"||pageOf(x)==="deliver"); if(!live.length) return; if(!live.includes(c)) c=live.find(x=>x.status==="review")||live[0]; loadClip(c);
+  const live=capLive(list); if(!live.length) return; if(!live.includes(c)) c=live.find(x=>x.status==="review")||live[0]; loadClip(c);
   const ww=$("#wW"), W=WORDS[c.id]; if(ww&&W){ ww.oninput=e=>{ const el=e.target.closest(".w"); if(el){ el.classList.add("mine"); $("#wSave").disabled=false; } };
     const vid=$("#pane video"); if(vid) ww.onclick=e=>{ const el=e.target.closest(".w"); if(el&&vid.readyState) vid.currentTime=Math.max(0,W.words[+el.dataset.i].s-0.3); }; }
   $("#pane").querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{ const s=WHY[c.id]; s.has(b.dataset.r)?s.delete(b.dataset.r):s.add(b.dataset.r); draw(true); });
@@ -587,20 +695,23 @@ function deliverWire(v,list){
 $("#pane").addEventListener("click",async e=>{
   const b=e.target.closest("[data-a]"); if(!b) return; const el=b.closest("[data-clip]"); if(!el) return; const j=JOBS.find(x=>x.id===el.dataset.clip); if(!j) return; const a=b.dataset.a;
   if(a==="pick"){ SEL[j.video]=j.id; LASTKEY=""; return draw(true); }
-  if(a==="keep"||a==="savecut") upd(j.id,{...clipFields(),status:"queued",todo:"edit",progress:0});
+  if(a==="approveclip") upd(j.id,{...clipTimes(),status:"queued",todo:"strip",progress:0,error:""});
+  if(a==="savecut"){ const t=clipTimes(); if(!t.range) return; if(j.status==="suggested") upd(j.id,{...t,status:"queued",todo:"pick",progress:0,error:""});
+    else if(confirm("Cut this clip again with the new times? Its renders so far are kept, and it goes back to the start of Edit.")){ feedback("retime",j,{reasons:["Changed the start or end"],note:"",range:t.range,before:JSON.stringify(j.range)}); upd(j.id,{...t,status:"queued",todo:"strip",progress:0,error:"",editOk:false}); } }
   if(a==="skip"){ upd(j.id,{status:"skipped"}); feedback("skip",j,{reasons:["Skipped on Clips"],note:""}); }
   if(a==="unskip") upd(j.id,{status:"suggested"});
-  if(a==="rewrite"&&confirm("Throw away these graphics and have new ones written?")) upd(j.id,{status:"queued",todo:"edit",progress:0,error:""});
+  if(a==="rerender") upd(j.id,{status:"queued",todo:"edit",progress:0,error:""});
+  if(a==="editok") upd(j.id,{status:"review",editOk:true});
+  if(a==="backtoedit") upd(j.id,{status:"edit-check",editOk:false,approvedBy:"",approvedAt:0});
   if(a==="savegfx"){ const S=SPEC[j.id], was=JSON.parse(S.orig); await api.set(JOBS_COL+"/"+j.id+"/data/spec",{graphics:JSON.stringify(S.g),at:now()});
-    feedback("graphics",j,{reasons:[was.length>S.g.length?"Removed a graphic":"Reworded a graphic"],note:"",before:S.orig.slice(0,6000),after:JSON.stringify(S.g).slice(0,6000)}); upd(j.id,{status:"queued",todo:"render",progress:0,auto:j.status!=="edit-check"}); }
-  if(a==="tocaption") upd(j.id,{status:"queued",todo:"caption",progress:0});
+    feedback("graphics",j,{reasons:[was.length>S.g.length?"Removed a graphic":"Reworded a graphic"],note:"",before:S.orig.slice(0,6000),after:JSON.stringify(S.g).slice(0,6000)}); upd(j.id,{status:"queued",todo:"render",progress:0}); }
   if(a==="redraw"){ const W=WORDS[j.id], out=[], changed=[]; $("#pane").querySelectorAll(".w").forEach(s=>{ const t=s.textContent.trim(), w=W.words[+s.dataset.i]; if(t!==w.w) changed.push(w.w+" > "+t); if(t) out.push({...w,w:t}); });
     await api.set(JOBS_COL+"/"+j.id+"/data/words",{words:out,breaks:[],at:now()}); feedback("words",j,{reasons:["Changed caption words"],note:changed.slice(0,12).join("; ")}); upd(j.id,{status:"queued",todo:"caption",progress:0}); }
   if(a==="approve") upd(j.id,{status:"approved",approvedBy:ME,approvedAt:now()});
   if(a==="unapprove") upd(j.id,{status:"review",approvedBy:"",approvedAt:0});
   if(a==="sendback"){ const why=[...(WHY[j.id]||[])], to=REASONS.filter(r=>why.includes(r[0])).some(r=>r[1]==="clips")?"suggested":"edit-check", spec=SPEC[j.id];
     await feedback("sendback",j,{reasons:why,note:(WNOTE[j.id]||"").trim().slice(0,500),to:to==="suggested"?"clips":"edit",graphics:spec&&spec.g?JSON.stringify(spec.g).slice(0,6000):"",range:j.range||[],title:titleOf(j)});
-    upd(j.id,{status:to,sentBack:{reasons:why,note:(WNOTE[j.id]||"").trim().slice(0,500),by:ME,at:now()}}); WHY[j.id]=new Set(); WNOTE[j.id]=""; }
+    upd(j.id,{status:to,editOk:false,sentBack:{reasons:why,note:(WNOTE[j.id]||"").trim().slice(0,500),by:ME,at:now()}}); WHY[j.id]=new Set(); WNOTE[j.id]=""; }
   if(a==="link") upd(j.id,{status:"queued",todo:"link",progress:0});
   if(a==="retry") upd(j.id,{status:"queued",todo:j.failedAt||j.todo||"edit",error:"",progress:0});
 });
@@ -620,9 +731,9 @@ function clientsHtml(){
         <section class="pn grow1"><div class="ph">Caption look</div><div class="pb"><div class="sample">protect your <b style="color:${esc(((L.highlight||{}).color)||"#F7C531")}">seven</b> hours</div>
           <div class="chips"><span class="tg">${esc(L.font||"Avenir Next Heavy")}</span><span class="tg">${L.wordsPerLine||3} words a line</span><span class="tg">${L.position||70}% down</span></div>
           <div class="mu">Kept inside the Instagram caption band and safe sides in every edit. The look itself is changed in the Captioning Bot, so there is one copy.</div><a class="btn" href="captions.html">Open the Captioning Bot</a></div></section></div>
-      <div class="cols"><section class="pn grow1"><div class="ph">How to pick clips for this client</div><div class="pb"><label class="fl"><span class="mu">Topics to favor</span><textarea class="in" id="bFavor" rows="3">${esc(b.favor)}</textarea></label><label class="fl"><span class="mu">Topics to pass on</span><textarea class="in" id="bAvoid" rows="2">${esc(b.avoid)}</textarea></label>
+      <div class="cols"><section class="pn grow1"><div class="ph">Hook and structure rules</div><div class="pb"><label class="fl"><span class="mu">For every client</span><textarea class="in" id="rAll" rows="3" placeholder="Rules every clip should follow, on top of the built-in clip and title rules">${esc((RULES||{}).hooks||"")}</textarea></label><label class="fl"><span class="mu">Only for ${esc(c.name)}</span><textarea class="in" id="bHooks" rows="3" placeholder="Hook or structure rules that apply to this client alone">${esc(b.hooks||"")}</textarea></label><label class="fl"><span class="mu">Topics to favor</span><textarea class="in" id="bFavor" rows="3">${esc(b.favor)}</textarea></label><label class="fl"><span class="mu">Topics to pass on</span><textarea class="in" id="bAvoid" rows="2">${esc(b.avoid)}</textarea></label>
           <div class="grid2"><label class="fl"><span class="mu">Title style</span>${sel("bTS",[["howto","How to X without Y, 3 of every 4 clips"],["free","Whatever fits the clip"]],b.titleStyle)}</label><label class="fl"><span class="mu">Title on screen in Full Edits</span>${sel("bTO",[["0","Off unless switched on"],["1","On for every clip"]],b.titleOn?"1":"0")}</label></div></div></section>
-        <section class="pn grow1"><div class="ph">Defaults and folders</div><div class="pb"><div class="grid2"><label class="fl"><span class="mu">Usually make</span>${sel("bFmt",[["full","Full Edits"],["captioned","Captioned Clips"]],b.defaultFormat)}</label><label class="fl"><span class="mu">Clip length</span>${sel("bLen",[["20-40","20 to 40 seconds"],["40-65","45 to 60 seconds"],["60-90","60 to 90 seconds"]],b.clipLength)}</label></div>
+        <section class="pn grow1"><div class="ph">Defaults and folders</div><div class="pb"><div class="grid2"><label class="fl"><span class="mu">Usually make</span>${sel("bFmt",[["full","Full edits"],["captioned","Caption clips"]],b.defaultFormat)}</label><label class="fl"><span class="mu">Clip length</span>${sel("bLen",[["20-40","20 to 40 seconds"],["40-65","45 to 60 seconds"],["60-90","60 to 90 seconds"]],b.clipLength)}</label></div>
           <div class="it"><span class="tg">Raw from</span><span class="grow ell">${esc(f.source||"Not set")}</span></div><div class="it"><span class="tg">Finals to</span><span class="grow ell">${esc(f.output||"Not set")}</span></div>
           <div class="mu">Words this client uses: ${esc((c.terms||[]).slice(0,12).join(", ")||"none yet")}. Folders and words are also kept in the Captioning Bot.</div>
           <div class="mu line">These settings will move to the Client Branding app under Planning. Cody will read them from there.</div></div></section></div></div></div>`;
@@ -632,7 +743,8 @@ function clientsWire(){
   ["bAccent","bWarn","bT1","bT2","bBg"].forEach(id=>{ $("#"+id+"c").oninput=e=>{ $("#"+id).value=e.target.value.toUpperCase(); }; });
   $("#bSave").onclick=async()=>{ const v=id=>$("#"+id).value.trim(), m=$("#bMsg");
     try{ await api.set(BRANDS_COL+"/"+CSEL,{accent:v("bAccent"),warning:v("bWarn"),title1:v("bT1"),title2:v("bT2"),background:v("bBg"),titleFont:v("bTF"),animationFont:v("bAF"),look:v("bLook"),variant:v("bVar"),tier:v("bTier"),
-        favor:v("bFavor"),avoid:v("bAvoid"),titleStyle:v("bTS"),titleOn:v("bTO")==="1",defaultFormat:v("bFmt"),clipLength:v("bLen"),updatedAt:now(),updatedBy:ME},true); const mm=$("#bMsg"); if(mm){ mm.textContent="Saved."; mm.className="msg"; } }
+        favor:v("bFavor"),avoid:v("bAvoid"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),titleStyle:v("bTS"),titleOn:v("bTO")==="1",defaultFormat:v("bFmt"),clipLength:v("bLen"),updatedAt:now(),updatedBy:ME},true);
+      if(v("rAll")!==((RULES||{}).hooks||"")){ await api.set("autoEditSettings/rules",{hooks:v("rAll"),updatedAt:now(),updatedBy:ME},true); RULES={hooks:v("rAll")}; } const mm=$("#bMsg"); if(mm){ mm.textContent="Saved."; mm.className="msg"; } }
     catch(e){ m.textContent=e.message; m.className="msg err"; } };
 }
 
@@ -647,31 +759,35 @@ function drawMac(){
   const c=(r&&r.connections)||{};
   el.title=r?["Last heartbeat: "+(r.at?ago(r.at):"never"),r.job?"Working on: "+r.job:"","Claude: "+(c.claude?"connected":"not connected"),"Frame.io: "+(c.frameio?"connected":"not connected"),"Slack: "+(c.slack?"connected":"not connected"),"Runner "+(r.version||"")+(r.mac?" on "+r.mac:"")].filter(Boolean).join("\n"):"The runner on the studio Mac has not checked in yet.";
 }
-let LASTKEY="";
+let LASTKEY="", PICKSIG="";
+function drawPicker(){
+  const vs=videos(), sig=JSON.stringify([CUR,vs.map(v=>[v.id,v.name,v.client])]); if(sig===PICKSIG) return; PICKSIG=sig;
+  const ids=[...new Set(vs.map(v=>v.client||"general"))].sort((a,b)=>clientOf(a).name.localeCompare(clientOf(b).name));
+  $("#pick").innerHTML=`<option value="">${vs.length?"Pick a client and a long-form video":"No videos yet"}</option>`+ids.map(k=>`<optgroup label="${esc(clientOf(k).name)}">${vs.filter(v=>(v.client||"general")===k).map(v=>`<option value="${v.id}"${v.id===CUR?" selected":""}>${esc(clientOf(k).name)} / ${esc(base(v.name))}${v.info?" · "+clock(v.info.duration):""}</option>`).join("")}</optgroup>`).join("");
+}
+$("#pick").onchange=e=>{ setCur(e.target.value); const v=JOBS.find(j=>j.id===CUR); if(v) HC=v.client||"general"; if(ROUTE.view==="clients") ROUTE={view:"home"}; go(ROUTE); };
 function draw(force){
   drawMac();
-  const key=JSON.stringify([ROUTE,MINE,JOBS.map(j=>[j.id,j.status,j.todo,Math.round((j.progress||0)*20),j.updatedAt]),CLIENTS.length,BRANDS.map(b=>b.updatedAt),FEED.length,macUp(),((QUEUE||{}).items||[]).map(i=>i.id)]);
+  const key=JSON.stringify([ROUTE,CUR,HC,JOBS.map(j=>[j.id,j.status,j.todo,Math.round((j.progress||0)*20),j.updatedAt]),CLIENTS.length,BRANDS.map(b=>b.updatedAt),FEED.length,macUp(),((QUEUE||{}).items||[]).map(i=>i.id)]);
   if(!force&&key===LASTKEY) return;
   const a=document.activeElement, typing=!force&&a&&$("#pane").contains(a)&&(/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&a.type!=="checkbox"&&a.type!=="radio"||a.isContentEditable);
   const playing=!force&&[...document.querySelectorAll("#pane video:not(.stylepv)")].some(v=>!v.paused);
   if(typing||playing) return;
   LASTKEY=key;
-  let v=ROUTE.view==="video"?JOBS.find(j=>j.id===ROUTE.id):null;
-  if(ROUTE.view==="video"&&!v&&JOBS.length) ROUTE={view:"home"};
-  let crumb="", head="", body="", wire=null, dock="";
-  if(ROUTE.view==="home"){ body=homeHtml(); wire=homeWire; }
-  else if(ROUTE.view==="clients"){ crumb="<b>Client settings</b>"; body=clientsHtml(); wire=clientsWire; }
-  else if(ROUTE.view==="new"){ crumb="<b>New video</b>"; head=`<h2>Ingest</h2><span class="mu">${PAGES[0][2]}</span>`; body=ingestNewHtml(); wire=ingestNewWire; }
-  else if(v){ const list=clipsOf(v.id), page=ROUTE.page, c=list.find(x=>x.id===SEL[v.id])||list.find(x=>pageOf(x)===page&&NEEDS.includes(x.status))||list.find(x=>pageOf(x)===page)||list[0];
-    crumb=`<b>${esc(base(v.name))}</b><span class="mu hidem">Long-form video${v.info?" · "+clock(v.info.duration):""} · ${esc(clientOf(v.client).name)} · ${list.length} clip${list.length===1?"":"s"}</span>`;
-    const pg=PAGES.find(p=>p[0]===page)||PAGES[2]; head=`<h2>${pg[1]}</h2><span class="mu">${pg[2]}</span>`;
-    const F={ingest:[()=>ingestHtml(v),()=>ingestWire(v)],clips:[()=>clipsHtml(v,list,c||{range:[0,0]}),()=>clipsWire()],edit:[()=>editHtml(v,list,c),()=>editWire(v,list,c)],caption:[()=>captionHtml(v,list,c),()=>captionWire(v,list,c)],deliver:[()=>deliverHtml(v,list),()=>deliverWire(v,list)]}[pg[0]];
-    body=F[0](); wire=F[1];
-    dock=`<a class="dk" href="#home">${icon("M4 11l8-7 8 7v8a1 1 0 01-1 1h-4v-6h-6v6H5a1 1 0 01-1-1v-8z")}<span>Home</span></a><i class="dsep"></i>`+PAGES.map(p=>{ const n=p[0]==="ingest"?0:list.filter(x=>pageOf(x)===p[0]&&NEEDS.includes(x.status)).length;
-      return `<a class="dk${p[0]===pg[0]?" on":""}" href="#v/${v.id}/${p[0]}">${icon(p[3])}<span>${p[1]}</span>${n?`<em>${n}</em>`:""}</a>`; }).join(""); }
-  else { body=empty("Loading…"); }
-  $("#crumb").innerHTML=crumb?`<span class="sl">/</span>${crumb}`:"";
-  $("#head").innerHTML=head; $("#head").classList.toggle("hidden",!head); $("#pane").innerHTML=body; $("#dock").innerHTML=dock; $("#dock").classList.toggle("hidden",!dock);
+  if(CUR&&JOBS.length&&!JOBS.some(j=>j.id===CUR&&j.kind==="video")) setCur("");
+  drawPicker();
+  const v=JOBS.find(j=>j.id===CUR&&j.kind==="video")||null, list=v?clipsOf(v.id):[], view=ROUTE.view, pg=PAGES.find(p=>p[0]===view);
+  let head="", body="", wire=null;
+  if(view==="home"){ body=homeHtml(); wire=homeWire; }
+  else if(view==="clients"){ head=`<h2>Client settings</h2>`; body=clientsHtml(); wire=clientsWire; if(!RULES){ RULES={}; api.get("autoEditSettings/rules").then(r=>{ RULES=r||{}; if(ROUTE.view==="clients"&&document.activeElement.tagName!=="TEXTAREA"&&document.activeElement.tagName!=="INPUT") draw(true); }).catch(()=>{}); } }
+  else if(pg){ head=`<h2>${pg[1]}</h2><span class="mu">${pg[2]}</span>`;
+    const c=v?(list.find(x=>x.id===SEL[v.id])||list.find(x=>pageOf(x)===view&&NEEDS.includes(x.status))||list.find(x=>pageOf(x)===view)||list[0]):null;
+    if(view==="ingest"){ body=ingestHtml(v); wire=()=>ingestWire(v); }
+    else if(!v){ body=needVideo(); }
+    else { const F={clips:[()=>clipsHtml(v,list,c),()=>clipsWire(v,list,c)],edit:[()=>editHtml(v,list,c),()=>editWire(v,list,c)],caption:[()=>captionHtml(v,list,c),()=>captionWire(v,list,c)],deliver:[()=>deliverHtml(v,list),()=>deliverWire(v,list)]}[view]; body=F[0](); wire=F[1]; } }
+  const count=p=>p==="ingest"?0:list.filter(x=>pageOf(x)===p&&NEEDS.includes(x.status)).length;
+  $("#dock").innerHTML=`<a class="dk${view==="home"?" on":""}" href="#home">${icon(HOME_ICON)}<span>Home</span></a><i class="dsep"></i>`+PAGES.map(p=>{ const n=count(p[0]); return `<a class="dk${p[0]===view?" on":""}" href="#${p[0]}${CUR?"/"+CUR:""}">${icon(p[3])}<span>${p[1]}</span>${n?`<em>${n}</em>`:""}</a>`; }).join("");
+  $("#head").innerHTML=head; $("#head").classList.toggle("hidden",!head); $("#pane").innerHTML=body; drawPicker();
   if(wire) wire();
 }
 function start(email){
@@ -679,7 +795,7 @@ function start(email){
   $("#ver").textContent="v"+APP_VERSION; $("#who").textContent=(email||"?").slice(0,2).toUpperCase(); $("#who").title=email+" · Sign out";
   if(DEMO) $("#demoTag").classList.remove("hidden");
   if(!DEMO) fetch(HELPER+"/health").then(r=>r.json()).then(j=>{ HELP=j.app==="auto-editor"; draw(true); }).catch(()=>{});
-  readHash(); if(P.get("video")&&ROUTE.view==="home") ROUTE={view:"video",id:P.get("video"),page:P.get("page")||"caption"};
+  readHash(); if(P.get("video")){ setCur(P.get("video")); if(ROUTE.view==="home") ROUTE={view:PAGES.some(p=>p[0]===P.get("page"))?P.get("page"):"caption"}; }
   api.watch(S=>{
     if(S.error) return top(S.error);
     if(S.down) return top("The studio Mac's runner is not answering on this computer.");
