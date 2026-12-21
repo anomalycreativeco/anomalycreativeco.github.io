@@ -86,7 +86,7 @@ button.it{width:100%} .ell{overflow:hidden;text-overflow:ellipsis;white-space:no
 .files label{display:flex;gap:9px;align-items:center;padding:9px 10px;border-bottom:1px solid var(--line);cursor:pointer;min-height:44px} .files label:last-child{border-bottom:0}
 .files label>span{min-width:0;flex:1} .files em{font-style:normal;color:var(--muted);font-size:11.5px;display:block} .files small{color:var(--muted);font-size:11px;white-space:nowrap}
 /* home */
-.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 @media(max-width:1000px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .kp{padding:16px 18px;justify-content:space-between;min-height:118px;gap:6px} .kp span{font-size:12px;color:var(--muted);font-weight:600} .kp span:last-child{font-weight:400}
 .kp b{font-family:var(--head);font-weight:700;font-size:34px;line-height:1;letter-spacing:-.02em} .kp b.need{color:var(--rev-ink)}
@@ -182,7 +182,7 @@ details.gfx{border:1px solid var(--line);border-radius:9px;padding:0 11px} detai
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="3.0.0";
+const APP_VERSION="3.0.1";
 const P=new URLSearchParams(location.search);
 const ON_LOCALHOST=location.hostname==="localhost"||location.hostname==="127.0.0.1";
 const HELPER=ON_LOCALHOST&&location.port==="8772"?location.origin:"http://localhost:8772";     // the runner on the studio Mac
@@ -406,12 +406,27 @@ function homeHtml(){
   const cur=vs.find(v=>v.id===CUR); if(cur&&!HC) HC=cur.client||"general"; if(!ids.includes(HC)) HC=cur?cur.client:(ids[0]||"");
   const mineV=vs.filter(v=>(v.client||"general")===HC), v=mineV.find(x=>x.id===CUR)||mineV[0]; if(v&&v.id!==CUR) setCur(v.id); const cl=v?clipsOf(v.id).filter(c=>c.status!=="skipped"):[];
   const why={}; FEED.filter(f=>(f.kind==="sendback"||f.kind==="comment")&&t-(f.at||0)<30*86400000).forEach(f=>(f.reasons||[]).forEach(r=>{ why[r]=(why[r]||0)+1; })); const wy=Object.entries(why).sort((a,b)=>b[1]-a[1]).slice(0,5), ymax=Math.max(1,...wy.map(b=>b[1]));
-  return `<div class="head"><h2>Home</h2><span class="spacer"></span><span class="mu">This week: ${thisW} clip${thisW===1?"":"s"} delivered · ${need} waiting on a person · Studio Mac line: ${q.length?q.length+" job"+(q.length===1?"":"s")+", "+mins(QUEUE.seconds||0):"empty"}</span><a class="btn go" href="#ingest">New long-form video</a></div>
+  const delivered=cs.filter(c=>c.status==="delivered"&&c.deliveredAt), lastW=delivered.filter(c=>t-c.deliveredAt>=wk&&t-c.deliveredAt<2*wk).length;
+  const needs=cs.filter(c=>NEEDS.includes(c.status)), oldest=needs.reduce((m,c)=>Math.min(m,c.readyAt||c.updatedAt||c.createdAt||t),t), inProg=vs.filter(x=>x.status!=="done"||clipsOf(x.id).some(c=>c.status!=="delivered"&&c.status!=="skipped")).length;
+  const month=delivered.filter(c=>t-c.deliveredAt<30*86400000), turn=month.map(c=>{ const x=JOBS.find(j=>j.id===c.video); return x&&x.createdAt?c.deliveredAt-x.createdAt:0; }).filter(x=>x>0), days=turn.length?turn.reduce((a,b)=>a+b,0)/turn.length/86400000:0;
+  const weeks=[...Array(8)].map((_,i)=>{ const a=t-(8-i)*wk, b=a+wk; return {n:delivered.filter(c=>c.deliveredAt>=a&&c.deliveredAt<b).length,label:i===7?"This week":new Date(a+wk).toLocaleDateString("en-US",{month:"short",day:"numeric"})}; }), wmax=Math.max(1,...weeks.map(w=>w.n));
+  const stage=PAGES.map(([k,name])=>k==="ingest"?[name,vs.filter(x=>x.status!=="done"&&x.status!=="failed").length,false]:[name,cs.filter(c=>pageOf(c)===k&&c.status!=="delivered"&&c.status!=="skipped").length,cs.some(c=>pageOf(c)===k&&NEEDS.includes(c.status))]), smax=Math.max(1,...stage.map(x=>x[1]));
+  const byC={}; month.forEach(c=>{ byC[c.client]=(byC[c.client]||0)+1; }); const bc=Object.entries(byC).sort((a,b)=>b[1]-a[1]).slice(0,6), bmax=Math.max(1,...bc.map(b=>b[1]));
+  const prow=(name,n,max,color)=>`<div class="prow"><span>${esc(name)}</span><span class="pbar"><i style="width:${Math.round(n/max*100)}%;background:${color}"></i></span><b>${n}</b></div>`;
+  const stats=`<div class="kpis">
+    <div class="pn kp dark"><span>Waiting on a person</span><b>${need}</b><span>${need?"Oldest has waited "+ago(oldest).replace(" ago",""):"Nothing is waiting"}</span></div>
+    <div class="pn kp"><span>Long-form videos in progress</span><b>${inProg}</b><span>${RUNNER&&RUNNER.state==="working"?"1 job on the studio Mac now":"The studio Mac is free"}</span></div>
+    <div class="pn kp"><span>Clips delivered this week</span><b>${thisW}</b><span>${thisW>=lastW?(thisW-lastW)+" more than":(lastW-thisW)+" fewer than"} last week</span></div>
+    <div class="pn kp"><span>Raw to delivered</span><b>${days?days.toFixed(1)+" days":"n/a"}</b><span>Average over the last 30 days</span></div></div>`;
+  const charts=`<div class="cols"><section class="pn grow2"><div class="ph">Clips delivered each week</div><div class="chart" role="img" aria-label="Clips delivered in each of the last eight weeks">${weeks.map((w,i)=>`<div><b>${w.n}</b><i style="height:${Math.round(w.n/wmax*120)}px;background:${i===7?"#1c211f":"#92ABA7"}"></i><span>${esc(w.label)}</span></div>`).join("")}</div></section>
+    <section class="pn grow1"><div class="ph">Where clips are right now</div><div class="pb">${stage.map(x=>prow(x[0],x[1],smax,x[2]?"#d0631e":"#c1873a")).join("")}<span class="mu">Orange is waiting on a person.</span></div></section>
+    <section class="pn grow1"><div class="ph">Delivered this month, by client</div><div class="pb">${bc.map(b=>prow(clientOf(b[0]).name,b[1],bmax,"#1c211f")).join("")||`<span class="mu">Nothing delivered yet this month.</span>`}</div></section></div>`;
+  return `<div class="head"><h2>Home</h2><span class="spacer"></span><a class="btn go" href="#ingest">New long-form video</a></div>${stats}
   ${vs.length?`<div class="h3"><section class="pn"><div class="ph">Clients</div><div class="pb">${ids.map(k=>{ const n=needOf(k), nv=vs.filter(x=>(x.client||"general")===k).length; return `<button class="it sel${k===HC?" on":""}" data-hc="${esc(k)}"><span class="grow"><b>${esc(clientOf(k).name)}</b><span class="mu">${nv} long-form · ${n?n+" clip"+(n===1?" needs":"s need")+" you":"nothing waiting"}</span></span></button>`; }).join("")}</div></section>
     <section class="pn"><div class="ph">${esc(clientOf(HC).name)} · long-form videos</div><div class="pb">${mineV.map(x=>`<button class="it sel${v&&x.id===v.id?" on":""}" data-hv="${x.id}">${th(x,true)}<span class="grow"><b>${esc(base(x.name))}</b><span class="mu">${x.info?clock(x.info.duration)+" · ":""}added ${new Date(x.createdAt||t).toLocaleDateString("en-US",{month:"short",day:"numeric"})}</span><span class="mu">${esc(sumOf(x))}</span>${bar(x)}</span></button>`).join("")}</div></section>
     <section class="pn"><div class="ph">${v?esc(base(v.name))+" · everything made from it":"Clips"}</div><div class="pb">${cl.map(c=>{ const p=pageOf(c); return `<div class="it">${th(c)}<span class="grow"><b>${esc(titleOf(c))}</b><span class="mu">${esc([c.ver||isShort(c)?typeName(c.format):"",c.look&&c.format==="full"?c.look:"",c.seconds?clock(c.seconds):""].filter(Boolean).join(" · "))}</span>${bar(c)}</span>${stateTag(c)}<button class="btn sm" data-open="${c.id}" data-p="${p}">${PAGES.find(x=>x[0]===p)[1]}</button></div>`; }).join("")||`<div class="mu">${v?(v.status==="done"?"No clips were picked from this video.":esc(stateLine(v))+". Clips show up here when it is done."):""}</div>`}</div></section></div>
   <div class="cols top"><section class="pn grow1"><div class="ph">Studio Mac line${q.length?" · "+mins(QUEUE.seconds||0):""}</div>${q.slice(0,6).map((j,i)=>`<div class="nrow"><span class="num${i?"":" now"}">${i+1}</span><span><b>${esc(base(j.name))}</b><span class="mu">${esc(clientOf(j.client).name)} · ${esc({video:"listen and pick",edit:"render",render:"render again",caption:"captions",send:"send",link:"download link",list:"look up",pick:"small copy",strip:"cut the clip",preview:"preview"}[j.do]||j.do)}</span></span><span class="mu">${i?mins(j.wait):"next"}</span></div>`).join("")||`<div class="pb mu">Nothing in line.</div>`}<div class="pb mu line">Clients take turns, so one client's big batch never blocks another's.</div></section>
-    <section class="pn grow1"><div class="ph">Comments and send-backs · last 30 days</div><div class="pb">${wy.map(b=>`<div class="prow"><span>${esc(b[0])}</span><span class="pbar"><i style="width:${Math.round(b[1]/ymax*100)}%;background:#d0631e"></i></span><b>${b[1]}</b></div>`).join("")||`<span class="mu">Nothing has been sent back.</span>`}<span class="mu">Each one is saved for its client and given to Claude on that client's next edit.</span></div></section></div>`
+    <section class="pn grow1"><div class="ph">Comments and send-backs · last 30 days</div><div class="pb">${wy.map(b=>`<div class="prow"><span>${esc(b[0])}</span><span class="pbar"><i style="width:${Math.round(b[1]/ymax*100)}%;background:#d0631e"></i></span><b>${b[1]}</b></div>`).join("")||`<span class="mu">Nothing has been sent back.</span>`}<span class="mu">Each one is saved for its client and given to Claude on that client's next edit.</span></div></section></div>${charts}`
   :empty(`No videos yet. <a href="#ingest">Bring one in on the Ingest page.</a>`)}`;
 }
 function homeWire(){
@@ -487,7 +502,7 @@ function ingestHtml(v){
       <div id="vTasks"></div>
       ${v.slackNote?`<div class="it"><span class="tg">Slack</span><span class="grow">${esc(v.slackStatus||"")}</span></div>`:""}
       <div class="row end">${["queued","failed","done"].includes(v.status)?`<button class="btn danger" id="vRemove">Remove this video</button>`:""}</div></div></section>
-    <section class="pn grow1"><div class="ph">What it heard</div><div class="pb">${v.status==="done"?`<div class="mu">${(v.changes||[]).length} word${(v.changes||[]).length===1?"":"s"} fixed${v.cost?" · "+money(v.cost):""}</div>${(v.changes||[]).slice(0,8).map(c=>`<div class="it"><span class="grow">${esc(c.fixed)}<span class="mu">heard “${esc(c.heard)}”</span></span><span class="mu">${clock(c.at||0)}</span></div>`).join("")}${(v.flags||[]).slice(0,4).map(f=>`<div class="it"><span class="tg need">Listen</span><span class="grow">${esc(f.heard)}<span class="mu">${esc(f.note)}</span></span></div>`).join("")}${v.note?`<div class="mu">${esc(v.note)}</div>`:""}`:`<div class="mu">${esc(stateLine(v))}</div>`}</div></section></div>`;
+    <section class="pn grow1"><div class="ph">What it heard</div><div class="pb">${v.status==="done"?`<div class="mu">${(v.changes||[]).length} word${(v.changes||[]).length===1?"":"s"} fixed</div>${(v.changes||[]).slice(0,8).map(c=>`<div class="it"><span class="grow">${esc(c.fixed)}<span class="mu">heard “${esc(c.heard)}”</span></span><span class="mu">${clock(c.at||0)}</span></div>`).join("")}${(v.flags||[]).slice(0,4).map(f=>`<div class="it"><span class="tg need">Listen</span><span class="grow">${esc(f.heard)}<span class="mu">${esc(f.note)}</span></span></div>`).join("")}${v.note?`<div class="mu">${esc(v.note)}</div>`:""}`:`<div class="mu">${esc(stateLine(v))}</div>`}</div></section></div>`;
 }
 function ingestWire(v){
   ingestNewWire();
@@ -741,10 +756,10 @@ function clientsHtml(){
 function clientsWire(){
   $("#pane").querySelectorAll("[data-cs]").forEach(b=>b.onclick=()=>{ CSEL=b.dataset.cs; draw(true); });
   ["bAccent","bWarn","bT1","bT2","bBg"].forEach(id=>{ $("#"+id+"c").oninput=e=>{ $("#"+id).value=e.target.value.toUpperCase(); }; });
-  $("#bSave").onclick=async()=>{ const v=id=>$("#"+id).value.trim(), m=$("#bMsg");
+  $("#bSave").onclick=async()=>{ const v=id=>$("#"+id).value.trim(), m=$("#bMsg"); const rAll=v("rAll");
     try{ await api.set(BRANDS_COL+"/"+CSEL,{accent:v("bAccent"),warning:v("bWarn"),title1:v("bT1"),title2:v("bT2"),background:v("bBg"),titleFont:v("bTF"),animationFont:v("bAF"),look:v("bLook"),variant:v("bVar"),tier:v("bTier"),
-        favor:v("bFavor"),avoid:v("bAvoid"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),titleStyle:v("bTS"),titleOn:v("bTO")==="1",defaultFormat:v("bFmt"),clipLength:v("bLen"),updatedAt:now(),updatedBy:ME},true);
-      if(v("rAll")!==((RULES||{}).hooks||"")){ await api.set("autoEditSettings/rules",{hooks:v("rAll"),updatedAt:now(),updatedBy:ME},true); RULES={hooks:v("rAll")}; } const mm=$("#bMsg"); if(mm){ mm.textContent="Saved."; mm.className="msg"; } }
+        favor:v("bFavor"),avoid:v("bAvoid"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),titleStyle:v("bTS"),titleOn:v("bTO")==="1",defaultFormat:v("bFmt"),clipLength:v("bLen"),updatedAt:now(),updatedBy:ME},true);
+      if(rAll!==((RULES||{}).hooks||"")){ RULES={hooks:rAll}; await api.set("autoEditSettings/rules",{hooks:rAll,updatedAt:now(),updatedBy:ME},true); } const mm=$("#bMsg"); if(mm){ mm.textContent="Saved."; mm.className="msg"; } }
     catch(e){ m.textContent=e.message; m.className="msg err"; } };
 }
 
@@ -787,7 +802,7 @@ function draw(force){
     else { const F={clips:[()=>clipsHtml(v,list,c),()=>clipsWire(v,list,c)],edit:[()=>editHtml(v,list,c),()=>editWire(v,list,c)],caption:[()=>captionHtml(v,list,c),()=>captionWire(v,list,c)],deliver:[()=>deliverHtml(v,list),()=>deliverWire(v,list)]}[view]; body=F[0](); wire=F[1]; } }
   const count=p=>p==="ingest"?0:list.filter(x=>pageOf(x)===p&&NEEDS.includes(x.status)).length;
   $("#dock").innerHTML=`<a class="dk${view==="home"?" on":""}" href="#home">${icon(HOME_ICON)}<span>Home</span></a><i class="dsep"></i>`+PAGES.map(p=>{ const n=count(p[0]); return `<a class="dk${p[0]===view?" on":""}" href="#${p[0]}${CUR?"/"+CUR:""}">${icon(p[3])}<span>${p[1]}</span>${n?`<em>${n}</em>`:""}</a>`; }).join("");
-  $("#head").innerHTML=head; $("#head").classList.toggle("hidden",!head); $("#pane").innerHTML=body; drawPicker();
+  $("#head").innerHTML=head; $("#head").classList.toggle("hidden",!head); $("#pane").innerHTML=body; drawPicker(); $("#pick").classList.toggle("hidden",!pg);      // the video picker belongs to the work pages, not Home or Client settings
   if(wire) wire();
 }
 function start(email){
