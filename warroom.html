@@ -216,8 +216,14 @@ button.cchip.ghost:hover{border-color:var(--psage);color:#aecbc5;background:var(
 .ver{position:fixed;left:10px;bottom:6px;font-family:var(--mono);font-size:10px;color:var(--faint)}
 .mnav{display:none}
 .gn{display:none}
-.m .e{position:absolute;right:24px;top:1px;background:none;border:0;color:var(--faint);padding:2px 5px;opacity:0;display:grid}
+.m .e{position:absolute;right:24px;top:1px;background:none;border:0;color:var(--muted);padding:2px 5px;opacity:.75;display:grid}
 .m:hover .e,.m .e:focus-visible{opacity:1}.m .e:hover{color:var(--ink)}
+.ma{position:absolute;right:0;top:0;display:flex;align-items:center;gap:2px}
+.m .ma .x,.m .ma .e{position:static}
+.m.sub{grid-template-columns:26px minmax(0,1fr);margin:-4px 0 0 46px}
+.m.sub .av{width:26px;height:26px;font-size:10px}
+.rpl{max-width:760px;width:calc(100% - 56px);margin:0 auto -2px;font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.rpl button{background:none;border:0;color:var(--faint);font-size:15px;padding:0 6px}.rpl button:hover{color:var(--ink)}
 .m.me:before{content:"";position:absolute;inset:-6px -10px;border-radius:10px;background:rgba(145,171,165,.1);pointer-events:none}
 .at{color:var(--sage);font-weight:500}
 @keyframes fl{from{background:rgba(145,171,165,.34)}to{background:transparent}}
@@ -260,7 +266,7 @@ button.cchip.ghost:hover{border-color:var(--psage);color:#aecbc5;background:var(
   .mtm.blm{left:12px;right:12px;width:auto}
   .mc i,.mc button{height:42px;font-size:15px}
   .feed{padding:8px 14px}
-  .comp,.note{width:calc(100% - 24px)}
+  .comp,.note,.rpl{width:calc(100% - 24px)}
   .comp{margin:6px auto 10px;padding:6px 6px 6px 14px;gap:6px}
   .comp input,.f,.cal-q,.ttl{font-size:16px}
   .f{padding:10px 11px}
@@ -314,6 +320,7 @@ button.cchip.ghost:hover{border-color:var(--psage);color:#aecbc5;background:var(
     <div class="feed" id="feed"><div id="feedIn"></div></div>
     <div class="note" id="note"></div>
     <div class="comp back" id="back" hidden><span>Past meetings are read-only.</span><button class="btn primary" id="backBtn">Back to today</button></div>
+    <div class="rpl" id="rpl" hidden></div>
     <form class="comp" id="comp"><div class="atm" id="atMenu" hidden></div><button type="button" class="ico" id="pasteBtn" aria-label="Paste a link" title="Paste a link"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4.5" y="4" width="11" height="13.5" rx="2.5"/><path d="M7.5 4V3.2c0-.4.3-.7.7-.7h3.6c.4 0 .7.3.7.7V4M7.5 9.5h5M7.5 12.5h3.5"/></svg></button><input id="box" placeholder="Paste an Instagram link or type a message" autocomplete="off" aria-label="Message"><button class="btn primary">Send</button></form>
   </section>
   <aside class="panel" id="panel" hidden>
@@ -340,7 +347,7 @@ button.cchip.ghost:hover{border-color:var(--psage);color:#aecbc5;background:var(
 <div class="ver" id="ver"></div>
 
 <script type="module">
-const VERSION="1.4.0";
+const VERSION="1.4.1";
 const KEEP_DAYS=90;                 /* a meeting's chat and links are removed this many days later */
 const cutoff=()=>Date.now()-KEEP_DAYS*864e5;
 const $=id=>document.getElementById(id);
@@ -380,7 +387,7 @@ const typeColor=id=>((PIPE.types||[]).find(t=>t.id===id)||{}).color||TYPE_COLORS
 const typeLabel=id=>((PIPE.types||[]).find(t=>t.id===id)||{}).label||id;
 const rgba=(hex,a)=>{const n=parseInt(String(hex).replace("#",""),16);return isNaN(n)?`rgba(122,155,149,${a})`:`rgba(${n>>16&255},${n>>8&255},${n&255},${a})`;};
 const catName=k=>(PIPE.cats.find(c=>c.key===k)||{}).label||k||"Other";
-let TEAM=[], MENT=[], SEEN=0, editId=null, bellOpen=false, bellFrom=0, flashId="", atSel=0, atList=[];
+let TEAM=[], MENT=[], SEEN=0, editId=null, replyTo=null, bellOpen=false, bellFrom=0, flashId="", atSel=0, atList=[];
 const dayOf=it=>it.day||ymd(new Date(it.t));
 const who=it=>it.as||it.by;                /* an owner testing as the other owner account writes `as` */
 const byId=id=>ITEMS.find(i=>i.id===id);
@@ -510,6 +517,7 @@ async function send(text){
   text=text.trim(); if(!text) return;
   const L=parseLink(text), base={by:ME.real||ME.email,byName:ME.name,t:Date.now(),day:today()}; if(ME.real) base.as=ME.email;
   const at=mentionsIn(L?L.rest:text); if(at.length) base.at=at;
+  if(replyTo&&byId(replyTo)) base.re=replyTo; replyTo=null;
   if(!L){await store.add({...base,kind:"msg",text});return;}
   const id=await store.add({...base,kind:"idea",text:L.rest.slice(0,600),title:"",link:L.link,code:L.code,mtype:L.mtype,picks:[]});
   setTimeout(()=>resolve(id,true),50);
@@ -588,15 +596,21 @@ function renderChat(){
   let html="";
   const R=roster(), eb=$("edBox"), keep=eb&&{v:eb.value,a:eb.selectionStart,b:eb.selectionEnd,f:document.activeElement===eb};
   if(editId&&(viewDay||!byId(editId))) editId=null;
-  for(const it of ITEMS){
-    if(dayOf(it)!==D) continue;
+  /* A reply sits indented under the message it answers. */
+  const list=ITEMS.filter(i=>dayOf(i)===D), ids=new Set(list.map(i=>i.id)), kids={}, order=[];
+  for(const i of list) if(i.re&&ids.has(i.re)) (kids[i.re]=kids[i.re]||[]).push(i);
+  for(const i of list) if(!(i.re&&ids.has(i.re))){order.push([i,0]);(kids[i.id]||[]).forEach(k=>order.push([k,1]));}
+  if(replyTo&&(viewDay||!byId(replyTo))) replyTo=null;
+  { const p=replyTo&&byId(replyTo), el=$("rpl"); el.hidden=!p; if(p) el.innerHTML=`Replying to ${esc(first(p.byName))}<button type="button" data-noreply="1" aria-label="Cancel the reply">×</button>`; }
+  for(const [it,sub] of order){
     const own=who(it)===ME.email&&!viewDay, mine=ME.owner||own, ed=editId===it.id;
     const body=ed?`<div class="edw"><textarea id="edBox" rows="2" aria-label="Edit message"${it.kind==="idea"?` placeholder="Add a note"`:""}>${esc(it.text)}</textarea><div class="edb"><button class="btn" data-edcancel="1">Cancel</button><button class="btn primary" data-edsave="1">Save</button></div></div>`
       :(it.text||it.kind!=="idea"?`<div class="t">${fmt(it,R)}</div>`:"");
-    html+=`<div class="m ${(it.at||[]).includes(ME.email)?"me":""} ${flashId===it.id?"flash":""}" data-mid="${it.id}">${av(it.byName,who(it))}<div><div class="n">${esc(first(it.byName))}<span>${clock(it.t)}${it.edited?" · edited":""}</span></div>`+
+    html+=`<div class="m ${sub?"sub":""} ${(it.at||[]).includes(ME.email)?"me":""} ${flashId===it.id?"flash":""}" data-mid="${it.id}">${av(it.byName,who(it))}<div><div class="n">${esc(first(it.byName))}<span>${clock(it.t)}${it.edited?" · edited":""}</span></div>`+
       body+(it.kind==="idea"?linkCard(it):"")+`</div>`+
+      `<span class="ma">`+(viewDay||ed?"":`<button class="e" data-reply="${sub?it.re:it.id}" aria-label="Reply" title="Reply"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M8 5 3.500 9.500 8 14M3.500 9.500H11a5 5 0 0 1 5 5v.5"/></svg></button>`)+
       (own&&!ed?`<button class="e" data-edit="${it.id}" aria-label="Edit" title="Edit"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M4 16l.6-3.2L13.4 4a1.4 1.4 0 0 1 2 0l.6.6a1.4 1.4 0 0 1 0 2L7.2 15.400Z"/></svg></button>`:"")+
-      (mine?`<button class="x" data-del="${it.id}" aria-label="Delete">×</button>`:"")+`</div>`;
+      (mine?`<button class="x" data-del="${it.id}" aria-label="Delete">×</button>`:"")+`</span></div>`;
   }
   setTimeout(()=>{const n=$("edBox"); if(n&&keep){n.value=keep.v;if(keep.f){n.focus();n.setSelectionRange(keep.a,keep.b);}}},0);
   $("feedIn").innerHTML=html?`<div class="day">${viewDay?"Meeting of "+esc(nice(D)):"Today"}</div>`+html:`<p class="empty">${viewDay?"Nothing was said that day.":"Paste an Instagram link to share it with the room."}</p>`;
@@ -841,9 +855,11 @@ function render(){
 
 /* ───────── clicks ───────── */
 document.addEventListener("click",e=>{
-  const t=e.target.closest("[data-open],[data-del],[data-tab],[data-act],[data-add],[data-addcat],[data-addtag],[data-unpick],[data-cal],[data-mode],[data-slot],[data-plan],[data-popclose],[data-vault],[data-vback],[data-vshare],[data-slide],[data-like],[data-day],#mtBtn,[data-card],[data-cardclose],[data-push],[data-need],[data-edit],[data-edsave],[data-edcancel],[data-goto],#bellBtn,#close,#openPanel"); if(!t) return;
+  const t=e.target.closest("[data-open],[data-del],[data-tab],[data-act],[data-add],[data-addcat],[data-addtag],[data-unpick],[data-cal],[data-mode],[data-slot],[data-plan],[data-popclose],[data-vault],[data-vback],[data-vshare],[data-slide],[data-like],[data-day],#mtBtn,[data-card],[data-cardclose],[data-push],[data-need],[data-reply],[data-noreply],[data-edit],[data-edsave],[data-edcancel],[data-goto],#bellBtn,#close,#openPanel"); if(!t) return;
   const it=byId(cur);
   if(t.id==="bellBtn") return bell(!bellOpen);
+  if(t.dataset.reply){replyTo=t.dataset.reply;renderChat();return $("box").focus();}
+  if(t.dataset.noreply){replyTo=null;return renderChat();}
   if(t.dataset.goto){const [id,day]=t.dataset.goto.split("|");return goMsg(id,day);}
   if(t.dataset.edit){editId=t.dataset.edit;renderChat();const b=$("edBox");if(b){b.focus();b.setSelectionRange(b.value.length,b.value.length);}return;}
   if(t.dataset.edsave) return saveEdit();
@@ -912,6 +928,7 @@ $("box").addEventListener("keydown",e=>{ if(!atList.length) return;
   if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();atSel=(atSel+(e.key==="ArrowDown"?1:-1)+atList.length)%atList.length;renderAt();}
   else if(e.key==="Enter"||e.key==="Tab"){e.preventDefault();pickAt(atSel);}
   else if(e.key==="Escape"){atList=[];$("atMenu").hidden=true;} });
+$("box").addEventListener("keydown",e=>{ if(e.key==="Escape"&&replyTo&&!atList.length){replyTo=null;renderChat();} });
 $("box").addEventListener("blur",()=>setTimeout(()=>{ if(document.activeElement!==$("box")){atList=[];$("atMenu").hidden=true;} },200));
 $("atMenu").addEventListener("mousedown",e=>e.preventDefault());
 $("atMenu").addEventListener("click",e=>{const t=e.target.closest("[data-atpick]"); if(t) pickAt(+t.dataset.atpick);});
