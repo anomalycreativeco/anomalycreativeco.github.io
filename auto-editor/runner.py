@@ -66,7 +66,7 @@ from engine import correct, layout, looks, render, transcribe   # noqa: E402
 import brain                       # noqa: E402
 
 shared.sc.APP = "auto-editor"
-VERSION = "3.0.0"
+VERSION = "3.0.2"
 SAFE_WIDTH = 72        # percent of the frame width inside the Instagram Reel safe sides
 PORT = int(os.environ.get("AUTOEDIT_PORT", "8772"))
 DATA = os.environ.get("AUTOEDIT_DATA") or os.path.expanduser("~/Library/Application Support/Anomaly Studio Hub/auto-editor")
@@ -163,6 +163,7 @@ class Runner:
         if force or now - getattr(self, "_last_p", 0) > (1.0 if self.mode == "local" else 4.0):
             self._last_p = now
             self.db.update("%s/%s" % (JOBS, jid), {"status": status, "progress": round(float(p), 3)})
+        self.heartbeat()                      # a long job must not make the page think this Mac has gone quiet
 
     def client(self, key):
         c = self.db.get("%s/%s" % (CLIENTS, key)) or self.db.get(CLIENTS + "/general") or {}
@@ -311,8 +312,8 @@ class Runner:
         if failed:
             lines.append("%d could not be done." % len(failed))
         lines.append("<%s?video=%s&page=%s|Open them>" % (HUB_PAGE, vid, page))
-        text, sent = "\n".join(lines), "Not sent: this is the try-out copy."
         options = self.db.get(SETTINGS + "/options") or {}
+        text, sent = "\n".join(lines), "Not sent: this is the try-out copy." if self.mode == "local" else "Not sent: Slack notes are switched off."
         if self.mode != "local" and options.get("slack") is not False:
             try:
                 sent = "Sent to %s." % shared.slack_post(text)
@@ -375,13 +376,20 @@ class Runner:
             try:
                 found = shared.frameio_list(link, deep=deep)
                 return found["account"], [dict(f, folder=link) for f in found["files"]]
-            except RuntimeError as e:
-                if "points at a file" not in str(e):
+            except Exception as e:  # noqa: a link to one video, not a folder, is fine too
+                if "points at a file" not in str(e) and "not a folder" not in str(e):
+                    if "-> 404" in str(e) or "-> 403" in str(e) or "-> 422" in str(e):
+                        raise RuntimeError("Cody could not find that Frame.io link. Check it is a video or folder in an Anomaly project, copy the address from the browser, and paste it again.")
                     raise
             fid = [x for x in urllib.parse.urlparse(link).path.split("/") if x and x != "view"][-1]
             acc = shared._wrap(shared.sc.account_id)
-            f = shared._wrap(shared.sc.fio, "GET", "/accounts/%s/files/%s" % (acc, fid)).get("data") or {}
-            return acc, [{"id": fid, "name": f.get("name") or "video.mp4", "size": f.get("file_size"), "where": "Frame.io", "folder": link}]
+            try:
+                f = shared._wrap(shared.sc.fio, "GET", "/accounts/%s/files/%s" % (acc, fid)).get("data") or {}
+            except Exception:  # noqa
+                raise RuntimeError("That Frame.io link could not be read. Open the video or folder in Frame.io, copy the address from the browser, and paste it again.")
+            if not (f.get("media_type") or "").startswith("video"):
+                raise RuntimeError("That Frame.io link is not a video or a folder of videos.")
+            return acc, [{"id": fid, "name": f.get("name") or "video.mp4", "size": f.get("file_size"), "where": "Frame.io · one video", "folder": link}]
         if kind in ("YouTube", "Vimeo"):
             r = subprocess.run([self.fetcher(), "-J", "--no-playlist", "--no-warnings", link], capture_output=True, text=True, timeout=120)
             if r.returncode != 0:

@@ -39,7 +39,7 @@ match /autoEditJobs/{job} {
     && (request.resource.data.status != 'approved' || request.resource.data.approvedBy == request.auth.token.email)
     && (!(request.resource.data.get('todo', '') in ['send', 'link']) || resource.data.get('approvedBy', '') != '');
   allow delete: if isAutoEditStudio() && resource.data.kind in ['video', 'list'];
-  allow update, delete: if isAutoEditOwner();
+  allow create, update, delete: if isAutoEditOwner();   // the studio Mac makes the clip records
   match /data/{doc} {
     allow read, write: if isAutoEditStudio();   // caption words, the edit's graphics, the storyboard picture
   }

@@ -182,7 +182,7 @@ details.gfx{border:1px solid var(--line);border-radius:9px;padding:0 11px} detai
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="3.0.1";
+const APP_VERSION="3.0.2";
 const P=new URLSearchParams(location.search);
 const ON_LOCALHOST=location.hostname==="localhost"||location.hostname==="127.0.0.1";
 const HELPER=ON_LOCALHOST&&location.port==="8772"?location.origin:"http://localhost:8772";     // the runner on the studio Mac
@@ -436,7 +436,7 @@ function homeWire(){
 }
 
 /* ───────── ingest ───────── */
-let RUNMSG="", LINK="", FOUND=[], LOCALS=[], FORM={client:localStorage.getItem("codyClient")||"general",clips:3,length:"",shorts:false,notes:""};
+let RUNMSG="", IMSG=["",false], LINK="", FOUND=[], LOCALS=[], FORM={client:localStorage.getItem("codyClient")||"general",clips:3,length:"",shorts:false,notes:""};
 function ingestNewHtml(){
   const list=[...CLIENTS].sort((a,b)=>a.id==="general"?-1:b.id==="general"?1:(a.name||"").localeCompare(b.name||""));
   if(!list.some(c=>c.id===FORM.client)) FORM.client=(list[0]||{}).id||"general";
@@ -445,7 +445,7 @@ function ingestNewHtml(){
       <button class="drop${HELP||DEMO?"":" off"}" id="iDrop">Drop videos here<br><span class="mu">at the studio Mac</span></button><input type="file" id="iPick" accept="video/mp4,video/quicktime,.mp4,.mov,.m4v" multiple hidden>
       <label class="mu" for="iLink">${HELP||DEMO?"Or paste a link":"Paste a link"}</label><input class="in" id="iLink" value="${esc(LINK)}" placeholder="Paste a video or folder link">
       <div class="chips"><span class="tg">next.frame.io</span><span class="tg">f.io</span><span class="tg">YouTube</span></div>
-      <button class="btn" id="iFind"${up?"":" disabled"}>Find videos</button><span class="msg" id="iMsg"></span>
+      <button class="btn" id="iFind"${up&&!LISTING?"":" disabled"}>${LISTING?"Looking…":"Find videos"}</button><span class="msg${IMSG[1]?" err":""}" id="iMsg">${esc(up?IMSG[0]:"The studio Mac is not answering, so links cannot be looked up right now.")}</span>
       <div class="mu">The studio Mac fetches the video. Nothing downloads to your computer.</div></div></section>
     <section class="pn grow2"><div class="ph">This batch</div><div class="pb">
       <span class="mu">Client</span><div class="chips" id="iClients">${list.map(c=>`<button class="cl${c.id===FORM.client?" on":""}" data-id="${esc(c.id)}">${esc(c.name||c.id)}</button>`).join("")}</div>
@@ -456,7 +456,7 @@ function ingestNewHtml(){
       <label class="fl"><span class="mu">Notes for this batch</span><input class="in" id="iNotes" value="${esc(FORM.notes)}" placeholder="Must include, avoid, a hook to look for"></label>`}
       <div class="row end"><span class="msg">${esc(RUNMSG)}</span><button class="btn go" id="iRun"${n?"":" disabled"}>${n?(FORM.shorts?"Caption ":"Start ")+n+(FORM.shorts?" short":" video")+(n===1?"":"s"):"Start"}</button></div></div></section></div>`;
 }
-const say=(t,err)=>{ const m=$("#iMsg"); if(m){ m.textContent=t||""; m.className="msg"+(err?" err":""); } };
+const say=(t,err)=>{ IMSG=[t||"",!!err]; const m=$("#iMsg"); if(m){ m.textContent=t||""; m.className="msg"+(err?" err":""); } };
 function ingestNewWire(){
   $("#iClients").onclick=e=>{ const b=e.target.closest("button"); if(b){ FORM.client=b.dataset.id; FORM.length=""; localStorage.setItem("codyClient",FORM.client); draw(true); } };
   $("#iLink").oninput=e=>{ LINK=e.target.value; };
@@ -464,7 +464,9 @@ function ingestNewWire(){
   if($("#iClips")){ $("#iClips").onchange=e=>{ FORM.clips=+e.target.value; }; $("#iLength").onchange=e=>{ FORM.length=e.target.value; }; $("#iNotes").oninput=e=>{ FORM.notes=e.target.value; }; }
   const files=$(".files"); if(files) files.onchange=e=>{ const i=e.target.dataset.i; if(i!=null){ FOUND[+i].on=e.target.checked; draw(true); } };
   $("#iFind").onclick=async()=>{ const link=LINK.trim(); if(!/^https?:\/\//.test(link)) return say("Paste a link first.",true);
-    say("Looking…"); LISTING=await api.add(JOBS_COL,{kind:"list",client:FORM.client,folders:[link],status:"queued",name:"Looking at a link",createdAt:now(),by:ME}); };
+    say("Looking on the studio Mac…"); LISTING="pending";
+    try{ LISTING=await api.add(JOBS_COL,{kind:"list",client:FORM.client,folders:[link],status:"queued",name:"Looking at a link",createdAt:now(),by:ME}); }catch(e){ LISTING=null; say("The link could not be handed to the studio Mac ("+(e.code||e.message)+").",true); }
+    draw(true); };
   const drop=$("#iDrop"), pick=$("#iPick");
   const take=async list=>{ const vids=[...list].filter(f=>/\.(mp4|mov|m4v)$/i.test(f.name)); if(!vids.length) return say("No MP4 or MOV videos were in what you dropped.",true);
     const batch="b"+now().toString(36);
@@ -484,8 +486,9 @@ function ingestNewWire(){
     if(first) setCur(first); draw(true); };
 }
 function takeListing(){
+  JOBS.filter(x=>x.kind==="list"&&x.by===ME&&x.id!==LISTING&&["failed","listed"].includes(x.status)).forEach(x=>api.del(JOBS_COL+"/"+x.id).catch(()=>{}));      // look-ups left over from an earlier visit
   const j=LISTING&&JOBS.find(x=>x.id===LISTING); if(!j) return;
-  if(j.status==="failed"){ say(j.error,true); api.del(JOBS_COL+"/"+j.id); LISTING=null; return; }
+  if(j.status==="failed"){ say(j.error||"That link could not be looked up.",true); api.del(JOBS_COL+"/"+j.id).catch(()=>{}); LISTING=null; LASTKEY=""; draw(true); return; }
   if(j.status!=="listed") return;
   FOUND=(j.files||[]).map(f=>({...f,account:j.account,on:(j.files||[]).length<=12})); api.del(JOBS_COL+"/"+j.id); LISTING=null; LASTKEY=""; draw(true);
   say(FOUND.length?"":"No videos were found there.");
@@ -758,7 +761,7 @@ function clientsWire(){
   ["bAccent","bWarn","bT1","bT2","bBg"].forEach(id=>{ $("#"+id+"c").oninput=e=>{ $("#"+id).value=e.target.value.toUpperCase(); }; });
   $("#bSave").onclick=async()=>{ const v=id=>$("#"+id).value.trim(), m=$("#bMsg"); const rAll=v("rAll");
     try{ await api.set(BRANDS_COL+"/"+CSEL,{accent:v("bAccent"),warning:v("bWarn"),title1:v("bT1"),title2:v("bT2"),background:v("bBg"),titleFont:v("bTF"),animationFont:v("bAF"),look:v("bLook"),variant:v("bVar"),tier:v("bTier"),
-        favor:v("bFavor"),avoid:v("bAvoid"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),titleStyle:v("bTS"),titleOn:v("bTO")==="1",defaultFormat:v("bFmt"),clipLength:v("bLen"),updatedAt:now(),updatedBy:ME},true);
+        favor:v("bFavor"),avoid:v("bAvoid"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),titleStyle:v("bTS"),titleOn:v("bTO")==="1",defaultFormat:v("bFmt"),clipLength:v("bLen"),updatedAt:now(),updatedBy:ME},true);
       if(rAll!==((RULES||{}).hooks||"")){ RULES={hooks:rAll}; await api.set("autoEditSettings/rules",{hooks:rAll,updatedAt:now(),updatedBy:ME},true); } const mm=$("#bMsg"); if(mm){ mm.textContent="Saved."; mm.className="msg"; } }
     catch(e){ m.textContent=e.message; m.className="msg err"; } };
 }
