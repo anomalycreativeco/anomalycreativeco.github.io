@@ -155,6 +155,16 @@ details.gfx{border:1px solid var(--line);border-radius:9px;padding:0 11px} detai
 .e3 .pb .fl{flex:none} .e3 .pb{gap:10px} .mon .lb{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .st.ok{color:var(--done)}
 .vw.blank{background:#e9edeb;border:1px dashed var(--line-2)}
+.vw canvas.lookcv{width:100%;height:100%;display:block}
+/* the work pages use the whole window; the monitors grow with it but never taller than the window */
+.shell{max-width:none;padding-left:28px;padding-right:28px}
+.e3{grid-template-columns:270px minmax(0,1fr) 320px}
+@media(min-width:1500px){.e3{grid-template-columns:320px minmax(0,1fr) 380px}}
+.e3 .mons{gap:18px;flex-wrap:nowrap} .e3 .mon{flex:1 1 240px;max-width:calc((100vh - 330px)*9/16);min-width:0}
+.view,.view.wide{flex:1 1 240px;max-width:calc((100vh - 300px)*9/16);min-width:180px}
+@media(max-width:1100px){.e3{grid-template-columns:1fr} .e3 .mons{flex-wrap:wrap} .e3 .mon{min-width:170px} .e3 .mon,.view,.view.wide{max-width:340px}}
+@media(max-width:700px){.shell{padding-left:12px;padding-right:12px}}
+.looksrow{display:flex;gap:10px} .looksrow figure{flex:1 1 0;min-width:0;margin:0} .looksrow canvas,.looksrow video{width:100%;aspect-ratio:9/16;border-radius:8px;display:block;background:#050606} .looksrow figcaption{font-size:11.5px;font-weight:600;margin-top:4px;color:var(--ink-2)}
 .cal{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--paper)} .cmonth{font-family:var(--head);font-size:17px}
 .cgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px} .chead span{font-size:11px;font-weight:700;color:var(--muted);text-align:center}
 .cday{min-height:84px;border:1px solid var(--line);border-radius:8px;padding:4px;display:flex;flex-direction:column;gap:3px;background:#f7f9f8;min-width:0} .cday.off{border:0;background:transparent} .cday.has{cursor:pointer;background:var(--paper)} .cday.today{border-color:var(--sage-800)} .cday.on{box-shadow:0 0 0 2px var(--sage-800)}
@@ -190,7 +200,7 @@ details.gfx{border:1px solid var(--line);border-radius:9px;padding:0 11px} detai
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="3.0.3";
+const APP_VERSION="3.0.4";
 const P=new URLSearchParams(location.search);
 const ON_LOCALHOST=location.hostname==="localhost"||location.hostname==="127.0.0.1";
 const HELPER=ON_LOCALHOST&&location.port==="8772"?location.origin:"http://localhost:8772";     // the runner on the studio Mac
@@ -417,6 +427,181 @@ const BLANK={
     <section class="view">${blankMon("The finished clip")}</section>
     <section class="pn grow2"><div class="ph">Words on screen</div><div class="pb"><div class="mu">The clip's caption words show here. Click a word to change it, then approve the clip.</div><div class="row end"><button class="btn go big" disabled>Approve</button></div></div></section></div>`};
 
+/* ───────── animated look previews ─────────
+   Tyler Stienessen's canvas previews from the Edit Desk, unchanged apart from the wrapper: a short loop of a
+   look at a tier, drawn in the client's own accent color, warning color and font. Only Clinical Flat (light
+   and dark) and Glass Lab have one. A canvas says what to draw with data-look, data-tier, data-accent,
+   data-warn and data-font, and startLooks() keeps every one on the page moving. */
+const LOOKANIM=(()=>{
+const TIERS=["basic","moderate","premium"];
+const fam=name=>'"'+String(name||"DM Sans").replace(/\s+(Thin|Light|Regular|Medium|Semibold|SemiBold|Bold|Heavy|Black|ExtraBold)$/i,"").replace(/"/g,"")+'","DM Sans",sans-serif';
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const easeOut = x => 1 - Math.pow(1 - clamp(x), 3);
+const backOut = x => { x = clamp(x); const c = 1.7; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+function rgba(hex, a) { const h = hex.replace('#', ''); return `rgba(${parseInt(h.slice(0, 2), 16)},${parseInt(h.slice(2, 4), 16)},${parseInt(h.slice(4, 6), 16)},${a})`; }
+function rand(i) { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+const SCHEMES = {
+  'clinical-flat':      { bg: ['#F5F7FB', '#F5F7FB'], ink: '#14213D', obj: A => [A, '#2EC4B6', '#FFB703'], mat: 'flat', dots: 'rgba(20,33,61,.12)' },
+  'clinical-flat-dark': { bg: ['#222222', '#222222'], ink: '#FFFFFF', obj: A => ['#FFFFFF', A, '#E6E6E6'], mat: 'flat', dots: 'rgba(255,255,255,.10)' },
+  'glass-lab':          { bg: ['#071822', '#0A1B22'], ink: '#FFFFFF', obj: A => [A, '#78C1D4', '#FFFFFF'], mat: 'glass', glow: '#1E4E64' },
+};
+function draw(ctx, lookId, tier, time, b) {
+  const W = 360, H = 640, S = SCHEMES[lookId], A = b.colors.accent || '#8A8A8A', WARN = b.colors.warning;
+  const F = fam(b.fonts.animation), CAPF = fam(b.fonts.caption);
+  const P = TIERS.indexOf(tier);            // 0 Basic, 1 Moderate, 2 Premium
+  const LOOP = 5.2, t = time % LOOP, out = clamp((t - 4.6) / 0.5); // fade out at loop end
+  const cols = S.obj(A);
+  ctx.save(); ctx.clearRect(0, 0, W, H);
+  // backdrop
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, S.bg[0]); g.addColorStop(1, S.bg[1]); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  if (S.mat === 'flat' && P >= 1) { ctx.fillStyle = S.dots; for (let y = 14; y < H; y += 22) for (let x = 12; x < W; x += 22) { ctx.beginPath(); ctx.arc(x, y, 1.4, 0, 7); ctx.fill(); } }
+  if (S.mat === 'flat' && P === 2) { [[70, 170, 90, cols[1]], [300, 300, 110, cols[2] || cols[1]]].forEach(([x, y, r, c]) => { const rg = ctx.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, rgba(c, .22)); rg.addColorStop(1, rgba(c, 0)); ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H); }); }
+  if (S.mat === 'glass' && P >= 1) { const rg = ctx.createRadialGradient(W / 2, 220, 10, W / 2, 220, 260); rg.addColorStop(0, rgba(S.glow, .9)); rg.addColorStop(1, rgba(S.glow, 0)); ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H); }
+  if (S.mat === 'bio' && P >= 1) {
+    ctx.globalCompositeOperation = 'lighter';
+    [[90, 200, 200, cols[2]], [280, 330, 220, cols[1]], [180, 120, 160, A]].forEach(([x, y, r, c], i) => {
+      const hue = P === 2 ? Math.sin(time * .6 + i) * 30 : 0; const rg = ctx.createRadialGradient(x + hue, y, 0, x + hue, y, r);
+      rg.addColorStop(0, rgba(c, .20)); rg.addColorStop(1, rgba(c, 0)); ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H); });
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  // ambient particles (Moderate+): bokeh / spores
+  if (P >= 1 && S.mat !== 'flat') {
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < (P === 2 ? 26 : 14); i++) {
+      const x = rand(i) * W, y = (rand(i + 50) * H - time * (8 + rand(i + 9) * 14)) % H, yy = y < 0 ? y + H : y, r = S.mat === 'glass' ? 2 + rand(i + 3) * 7 : 1 + rand(i + 3) * 2.5;
+      const c = S.mat === 'glass' ? '#BFE6F2' : cols[i % cols.length];
+      ctx.fillStyle = rgba(c, S.mat === 'glass' ? .10 + rand(i + 7) * .12 : .45 + .3 * Math.sin(time * 2 + i));
+      ctx.beginPath(); ctx.arc(x, yy, r, 0, 7); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  // camera push (Premium)
+  const push = P === 2 ? 1 + 0.07 * easeOut(t / 4.4) : 1;
+  ctx.translate(W / 2, H * 0.32); ctx.scale(push, push); ctx.translate(-W / 2, -H * 0.32);
+  ctx.globalAlpha = 1 - out;
+
+  // ---- title / kicker (top) ----
+  const ti = easeOut((t - 0.05) / 0.45);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  if (P >= 1) { ctx.font = `13px ${F}`; ctx.fillStyle = rgba(S.mat === 'flat' && lookId === 'clinical-flat' ? S.ink : '#FFFFFF', .7 * ti); spaced(ctx, P === 2 ? 'STEP 02 · LAB PANEL' : 'STEP 02', W / 2, 52 - 8 * (1 - ti), 3); }
+  ctx.font = `28px ${F}`; ctx.fillStyle = S.ink; ctx.globalAlpha = (1 - out) * ti;
+  ctx.fillText('THE KEY NUMBER', W / 2, 86 - 10 * (1 - ti)); ctx.globalAlpha = 1 - out;
+
+  // ---- main object: gauge ring with value (y ~ 0.32) ----
+  const cx = W / 2, cy = 205, R = 74;
+  const pop = P === 0 ? backOut((t - 0.25) / 0.45) : easeOut((t - 0.25) / 0.7);
+  const fly = P === 2 ? (1 - easeOut((t - 0.2) / 0.9)) : 0;           // fly-in from depth
+  const sc = P === 2 ? (0.25 + 0.75 * (1 - fly)) * (pop > 0 ? 1 : 0) : pop;
+  const fill = P === 0 ? 0.72 : 0.72 * easeOut((t - 0.6) / 1.6);
+  ctx.save(); ctx.translate(cx, cy); ctx.scale(sc, sc);
+  if (S.mat === 'flat') {
+    if (P >= 1) { ctx.fillStyle = 'rgba(0,0,0,.14)'; ctx.beginPath(); ctx.ellipse(0, R + 18, R * .8, 9, 0, 0, 7); ctx.fill(); }
+    ctx.lineWidth = 16; ctx.lineCap = 'round';
+    ctx.strokeStyle = lookId === 'clinical-flat' ? 'rgba(20,33,61,.10)' : 'rgba(255,255,255,.14)'; ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.stroke();
+    ctx.strokeStyle = lookId === 'clinical-flat' ? A : A; ctx.beginPath(); ctx.arc(0, 0, R, -Math.PI / 2, -Math.PI / 2 + fill * Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = cols[1]; if (P >= 1) { ctx.beginPath(); ctx.arc(R * .95, -R * .95, 9, 0, 7); ctx.fill(); }
+  } else if (S.mat === 'glass') {
+    const rg = ctx.createRadialGradient(-R * .3, -R * .3, 4, 0, 0, R);
+    rg.addColorStop(0, 'rgba(236,238,243,.10)'); rg.addColorStop(.75, 'rgba(236,238,243,.04)'); rg.addColorStop(1, rgba(A, .35));
+    ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.fill();
+    ctx.shadowColor = A; ctx.shadowBlur = P >= 1 ? 22 : 8; ctx.lineWidth = 2.5; ctx.strokeStyle = rgba(A, .95); ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.stroke();
+    ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(0, 0, R - 14, -Math.PI / 2, -Math.PI / 2 + fill * Math.PI * 2); ctx.stroke(); ctx.shadowBlur = 0;
+    if (P >= 1) { ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.ellipse(-R * .42, -R * .5, R * .28, R * .09, -0.7, 0, 7); ctx.fill(); }
+  } else {
+    ctx.globalCompositeOperation = 'lighter';
+    const br = 0.8 + 0.2 * Math.sin(time * 3);
+    const rg = ctx.createRadialGradient(0, 0, 2, 0, 0, R * (P === 2 ? 1.9 : 1.35)); rg.addColorStop(0, rgba('#FFFFFF', .9 * br)); rg.addColorStop(.18, rgba(A, .85)); rg.addColorStop(1, rgba(A, 0));
+    ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(0, 0, R * 2, 0, 7); ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = rgba(cols[1], .8); ctx.shadowColor = cols[1]; ctx.shadowBlur = 14;
+    ctx.beginPath(); ctx.arc(0, 0, R, -Math.PI / 2, -Math.PI / 2 + fill * Math.PI * 2); ctx.stroke(); ctx.shadowBlur = 0;
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  // value (live counter on Premium)
+  const val = P === 2 ? Math.round(72 * easeOut((t - 0.6) / 1.6)) : 72;
+  ctx.font = `46px ${F}`; ctx.fillStyle = S.mat === 'bio' ? '#0A0612' : S.ink; if (S.mat === 'glass') ctx.fillStyle = '#FFFFFF';
+  ctx.textBaseline = 'middle'; ctx.fillText(String(val), 0, 3);
+  if (P >= 1) { ctx.font = `10px ${F}`; ctx.fillStyle = rgba(S.mat === 'bio' ? '#0A0612' : (lookId === 'clinical-flat' ? S.ink : '#FFFFFF'), .7); spaced(ctx, 'SCORE', 0, 34, 2.5); }
+  ctx.restore();
+  // Premium: orbiting 3D ring of dots + HUD brackets
+  if (P === 2 && sc > 0.3) {
+    for (let i = 0; i < 18; i++) {
+      const a = i / 18 * Math.PI * 2 + time * 0.9, z = Math.sin(a), x = cx + Math.cos(a) * (R + 30), y = cy + z * 16 - 4;
+      const r = 2.2 + 1.6 * (z + 1); ctx.fillStyle = rgba(i % 3 ? A : cols[1], .35 + .3 * (z + 1));
+      if (S.mat === 'bio') { ctx.shadowColor = A; ctx.shadowBlur = 10; }
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+    }
+    const k = easeOut((t - 0.9) / 0.4), bx = 46, by = 108, bw = W - 92, bh = 196, L = 16;
+    ctx.strokeStyle = rgba(lookId === 'clinical-flat' ? S.ink : '#FFFFFF', .7 * k); ctx.lineWidth = 2;
+    [[bx, by, 1, 1], [bx + bw, by, -1, 1], [bx, by + bh, 1, -1], [bx + bw, by + bh, -1, -1]].forEach(([x, y, dx, dy]) => { ctx.beginPath(); ctx.moveTo(x, y + dy * L); ctx.lineTo(x, y); ctx.lineTo(x + dx * L, y); ctx.stroke(); });
+    ctx.font = `10px ${F}`; ctx.fillStyle = rgba(lookId === 'clinical-flat' ? S.ink : '#FFFFFF', .75 * k); ctx.textAlign = 'left'; spaced(ctx, 'LIVE · 0' + (1 + Math.floor(time * 3) % 9), bx + 4, by + bh + 16, 2, 'left'); ctx.textAlign = 'center';
+  }
+  // payoff pulse (Moderate+) at t = 2.3
+  if (P >= 1) {
+    const pt = (t - 2.3) / 0.9;
+    if (pt > 0 && pt < 1) { for (let k = 0; k < (P === 2 ? 3 : 1); k++) { const q = clamp(pt - k * .15); if (q <= 0) continue;
+      ctx.strokeStyle = rgba(A, (1 - q) * .9); ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(cx, cy, R + 8 + q * 70, 0, 7); ctx.stroke(); } }
+  }
+  // Premium cascade: signal travels from gauge to the range bar
+  if (P === 2) {
+    const q = (t - 2.6) / 0.8;
+    if (q > 0 && q < 1.2) { const y = cy + R + 10 + clamp(q) * (470 - cy - R - 10); ctx.globalCompositeOperation = S.mat === 'flat' ? 'source-over' : 'lighter';
+      for (let i = 0; i < 6; i++) { const yy = y - i * 10; if (yy < cy + R) continue; ctx.fillStyle = rgba(A, (1 - i / 6) * (q < 1 ? 1 : 1 - (q - 1) * 5)); ctx.beginPath(); ctx.arc(cx + Math.sin(yy * .05) * 4, yy, 4 - i * .5, 0, 7); ctx.fill(); }
+      ctx.globalCompositeOperation = 'source-over'; }
+  }
+  // caption-zone guide: white sample caption at 57% (never brand colored)
+  ctx.globalAlpha = (1 - out);
+  ctx.fillStyle = lookId === 'clinical-flat' ? 'rgba(20,33,61,.55)' : 'rgba(255,255,255,.05)'; ctx.fillRect(0, H * .50, W, H * .14);   // stand-in for footage behind captions
+  ctx.font = `19px ${CAPF}`; ctx.fillStyle = '#FFFFFF'; ctx.shadowColor = 'rgba(0,0,0,.85)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
+  ctx.textBaseline = 'middle'; ctx.fillText('captions stay white here', W / 2, H * .57); ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+
+  // ---- range bar with risk zone (Moderate+) at ~73% ----
+  if (P >= 1) {
+    const by = 470, bx = 40, bw = W - 80, k = easeOut((t - 1.0) / 0.6), m = easeOut((t - 1.4) / 1.4);
+    ctx.globalAlpha = (1 - out) * k;
+    const track = lookId === 'clinical-flat' ? 'rgba(20,33,61,.12)' : 'rgba(255,255,255,.16)';
+    ctx.fillStyle = track; round(ctx, bx, by, bw, 10, 5); ctx.fill();
+    // risk zone = left 30%: WARN if the client has one; otherwise white + ✕ (BRANDING.md Part 1, never an invented red)
+    ctx.fillStyle = WARN ? WARN : (lookId === 'clinical-flat' ? '#14213D' : '#FFFFFF'); round(ctx, bx, by, bw * .3, 10, 5); ctx.fill();
+    ctx.fillStyle = A; round(ctx, bx + bw * .45, by, bw * .35, 10, 5); ctx.fill();
+    const mx = bx + bw * (0.9 - 0.68 * m);
+    ctx.fillStyle = lookId === 'clinical-flat' ? S.ink : '#FFFFFF'; ctx.beginPath(); ctx.moveTo(mx, by - 4); ctx.lineTo(mx - 7, by - 15); ctx.lineTo(mx + 7, by - 15); ctx.fill();
+    ctx.font = `11px ${F}`; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = rgba(lookId === 'clinical-flat' ? '#14213D' : '#FFFFFF', .65); spaced(ctx, 'LOW', bx + bw * .15, by + 30, 2); spaced(ctx, 'OPTIMAL', bx + bw * .625, by + 30, 2);
+    if (m > .95) {
+      const tag = WARN ? 'BELOW OPTIMAL' : '✕ BELOW OPTIMAL';
+      ctx.font = `13px ${F}`; const tw = measureSpaced(ctx, tag, 2) + 22;
+      ctx.fillStyle = WARN || (lookId === 'clinical-flat' ? '#14213D' : '#FFFFFF'); round(ctx, mx - tw / 2, by + 44, tw, 26, 5); ctx.fill();
+      ctx.fillStyle = WARN ? '#111' : (lookId === 'clinical-flat' ? '#FFFFFF' : '#111'); if (WARN && lum(WARN) < .35) ctx.fillStyle = '#FFFFFF';
+      ctx.textBaseline = 'middle'; spaced(ctx, tag, mx, by + 58, 2);
+    }
+  }
+  // vignette (Premium glass/bio)
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
+  if (P === 2 && S.mat !== 'flat') { const vg = ctx.createRadialGradient(W / 2, H / 2, H * .25, W / 2, H / 2, H * .7); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.55)'); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H); }
+  ctx.restore();
+}
+function lum(hex) { const h = hex.replace('#', ''); const c = [0, 2, 4].map(i => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; }
+function round(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+function measureSpaced(ctx, s, sp) { return [...s].reduce((w, ch) => w + ctx.measureText(ch).width + sp, -sp); }
+function spaced(ctx, s, x, y, sp, align = 'center') {
+  const w = measureSpaced(ctx, s, sp); let cx = align === 'left' ? x : x - w / 2; const a = ctx.textAlign; ctx.textAlign = 'left';
+  for (const ch of s) { ctx.fillText(ch, cx, y); cx += ctx.measureText(ch).width + sp; } ctx.textAlign = a;
+}
+return {draw,SCHEMES};
+})();
+const animKey=(look,variant)=>look==="clinical-flat"&&variant==="dark"?"clinical-flat-dark":look;
+const hasAnim=(look,variant)=>!!LOOKANIM.SCHEMES[animKey(look,variant)];
+const lookCanvas=(look,variant,tier,b)=>`<canvas class="lookcv" width="360" height="640" data-look="${esc(animKey(look,variant))}" data-tier="${esc(tier)}" data-accent="${esc(b.accent||"")}" data-warn="${esc(b.warning||"")}" data-font="${esc(b.animationFont||"")}" role="img" aria-label="Animated preview of ${esc(lookName(look))} at the ${esc(tier)} tier"></canvas>`;
+let LOOKRAF=0;
+function startLooks(){
+  cancelAnimationFrame(LOOKRAF); const cvs=[...document.querySelectorAll("canvas.lookcv")]; if(!cvs.length) return;
+  const hex=v=>/^#[0-9a-f]{6}$/i.test(v||"")?v:"";
+  const loop=t=>{ cvs.forEach(cv=>{ if(!cv.isConnected) return; const r=cv.getBoundingClientRect(); if(r.bottom<0||r.top>innerHeight) return; const d=cv.dataset;
+      try{ LOOKANIM.draw(cv.getContext("2d"),d.look,d.tier,t/1000,{colors:{accent:hex(d.accent)||"#8A8A8A",warning:hex(d.warn)||null},fonts:{animation:d.font,caption:d.font}}); }catch(e){ if(!cv.dataset.err){ cv.dataset.err=1; console.error("look preview",e); } } });
+    LOOKRAF=requestAnimationFrame(loop); };
+  LOOKRAF=requestAnimationFrame(loop);
+}
+
 /* ───────── home: client, then long-form video, then everything made from it ───────── */
 function sumOf(v){ const cl=clipsOf(v.id); if(v.status!=="done") return stateLine(v);
   const n=f=>cl.filter(f).length, parts=[[n(c=>c.status==="suggested"),"to approve"],[n(c=>c.status==="picked"),"to edit"],[n(c=>c.status==="edit-check"),"to review"],[n(c=>c.status==="review"),"for the final check"],[n(c=>c.status==="approved"),"approved"],[n(c=>c.status==="queued"||WORKING.includes(c.status)),"on the studio Mac"],[n(c=>c.status==="delivered"),"delivered"]].filter(p=>p[0]);
@@ -634,6 +819,7 @@ function editHtml(v,list,c){
     const pvBusy=c.status==="previewing"||(c.status==="queued"&&c.todo==="preview"), hasPv=c.pv&&c.pv.key===keyOfD(d);
     const pvMon=pvBusy?`<div class="mon"><span class="lb">Preview · ${esc(lookOfD(d))}</span><div class="vw"><div class="vn">${esc(stateLine(c))}</div></div></div>`
       :hasPv?mon(c,"pv","Preview · "+lookOfD(d),"Opening seconds of this clip")
+      :d.format==="full"&&hasAnim(d.look,d.variant)?`<div class="mon"><span class="lb">Preview · ${esc(lookOfD(d))}</span><div class="vw"><span class="vtag">${esc(clientOf(c.client).name)}'s colors</span>${lookCanvas(d.look,d.variant,d.tier,b)}</div></div>`
       :d.format==="full"?`<div class="mon"><span class="lb">Preview · ${esc(lookOfD(d))}</span><div class="vw"><span class="vtag">Example of this look</span><video class="stylepv" src="${esc(exampleOf(d.look,d.variant,d.tier))}" muted loop autoplay playsinline preload="metadata" aria-label="Example of ${esc(lookOfD(d))}"></video></div></div>`
       :`<div class="mon"><span class="lb">Preview · title and captions</span><div class="vw bars"><span class="vtag">How a caption clip is laid out</span><div class="bt1">${esc(d.title)}</div><div class="bt2">captions sit <b>here</b></div></div></div>`;
     centre=`<div class="mons">${c.status==="stripping"||(c.status==="queued"&&c.todo==="strip")?`<div class="mon"><span class="lb">Source · stripped clip</span><div class="vw"><div class="vn">${esc(stateLine(c))}</div></div></div>`:mon(c,"strip","Source · stripped clip")}${pvMon}</div>${timeline(c)}`;
@@ -788,7 +974,8 @@ function clientsHtml(){
     <div class="grow3 stack"><div class="row"><h2>${esc(c.name)}</h2><span class="mu">${esc(c.about||"")}</span><span class="spacer"></span><span class="msg" id="bMsg"></span><button class="btn go" id="bSave">Save</button></div>
       <div class="cols"><section class="pn grow1"><div class="ph">Brand for titles and graphics</div><div class="pb"><div class="grid3">${col("bAccent","Accent",b.accent)}${col("bWarn","Warning",b.warning||"none")}${col("bBg","Background",b.background)}</div><div class="grid2">${col("bT1","Title line 1",b.title1)}${col("bT2","Title line 2",b.title2)}</div>
           <div class="grid2"><label class="fl"><span class="mu">Title font</span><input class="in" id="bTF" list="bFonts" value="${esc(b.titleFont)}"></label><label class="fl"><span class="mu">Font inside graphics</span><input class="in" id="bAF" list="bFonts" value="${esc(b.animationFont)}"></label></div><datalist id="bFonts">${fonts.map(x=>`<option>${esc(x)}</option>`).join("")}</datalist>
-          <div class="grid3"><label class="fl"><span class="mu">Usual style</span>${sel("bLook",LOOKS,b.look)}</label><label class="fl"><span class="mu">Light or dark</span>${sel("bVar",[["light","Light"],["dark","Dark"]],b.variant)}</label><label class="fl"><span class="mu">Usual tier</span>${sel("bTier",TIERS,b.tier)}</label></div></div></section>
+          <div class="grid3"><label class="fl"><span class="mu">Usual style</span>${sel("bLook",LOOKS,b.look)}</label><label class="fl"><span class="mu">Light or dark</span>${sel("bVar",[["light","Light"],["dark","Dark"]],b.variant)}</label><label class="fl"><span class="mu">Usual tier</span>${sel("bTier",TIERS,b.tier)}</label></div>
+          <div id="bLooks">${looksRow(b)}</div></div></section>
         <section class="pn grow1"><div class="ph">Caption look</div><div class="pb"><div class="sample">protect your <b style="color:${esc(((L.highlight||{}).color)||"#F7C531")}">seven</b> hours</div>
           <div class="chips"><span class="tg">${esc(L.font||"Avenir Next Heavy")}</span><span class="tg">${L.wordsPerLine||3} words a line</span><span class="tg">${L.position||70}% down</span></div>
           <div class="mu">Kept inside the Instagram caption band and safe sides in every edit. The look itself is changed in the Captioning Bot, so there is one copy.</div><a class="btn" href="captions.html">Open the Captioning Bot</a></div></section></div>
@@ -799,12 +986,16 @@ function clientsHtml(){
           <div class="mu">Words this client uses: ${esc((c.terms||[]).slice(0,12).join(", ")||"none yet")}. Folders and words are also kept in the Captioning Bot.</div>
           <div class="mu line">These settings will move to the Client Branding app under Planning. Cody will read them from there.</div></div></section></div></div></div>`;
 }
+/* the usual look at each tier: Tyler's animated previews in this client's colors, or his example clips where a look has none */
+function looksRow(b){ return `<div class="looksrow">${TIERS.map(t=>`<figure>${hasAnim(b.look,b.variant)?lookCanvas(b.look,b.variant,t[0],b):`<video class="stylepv" src="${esc(exampleOf(b.look,b.variant,t[0]))}" muted loop autoplay playsinline preload="metadata"></video>`}<figcaption>${t[1]}${canBuild(b.look,b.variant,t[0])?"":" · not built yet"}</figcaption></figure>`).join("")}</div><span class="mu">${hasAnim(b.look,b.variant)?"Drawn in this client's colors and font. They follow the color boxes above as you change them.":"An example in sample colors. This look has no preview in the client's own colors yet."}</span>`; }
 function clientsWire(){
+  const relook=()=>{ const v=id=>$("#"+id).value.trim(); $("#bLooks").innerHTML=looksRow({look:v("bLook"),variant:v("bVar"),accent:v("bAccent"),warning:v("bWarn"),animationFont:v("bAF")}); startLooks(); };
+  ["bLook","bVar"].forEach(id=>{ $("#"+id).onchange=relook; }); ["bAccent","bWarn","bAF"].forEach(id=>{ $("#"+id).addEventListener("input",relook); });
   $("#pane").querySelectorAll("[data-cs]").forEach(b=>b.onclick=()=>{ CSEL=b.dataset.cs; draw(true); });
-  ["bAccent","bWarn","bT1","bT2","bBg"].forEach(id=>{ $("#"+id+"c").oninput=e=>{ $("#"+id).value=e.target.value.toUpperCase(); }; });
+  ["bAccent","bWarn","bT1","bT2","bBg"].forEach(id=>{ $("#"+id+"c").oninput=e=>{ $("#"+id).value=e.target.value.toUpperCase(); relook(); }; });
   $("#bSave").onclick=async()=>{ const v=id=>$("#"+id).value.trim(), m=$("#bMsg"); const rAll=v("rAll");
     try{ await api.set(BRANDS_COL+"/"+CSEL,{accent:v("bAccent"),warning:v("bWarn"),title1:v("bT1"),title2:v("bT2"),background:v("bBg"),titleFont:v("bTF"),animationFont:v("bAF"),look:v("bLook"),variant:v("bVar"),tier:v("bTier"),
-        favor:v("bFavor"),avoid:v("bAvoid"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),hooks:v("bHooks"),titleStyle:v("bTS"),titleOn:v("bTO")==="1",defaultFormat:v("bFmt"),clipLength:v("bLen"),updatedAt:now(),updatedBy:ME},true);
+        favor:v("bFavor"),avoid:v("bAvoid"),hooks:v("bHooks"),titleStyle:v("bTS"),titleOn:v("bTO")==="1",defaultFormat:v("bFmt"),clipLength:v("bLen"),updatedAt:now(),updatedBy:ME},true);
       if(rAll!==((RULES||{}).hooks||"")){ RULES={hooks:rAll}; await api.set("autoEditSettings/rules",{hooks:rAll,updatedAt:now(),updatedBy:ME},true); } const mm=$("#bMsg"); if(mm){ mm.textContent="Saved."; mm.className="msg"; } }
     catch(e){ m.textContent=e.message; m.className="msg err"; } };
 }
@@ -848,7 +1039,7 @@ function draw(force){
     else { const F={clips:[()=>clipsHtml(v,list,c),()=>clipsWire(v,list,c)],edit:[()=>editHtml(v,list,c),()=>editWire(v,list,c)],caption:[()=>captionHtml(v,list,c),()=>captionWire(v,list,c)],deliver:[()=>deliverHtml(v,list),()=>deliverWire(v,list)]}[view]; body=F[0](); wire=F[1]; } }
   const count=p=>p==="ingest"?0:list.filter(x=>pageOf(x)===p&&NEEDS.includes(x.status)).length;
   $("#dock").innerHTML=`<a class="dk${view==="home"?" on":""}" href="#home">${icon(HOME_ICON)}<span>Home</span></a><i class="dsep"></i>`+PAGES.map(p=>{ const n=count(p[0]); return `<a class="dk${p[0]===view?" on":""}" href="#${p[0]}${CUR?"/"+CUR:""}">${icon(p[3])}<span>${p[1]}</span>${n?`<em>${n}</em>`:""}</a>`; }).join("");
-  $("#head").innerHTML=head; $("#head").classList.toggle("hidden",!head); $("#pane").innerHTML=body; drawPicker(); $("#pick").classList.toggle("hidden",!pg);      // the video picker belongs to the work pages, not Home or Client settings
+  $("#head").innerHTML=head; $("#head").classList.toggle("hidden",!head); $("#pane").innerHTML=body; drawPicker(); startLooks(); $("#pick").classList.toggle("hidden",!pg);      // the video picker belongs to the work pages, not Home or Client settings
   if(wire) wire();
 }
 function start(email){

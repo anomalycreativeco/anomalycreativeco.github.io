@@ -66,7 +66,7 @@ from engine import correct, layout, looks, render, transcribe   # noqa: E402
 import brain                       # noqa: E402
 
 shared.sc.APP = "auto-editor"
-VERSION = "3.0.2"
+VERSION = "3.0.4"
 SAFE_WIDTH = 72        # percent of the frame width inside the Instagram Reel safe sides
 PORT = int(os.environ.get("AUTOEDIT_PORT", "8772"))
 DATA = os.environ.get("AUTOEDIT_DATA") or os.path.expanduser("~/Library/Application Support/Anomaly Studio Hub/auto-editor")
@@ -131,6 +131,7 @@ class Runner:
         os.makedirs(os.path.join(DATA, "logs"), exist_ok=True)
         self.db, self.mode = shared.hub_store(os.path.join(DATA, "localdb"))
         self.state, self.current, self.last_beat = "idle", None, 0
+        self.to_note = {}                           # long-form videos with a Slack note owed, and for which moment
         self.served, self.queue_sig = {}, None      # when each client last had a heavy job; what the queue record last held
         render.FONT_DIRS.insert(0, os.path.join(HERE, "fonts"))
         try:
@@ -285,25 +286,37 @@ class Runner:
         self.current, self.state = None, "idle"
         try:
             if kind == "clip" or kind == "video":
-                self.video_note(job.get("video") or jid)
+                self.video_note(job.get("video") or jid, self.what(job))
         except Exception as e:  # noqa: a Slack problem never fails a clip
             log("note not sent: %s" % e)
         self.heartbeat(force=True)
 
-    # ---------------------------------------------------------- the Slack note: one per long-form video
-    def video_note(self, vid):
-        clips = [(i, c) for i, c in self.db.query(JOBS, "video", vid) if c.get("kind") == "clip"]
-        v = self.db.get("%s/%s" % (JOBS, vid)) or {}
-        if not clips or any(c.get("status") in ("queued",) + WORKING for _, c in clips):
+    # ---------------------------------------------------------- the Slack note
+    # Three moments only, once each per long-form video and batch: the clips are picked, the approved
+    # picks are cut and ready to edit, and the edits are rendered. It waits until none of that video's
+    # clips is still in line or being worked, so a batch gets one note, not one per clip.
+    NOTE_FOR = {"video": "suggested", "strip": "picked", "edit": "edit-check", "render": "edit-check"}
+    NOTE_SAYS = {"suggested": ("picked and waiting for a yes or no", "clips"), "picked": ("cut and ready to edit", "edit"),
+                 "edit-check": ("rendered and ready to review", "edit")}
+
+    def video_note(self, vid, did=None):
+        if did in self.NOTE_FOR:
+            self.to_note[vid] = self.NOTE_FOR[did]
+        stage = self.to_note.get(vid)
+        if not stage:
             return
-        ready = [(i, c) for i, c in clips if c.get("status") in ("review", "edit-check", "suggested")]
-        sig = ",".join(sorted("%s:%s:%s" % (i, c.get("status"), c.get("ver") or 0) for i, c in ready))
+        clips = [(i, c) for i, c in self.db.query(JOBS, "video", vid) if c.get("kind") == "clip"]
+        if any(c.get("status") in ("queued",) + WORKING for _, c in clips):
+            return
+        self.to_note.pop(vid, None)
+        v = self.db.get("%s/%s" % (JOBS, vid)) or {}
+        ready = [(i, c) for i, c in clips if c.get("status") == stage]
+        sig = stage + ":" + ",".join(sorted("%s:%s" % (i, c.get("ver") or 0) for i, c in ready))
         if not ready or v.get("noted") == sig:
             return
-        page = "edit" if any(c.get("status") == "edit-check" for _, c in ready) else "caption" if any(c.get("status") == "review" for _, c in ready) else "clips"
-        look = sum(1 for _, c in ready if c.get("qa"))
+        what, page = self.NOTE_SAYS[stage]
+        look = sum(1 for _, c in ready if c.get("qa")) if stage == "edit-check" else 0
         base = os.path.splitext(v.get("name") or "a video")[0]
-        what = {"clips": "picked and waiting for a yes or no", "edit": "rendered and ready to review", "caption": "ready for the final check"}[page]
         lines = ["*Cody · %s*" % self.client(v.get("client") or "general")["name"],
                  "%d clip%s from *%s* %s %s." % (len(ready), "" if len(ready) == 1 else "s", base, "is" if len(ready) == 1 else "are", what)]
         if look:
