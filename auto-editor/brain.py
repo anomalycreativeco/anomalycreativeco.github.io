@@ -72,23 +72,53 @@ def _ask(api_key, system, user, schema, effort="medium", max_tokens=16000):
 
 
 # ---------------------------------------------------------------- 1. pick the moments
-PICK_SYSTEM = """You are the clip picker for a video studio that turns raw talking-head footage into short vertical reels.
+PICK_SYSTEM = """You are the clip picker for a video studio that turns long-form talking-head footage into short vertical clips.
 
-You get a transcript as numbered sentences with their start times, and how many clips are wanted and how long each should be. Pick the strongest moments.
+You get a transcript as numbered sentences with their start times, how many clips are wanted and how long each should be, and notes about the client. Pick the strongest moments, and write the on-screen title for each.
 
-A good clip stands on its own: someone who never saw the rest understands it. It opens on a hook in its first three seconds (a claim, a question, a number, a mistake people make), has a body, and ends on a payoff, never mid-thought. It starts at the start of a sentence and ends at the end of one. Clips never overlap, and each has its own hook. If the footage does not hold as many good clips as asked for, return fewer; a weak clip wastes an editor's time. If the whole video is already about the length of one clip, return it as one clip.
+PICKING
+- A clip stands on its own: someone who never saw the rest understands it. It starts at the start of a sentence and ends at the end of one, on a payoff, never mid-thought. Clips never overlap.
+- Start in the middle of an answer when that removes setup and the clip still stands alone. It should feel like walking into a conversation already under way.
+- An explaining clip answers ONE strong viewer question or gives ONE useful tip: one mechanism, or one protocol answer, never three tips joined together.
+- Rank highest the moments that both teach something specific and connect emotionally.
+- A moment can qualify in one of two ways, and does not need both. "substance": it teaches or clearly explains something specific and named; name that thing in the hook even if that narrows the audience. "velocity": it is short and emotionally charged, a quotable statement of identity or conviction.
+- Pass on general business or mindset talk unless it is an exceptionally strong standalone conviction clip with a clear point, a hook and a payoff.
+- Never open on a greeting ("Hey guys, welcome back") or on credentials ("I'm a certified trainer with 15 years..."). Lead with value.
+- If the footage does not hold as many good clips as asked for, return fewer. If the whole video is already about one clip long, return it as one clip.
+- The client notes say which topics to favor and which to pass on for this client, and what the team sent back before. Follow them.
 
-For each clip give: the first and last sentence number (inclusive); hook, the opening line as the speaker says it; why, one plain sentence on why this moment works; and a two-line title in title case, under eight words in all, in the speaker's own words where possible, split so both lines are about the same length. Only use what the speaker says. Never invent a claim or a number."""
+TITLES
+The on-screen title is not a caption of what is said. It is the headline of the clip: a compressed promise that works with the sound off.
+- Write three options per clip. Each is 10 words or fewer.
+- When the title style is "howto": for about 3 of every 4 clips, write all three options as "How to X without Y". X is the result the viewer wants and this clip delivers. Y is a pain the viewer feels and does not want, which this clip removes, not a mistake to avoid. If the clip does not name that pain outright, use the pain its advice spares the viewer. X and Y must both be supported by the clip. For the remaining clips, the ones where that form fits least, write all three in whatever form fits the clip best.
+- When the title style is "free", use whatever form fits each clip best.
+- Never open a title with a problem-first call-out ("If you...", "If your..."). Rewrite it: "If your injections hurt..." becomes "How to inject without the pain".
+- Never skip a clip because its title is hard.
+- Only use what the speaker says. Never invent a claim or a number.
+
+For each clip also give: first and last sentence number (inclusive); hook, the opening line as spoken; why, one plain sentence on why this moment works; kind, "substance" or "velocity"; and style, the one animation style from the list that suits the topic best, with styleWhy in a few plain words. Styles: clinical-flat (clean flat shapes, the default for most clips), explainer (science or how-something-works topics that need a scene every couple of seconds), signal (lists and numbers the speaker counts off), glass-lab (premium medical or lab feel), 3d-science (what happens inside the body)."""
 
 PICK_SCHEMA = {
     "type": "object",
     "properties": {"clips": {"type": "array", "items": {
         "type": "object",
         "properties": {"first": {"type": "integer"}, "last": {"type": "integer"}, "hook": {"type": "string"},
-                       "why": {"type": "string"}, "title1": {"type": "string"}, "title2": {"type": "string"}},
-        "required": ["first", "last", "hook", "why", "title1", "title2"], "additionalProperties": False}}},
+                       "why": {"type": "string"}, "kind": {"type": "string", "enum": ["substance", "velocity"]},
+                       "title1": {"type": "string"}, "title2": {"type": "string"}, "title3": {"type": "string"},
+                       "style": {"type": "string", "enum": ["clinical-flat", "explainer", "signal", "glass-lab", "3d-science"]},
+                       "styleWhy": {"type": "string"}},
+        "required": ["first", "last", "hook", "why", "kind", "title1", "title2", "title3", "style", "styleWhy"], "additionalProperties": False}}},
     "required": ["clips"], "additionalProperties": False,
 }
+
+
+def two_lines(title):
+    """A one-line title -> two lines of about the same length, for the screen."""
+    w = (title or "").split()
+    if len(w) < 2:
+        return [title or "", ""]
+    best = min(range(1, len(w)), key=lambda k: abs(len(" ".join(w[:k])) - len(" ".join(w[k:]))))
+    return [" ".join(w[:best]), " ".join(w[best:])]
 
 
 def fallback_moments(words, want=1, lo=40.0, hi=65.0):
@@ -121,8 +151,8 @@ def pick_moments(words, request, client_name, api_key):
                          "Must include: %s" % request["mustInclude"] if request.get("mustInclude") else "",
                          "Avoid: %s" % request["avoid"] if request.get("avoid") else "",
                          "Notes from the editor: %s" % request["notes"] if request.get("notes") else "") if n]
-    user = "Client: %s\nClips wanted: %d (fewer is fine)\nLength of each: %d to %d seconds\nThe video runs %s.\n%s\n\nTranscript:\n%s" % (
-        client_name, want, lo, hi, _clock(total), "\n".join(notes),
+    user = "Client: %s\nClips wanted: %d (fewer is fine)\nLength of each: %d to %d seconds\nThe video runs %s.\nTitle style: %s\n%s\n\nTranscript:\n%s" % (
+        client_name, want, lo, hi, _clock(total), "free" if request.get("titleStyle") == "free" else "howto", "\n".join(notes),
         "\n".join("%d  %s  %s" % (s["n"], _clock(s["s"]), s["text"]) for s in sents))
     data, usage = _ask(api_key, PICK_SYSTEM, user, PICK_SCHEMA)
     out, taken = [], []
@@ -134,8 +164,11 @@ def pick_moments(words, request, client_name, api_key):
         if rng[1] - rng[0] < 5 or any(rng[0] < y and x < rng[1] for x, y in taken):
             continue
         taken.append(rng)
-        out.append({"range": rng, "hook": (c.get("hook") or "")[:200], "why": (c.get("why") or "")[:300],
-                    "title": [(c.get("title1") or "").strip()[:40], (c.get("title2") or "").strip()[:40]]})
+        titles = [" ".join((c.get(k) or "").split()[:10])[:90] for k in ("title1", "title2", "title3")]
+        titles = [t for t in titles if t]
+        out.append({"range": rng, "hook": (c.get("hook") or "")[:200], "why": (c.get("why") or "")[:300], "titles": titles,
+                    "title": two_lines(titles[0] if titles else ""), "kindOf": c.get("kind") or "",
+                    "suggest": c.get("style") or "", "suggestWhy": (c.get("styleWhy") or "")[:80]})
     out.sort(key=lambda c: c["range"][0])
     return out[:want], usage
 

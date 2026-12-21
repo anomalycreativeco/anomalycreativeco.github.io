@@ -311,9 +311,11 @@ def render(spec_path):
     caps, items = cc.build_captions(words, ranges, brand.get('caption_font') and find_font(brand.get('caption_font')), int(brand.get('caption_size', 60)))
     ass = os.path.join(tmp, 'caps.ass'); write_ass(caps, [dict(g, t1=snap(g['t1'] - 5 / FPS)) for g in gfx if cl.mode_of(g) == 'full'], ass, brand)     # the paper has wiped off the caption by then
     inputs, chain, last = ['-i', cut], [], '0:v'
-    if fmt == 'captioned' and spec.get('title'):
+    if spec.get('title'):      # AUTO EDITOR: a Full Edit may carry the on-screen title too, at the top of the safe area, clear of its graphics
         tp = os.path.join(tmp, 'title.png')
-        if info['vertical']:   # first 5 s only, in the safe band below captions and faces
+        if fmt != 'captioned':
+            title_png(spec['title'], brand, tp, cl.SAFE_Y[0] + 110); until = min(5.0, dur)
+        elif info['vertical']:   # first 5 s only, in the safe band below captions and faces
             title_png(spec['title'], brand, tp, cl.CAP_BAND[0] - 120); until = min(5.0, dur)      # AUTO EDITOR: just above the caption band
         else:                  # above the video band, whole clip
             title_png(spec['title'], brand, tp, int((H - W * 1.2 * 9 / 16) / 2 - 150)); until = dur

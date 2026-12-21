@@ -16,7 +16,7 @@ records stay exactly where they are. Nothing is copied and nothing is renamed.
 
 ## Step 1: Captioning Bot becomes the "Captions only" section
 
-1. Add a section switch at the top of `darkroom.html` (Edit · Captions · Carousels). The Captions
+1. Add a section switch at the top of `cody.html` (Edit · Captions · Carousels). The Captions
    section is today's `captions.html` screens, moved in as they are.
 2. Move the caption job handling (`job_list`, `job_caption`, batches, the Slack note) from
    `captioning-bot/runner.py` into the Auto Editor runner as a second queue. It keeps reading and

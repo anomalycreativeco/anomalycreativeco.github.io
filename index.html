@@ -458,7 +458,7 @@ const auth=getAuth(app), db=getFirestore(app);
 const AUTH_USER={get getIdToken(){return auth.currentUser?(()=>auth.currentUser.getIdToken()):null;}};
 
 /* Bump on every deploy. GitHub Pages caches at the edge for ~10 minutes. */
-const APP_VERSION="3.9.0", APP_BUILD="2026-12-21";
+const APP_VERSION="3.10.0", APP_BUILD="2026-12-21";
 
 const esc=v=>String(v==null?"":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const cap=s=>{s=String(s||"").trim();return s?s.charAt(0).toUpperCase()+s.slice(1):"";};
@@ -472,7 +472,7 @@ const PLATFORMS={
   brief:{name:"Pre-Production Brief",def:"everyone"},
   josh:{name:"Josh Holyfield · RAW Tracker",def:"custom"},
   captionwriter:{name:"Captioning Bot",def:"everyone"},
-  autoedit:{name:"The Darkroom (raw video to finished reel)",def:"everyone"},
+  autoedit:{name:"Cody (long-form video to finished clips)",def:"everyone"},
   mls:{name:"MLS Studio",def:"everyone"},
   carousels:{name:"Carousel Studio (split carousels)",def:"everyone"},
   grabber:{name:"Content Grabber (sound and video from reels, Shorts, YouTube)",def:"everyone"},
@@ -496,7 +496,7 @@ const STUDIO=[
   {key:"pipeline",name:"Editing Pipeline",short:"Pipeline",url:"https://anomalycreativeco.github.io/Anomaly-Post-Production-Pipeline/"},
   {key:"josh",name:"Josh Holyfield · RAW Tracker",short:"RAW Tracker",url:"josh.html"},
   {key:"captionwriter",name:"Captioning Bot",short:"Captions",url:"captions.html"},
-  {key:"autoedit",name:"The Darkroom",short:"Darkroom",url:"darkroom.html"},
+  {key:"autoedit",name:"Cody",short:"Cody",url:"cody.html"},
   {key:"mls",name:"MLS Studio",short:"MLS Studio",url:"mls-studio.html"},
   {key:"carousels",name:"Carousel Studio",short:"Carousels",url:"carousels.html"},
   {key:"grabber",name:"Content Grabber",short:"Content Grabber",url:"content-grabber.html"},

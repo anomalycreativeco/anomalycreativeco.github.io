@@ -1,7 +1,7 @@
 #!/usr/bin/python3
-"""The Darkroom runner (the Auto Editor of the hub): runs on the studio Mac (the M3) and works the edit queue.
+"""Cody runner (the Auto Editor of the hub; called The Darkroom for one day): runs on the studio Mac (the M3) and works the edit queue.
 
-The hub page (darkroom.html) is the front end. It writes one record per raw video and the runner
+The hub page (cody.html) is the front end. It writes one record per raw video and the runner
 takes it from there: listen, fix the client's terms, pick the moments, cut each one, add the
 graphics in the client's look, draw captions with the Captioning Bot's engine, and leave the
 result waiting as "Ready to check". Nothing goes to Frame.io until a person presses Approve and
@@ -20,9 +20,13 @@ Records (in the hub's Firestore, or on disk when run locally):
   autoEditJobs/<id>/data/storyboard   clip: one small picture of every graphic
   autoEditSettings/runner    heartbeat: what this Mac is doing and what is connected
 
-A clip's status says which tab of the page it sits in:
-  suggested > (queued/writing/rendering) > edit-check > (captioning) > caption-check > review
+  autoEditFeedback/<id>      one send-back, skip or hand edit: who, why, and what the clip looked like
+  autoEditSettings/queue     the line on this Mac, in the order it will be worked
+
+A clip's status says which page it sits on (Clips, Edit, Caption, Deliver):
+  suggested > (queued/writing/rendering) > edit-check > (captioning) > review
   > approved > (sending) > delivered.   Also: failed, skipped.
+"review" means the captions are drawn and the clip waits on the Caption page for Approve.
 The runner only ever picks up records whose status is "queued"; `todo` says what to do with one."""
 import base64
 import datetime as dt
@@ -59,7 +63,7 @@ from engine import correct, layout, looks, render, transcribe   # noqa: E402
 import brain                       # noqa: E402
 
 shared.sc.APP = "auto-editor"
-VERSION = "1.0.0"
+VERSION = "2.0.0"
 SAFE_WIDTH = 72        # percent of the frame width inside the Instagram Reel safe sides
 PORT = int(os.environ.get("AUTOEDIT_PORT", "8772"))
 DATA = os.environ.get("AUTOEDIT_DATA") or os.path.expanduser("~/Library/Application Support/Anomaly Studio Hub/auto-editor")
@@ -71,11 +75,13 @@ ORIGINS = ("https://anomalycreativeco.github.io", "http://localhost:8646", "http
 VIDEO_EXT = (".mp4", ".mov", ".m4v")
 PRICE_IN, PRICE_OUT = 4.0 / 1e6, 20.0 / 1e6     # Claude Opus 5.5, dollars per token
 KEEP_DAYS = 7
-JOBS, CLIENTS, BRANDS, SETTINGS = "autoEditJobs", "captionClients", "autoEditClients", "autoEditSettings"
+JOBS, CLIENTS, BRANDS, SETTINGS, FEEDBACK = "autoEditJobs", "captionClients", "autoEditClients", "autoEditSettings", "autoEditFeedback"
+HUB_PAGE = "https://anomalycreativeco.github.io/cody.html"
+ABOUT_SECONDS = {"video": 90, "edit": 120, "render": 60, "caption": 30, "send": 20, "link": 20, "list": 10}      # rough, for the line's wait times
 WORKING = ("fetching", "listening", "fixing", "picking", "writing", "rendering", "captioning", "sending", "listing")
 DEFAULT_BRAND = {"accent": "#3A86FF", "warning": "#F2994A", "title1": "#FFFFFF", "title2": "#3A86FF", "background": "#000000",
                  "titleFont": "Inter Tight Bold", "animationFont": "Inter Tight Bold", "look": "clinical-flat",
-                 "variant": "light", "tier": "basic",
+                 "variant": "light", "tier": "basic", "titleOn": False, "favor": "", "avoid": "", "titleStyle": "howto",
                  # Captions sit where the client's caption look puts them (Anomaly's safe-zone caption band is
                  # 67 to 76 percent down; the graphics and the clip title are drawn clear of it). A number
                  # here moves one client's captions in edits only; empty means "as the look says".
@@ -121,9 +127,28 @@ class Runner:
         os.makedirs(os.path.join(DATA, "logs"), exist_ok=True)
         self.db, self.mode = shared.hub_store(os.path.join(DATA, "localdb"))
         self.state, self.current, self.last_beat = "idle", None, 0
+        self.served, self.queue_sig = {}, None      # when each client last had a heavy job; what the queue record last held
         render.FONT_DIRS.insert(0, os.path.join(HERE, "fonts"))
+        try:
+            self.private_seed()
+        except Exception as e:  # noqa: a seed problem never stops the runner
+            log("private client notes not applied: %s" % e)
         if self.mode == "local" and not self.db.list(CLIENTS):                      # an empty try-out store: one client to test with
             self.db.set(CLIENTS + "/general", {"name": "General", "look": dict(looks.GENERAL), "updatedAt": ST.now_ms()})
+
+    def private_seed(self):
+        """Client notes that must not be in the public repo live in a file on this Mac, keyed by the
+        client's name. They are written once, to a client that has none yet, and never overwrite."""
+        path = os.path.join(DATA, "seed-brands.json")
+        if not os.path.exists(path):
+            return
+        seeds = json.load(open(path))
+        for key, c in self.db.list(CLIENTS):
+            notes = seeds.get(c.get("name") or "")
+            have = self.db.get("%s/%s" % (BRANDS, key)) or {}
+            if notes and not have.get("favor") and not have.get("avoid"):
+                self.db.set("%s/%s" % (BRANDS, key), dict(notes, updatedAt=ST.now_ms(), updatedBy="studio-mac"), merge=True)
+                log("added clip-picking notes for %s" % c.get("name"))
 
     # ---------------------------------------------------------- records
     def jset(self, jid, **f):
@@ -162,7 +187,7 @@ class Runner:
 
     # ---------------------------------------------------------- the queue
     def loop(self):
-        log("Darkroom runner %s · %s · page on http://localhost:%d" % (VERSION, self.mode, PORT))
+        log("Cody runner %s · %s · page on http://localhost:%d" % (VERSION, self.mode, PORT))
         try:
             for status in WORKING:           # a job that was mid-flight when the Mac restarted goes back in the queue
                 for jid, j in self.db.query(JOBS, "status", status):
@@ -182,16 +207,50 @@ class Runner:
                     time.sleep(2 if self.mode == "local" else 6)
                     continue
                 idle = 0
-                # quick things first (a folder listing, a send), then clips already under way, then new videos
-                rank = {"list": 0, "send": 1, "link": 1, "caption": 2, "render": 3, "edit": 4}
-                jobs.sort(key=lambda x: (rank.get(x[1].get("todo") or x[1].get("kind"), 5), x[1].get("createdAt") or 0))
+                jobs = self.in_order(jobs)
+                self.save_queue(jobs)
                 self.run_job(*jobs[0])
+                self.save_queue(self.in_order(self.db.query(JOBS, "status", "queued")))
             except Exception:  # noqa: the loop itself never dies
                 log("loop error:\n" + traceback.format_exc())
                 time.sleep(10)
 
+    def what(self, job):
+        return job.get("todo") or "edit" if job.get("kind") == "clip" else job.get("kind") or "video"
+
+    def in_order(self, jobs):
+        """Quick things first (a folder look-up, a send, a caption re-draw). Then the heavy work, with
+        the clients taking turns: one client's fifteen clips never hold up another client's two."""
+        quick = sorted([j for j in jobs if self.what(j[1]) in ("list", "send", "link", "caption")],
+                       key=lambda x: (("list", "send", "link", "caption").index(self.what(x[1])), x[1].get("createdAt") or 0))
+        heavy, by_client = [j for j in jobs if j not in quick], {}
+        for j in sorted(heavy, key=lambda x: ((x[1].get("priority") or 0) * -1, x[1].get("createdAt") or 0)):
+            by_client.setdefault(j[1].get("client") or "general", []).append(j)
+        turn = sorted(by_client, key=lambda c: (self.served.get(c, 0), by_client[c][0][1].get("createdAt") or 0))
+        out = []
+        while any(by_client.values()):
+            for c in turn:
+                if by_client[c]:
+                    out.append(by_client[c].pop(0))
+        return quick + out
+
+    def save_queue(self, jobs):
+        sig = [j[0] for j in jobs]
+        if sig == self.queue_sig:
+            return
+        self.queue_sig, wait, items = sig, 0, []
+        for jid, j in jobs[:40]:
+            items.append({"id": jid, "name": j.get("name"), "client": j.get("client"), "video": j.get("video") or "", "do": self.what(j), "wait": wait})
+            wait += ABOUT_SECONDS.get(self.what(j), 60)
+        try:
+            self.db.set(SETTINGS + "/queue", {"at": ST.now_ms(), "items": items, "seconds": wait})
+        except Exception as e:  # noqa
+            log("queue not saved: %s" % e)
+
     def run_job(self, jid, job):
         kind, todo = job.get("kind") or "video", job.get("todo")
+        if self.what(job) in ("video", "edit", "render"):
+            self.served[job.get("client") or "general"] = time.time()
         self.current, self.state = job.get("name") or jid, "working"
         self.heartbeat(force=True)
         log("start %s (%s %s)" % (job.get("name"), kind, todo or ""))
@@ -212,19 +271,121 @@ class Runner:
             log("FAILED %s:\n%s" % (job.get("name"), traceback.format_exc()))
             self.jset(jid, status="failed", error=plain_error(e), progress=0, failedAt=todo or kind)
         self.current, self.state = None, "idle"
+        try:
+            if kind == "clip" or kind == "video":
+                self.video_note(job.get("video") or jid)
+        except Exception as e:  # noqa: a Slack problem never fails a clip
+            log("note not sent: %s" % e)
         self.heartbeat(force=True)
 
-    # ---------------------------------------------------------- look in a Frame.io folder
+    # ---------------------------------------------------------- the Slack note: one per long-form video
+    def video_note(self, vid):
+        clips = [c for _, c in self.db.query(JOBS, "video", vid) if c.get("kind") == "clip"]
+        v = self.db.get("%s/%s" % (JOBS, vid)) or {}
+        if not clips or v.get("noted") or any(c.get("status") in ("queued",) + WORKING for c in clips):
+            return
+        ready = [c for c in clips if c.get("status") in ("review", "edit-check", "suggested")]
+        if not ready:
+            return
+        look = sum(1 for c in ready if c.get("qa"))
+        base = os.path.splitext(v.get("name") or "a video")[0]
+        lines = ["*Cody · %s*" % self.client(v.get("client") or "general")["name"],
+                 "%d clip%s from *%s* %s ready to check." % (len(ready), "" if len(ready) == 1 else "s", base, "is" if len(ready) == 1 else "are")]
+        if look:
+            lines.append("%d %s something the checker wants a person to look at." % (look, "has" if look == 1 else "have"))
+        failed = [c for c in clips if c.get("status") == "failed"]
+        if failed:
+            lines.append("%d could not be done." % len(failed))
+        lines.append("<%s?video=%s|Check them>" % (HUB_PAGE, vid))
+        text, sent = "\n".join(lines), "Not sent: this is the try-out copy."
+        options = self.db.get(SETTINGS + "/options") or {}
+        if self.mode != "local" and options.get("slack") is not False:
+            try:
+                sent = "Sent to %s." % shared.slack_post(text)
+            except Exception as e:  # noqa
+                sent = "Not sent to Slack: %s" % plain_error(e)
+        self.jset(vid, noted=True, slackNote=text, slackStatus=sent)
+
+    # ---------------------------------------------------------- what the team sent back for this client, for Claude
+    def lessons(self, client):
+        try:
+            rows = sorted((f for _, f in self.db.query(FEEDBACK, "client", client)), key=lambda f: -(f.get("at") or 0))[:8]
+        except Exception:  # noqa
+            return ""
+        lines = ["- %s%s" % (", ".join(f.get("reasons") or [f.get("kind") or ""]), ": " + f["note"] if f.get("note") else "") for f in rows if f.get("reasons") or f.get("note")]
+        return "What the team sent back or changed recently on this client's clips. Do not repeat these:\n" + "\n".join(lines) if lines else ""
+
+    def with_notes(self, req, client, brand):
+        req = dict(req or {})
+        extra = [x for x in (req.get("notes"), "Topics to favor for this client: %s" % brand["favor"] if brand.get("favor") else "",
+                             "Topics to pass on for this client: %s" % brand["avoid"] if brand.get("avoid") else "", self.lessons(client)) if x]
+        req["notes"] = "\n".join(extra)
+        req["titleStyle"] = brand.get("titleStyle") or "howto"
+        return req
+
+    # ---------------------------------------------------------- look in a Frame.io folder, or at a pasted link
+    def fetcher(self):
+        import glob
+        for p in [shutil.which("yt-dlp"), os.path.expanduser("~/.local/bin/yt-dlp")] + glob.glob(os.path.expanduser("~/Applications/*/bin/yt-dlp")) + glob.glob(os.path.expanduser("~/Applications/*/*/bin/yt-dlp")):
+            if p and os.path.exists(p):
+                return p
+        raise RuntimeError("The link fetcher is not on the studio Mac. Install the Content Grabber there first.")
+
+    def link_kind(self, link):
+        host = urllib.parse.urlparse(link or "").netloc.lower().split(":")[0]
+        if host == "f.io" or host.endswith(".f.io"):
+            return "fio"
+        if host.endswith("frame.io"):
+            return "frameio"
+        if host in ("youtu.be",) or host.endswith("youtube.com"):
+            return "YouTube"
+        if host.endswith("vimeo.com"):
+            return "Vimeo"
+        return ""
+
+    def look_at(self, link, deep):
+        kind = self.link_kind(link)
+        if kind == "fio":                                    # a short link: see where it leads
+            try:
+                with urllib.request.urlopen(urllib.request.Request(link, headers={"User-Agent": "Mozilla/5.0"}), timeout=30) as r:
+                    link = r.geturl()
+            except Exception:  # noqa
+                raise RuntimeError("That f.io link could not be opened from the studio Mac. Open it in a browser and paste the next.frame.io address instead.")
+            kind = self.link_kind(link)
+            if kind != "frameio" or "/project/" not in link:
+                raise RuntimeError("That f.io link is a share page, which Cody cannot read yet. Paste the next.frame.io link of the file or folder instead.")
+        if kind == "frameio":
+            try:
+                found = shared.frameio_list(link, deep=deep)
+                return found["account"], [dict(f, folder=link) for f in found["files"]]
+            except RuntimeError as e:
+                if "points at a file" not in str(e):
+                    raise
+            fid = [x for x in urllib.parse.urlparse(link).path.split("/") if x and x != "view"][-1]
+            acc = shared._wrap(shared.sc.account_id)
+            f = shared._wrap(shared.sc.fio, "GET", "/accounts/%s/files/%s" % (acc, fid)).get("data") or {}
+            return acc, [{"id": fid, "name": f.get("name") or "video.mp4", "size": f.get("file_size"), "where": "Frame.io", "folder": link}]
+        if kind in ("YouTube", "Vimeo"):
+            r = subprocess.run([self.fetcher(), "-J", "--no-playlist", "--no-warnings", link], capture_output=True, text=True, timeout=120)
+            if r.returncode != 0:
+                if kind == "Vimeo" and "logged-in" in (r.stderr or ""):
+                    raise RuntimeError("Vimeo now asks for a sign-in before it hands a video over, so Cody cannot fetch Vimeo links yet. Download the video and drop the file in instead.")
+                raise RuntimeError("That %s video could not be opened. If it is private or needs a password, download it and drop the file in instead." % kind)
+            meta = json.loads(r.stdout)
+            return None, [{"id": link, "name": safe(meta.get("title") or kind + " video")[:90] + ".mp4", "size": meta.get("filesize_approx"),
+                           "where": "%s · %d min" % (kind, round((meta.get("duration") or 0) / 60)), "link": link}]
+        raise RuntimeError("Cody takes links from Frame.io, f.io, YouTube and Vimeo. This one is from somewhere else.")
+
     def job_list(self, jid, job):
         self.jset(jid, status="listing")
         files, account, seen = [], None, set()
-        for link in [x for x in (job.get("folders") or []) if x]:
-            found = shared.frameio_list(link, deep=bool(job.get("deep")))
-            account = found["account"]
-            for f in found["files"]:
+        for link in [x.strip() for x in (job.get("folders") or []) if x and x.strip()]:
+            acc, found = self.look_at(link, bool(job.get("deep")))
+            account = acc or account
+            for f in found:
                 if f["id"] not in seen:
                     seen.add(f["id"])
-                    files.append(dict(f, folder=link))
+                    files.append(f)
         self.jset(jid, status="listed", files=files[:400], account=account)
 
     # ---------------------------------------------------------- 1. ingest: one raw video
@@ -239,13 +400,26 @@ class Runner:
                 video = shared.frameio_download(src["account"], src["fileId"], wdir, safe(job.get("name")),
                                                 lambda p: self.step(jid, "fetching", p, force=False))
             return video, wdir
+        if src.get("kind") == "link":                        # YouTube or Vimeo: the studio Mac fetches it, nobody's laptop does
+            video = next((os.path.join(wdir, n) for n in os.listdir(wdir) if n.lower().endswith(".mp4")), None)
+            if not video:
+                self.step(jid, "fetching")
+                if self.link_kind(src.get("url")) not in ("YouTube", "Vimeo"):
+                    raise RuntimeError("Cody takes links from Frame.io, f.io, YouTube and Vimeo.")
+                r = subprocess.run([self.fetcher(), "--no-playlist", "--no-warnings", "-f", "bv*[ext=mp4][height<=1920]+ba[ext=m4a]/b[ext=mp4]/b",
+                                    "--merge-output-format", "mp4", "--ffmpeg-location", os.path.dirname(render.FFMPEG),
+                                    "-o", os.path.join(wdir, "source.%(ext)s"), src["url"]], capture_output=True, text=True, timeout=3600)
+                video = next((os.path.join(wdir, n) for n in os.listdir(wdir) if n.lower().endswith(".mp4")), None)
+                if r.returncode != 0 or not video:
+                    raise RuntimeError("That video could not be fetched. If it is private or needs a password, download it and drop the file in instead.")
+            return video, wdir
         video = os.path.join(WORK, "inbox", safe(src.get("batch") or "loose"), safe(src.get("file") or ""))
         if not os.path.exists(video):
             raise RuntimeError("The dropped file is no longer on the studio Mac. Drop it in again.")
         return video, wdir
 
     def job_video(self, jid, job):
-        ccfg = self.client(job.get("client") or "general")
+        ccfg, brand = self.client(job.get("client") or "general"), self.brand(job.get("client") or "general")
         req = job.get("request") or {}
         video, wdir = self.source_file(jid, job)
         info = render.probe(video)
@@ -264,7 +438,7 @@ class Runner:
                      for m in req["moments"] if float(m.get("end") or 0) > float(m.get("start") or 0)]
             note = ""
         else:
-            picks, usage = brain.pick_moments(words, req, ccfg["name"], shared.claude_key())
+            picks, usage = brain.pick_moments(words, self.with_notes(req, job.get("client") or "general", brand), ccfg["name"], shared.claude_key())
             cost += self.cost(usage)
             note = "" if shared.claude_key() else "There is no Claude key on the studio Mac, so the opening of the video was taken as the clip."
         if not picks:
@@ -277,6 +451,8 @@ class Runner:
                 "kind": "clip", "video": jid, "client": job.get("client") or "general", "n": n, "by": job.get("by"),
                 "name": "%s_%s" % (safe(title), "full edit" if req.get("format", "full") == "full" else "clip%d" % n),
                 "format": req.get("format", "full"), "range": p["range"], "hook": p["hook"], "why": p["why"], "title": p["title"],
+                "titles": p.get("titles") or [], "kindOf": p.get("kindOf") or "", "suggest": p.get("suggest") or "", "suggestWhy": p.get("suggestWhy") or "",
+                "showTitle": req.get("format", "full") != "full" or bool(brand.get("titleOn")),
                 "request": req, "auto": auto, "seconds": round(p["range"][1] - p["range"][0], 1),
                 "status": "queued" if auto else "suggested", "todo": "edit", "progress": 0,
                 "createdAt": ST.now_ms() + n, "updatedAt": ST.now_ms()})
@@ -333,7 +509,7 @@ class Runner:
                           "background": brand["background"], "title_font": self.font_file(brand["titleFont"]),
                           "caption_font": self.font_file(brand["titleFont"]), "animation_font": self.font_file(brand["animationFont"])}}
         title = [t for t in (job.get("title") or []) if t]
-        if fmt == "captioned" and title:
+        if title and (fmt == "captioned" or job.get("showTitle")):
             spec["title"] = title[:2]
         spec_path = os.path.join(cdir, "spec.json")
         saved = self.db.get("%s/%s/data/spec" % (JOBS, jid)) or {}
@@ -353,6 +529,7 @@ class Runner:
         if fmt == "full":
             if rewrite or not saved.get("graphics"):
                 self.step(jid, "writing")
+                req = self.with_notes(req, job.get("client") or "general", brand)
                 graphics, usage = brain.write_edit(mine, req, brand, ccfg["name"], shared.claude_key())
                 cost += self.cost(usage)
                 probs = check(graphics)
@@ -411,6 +588,8 @@ class Runner:
         self.db.set("%s/%s/data/words" % (JOBS, jid), {"words": cap, "breaks": [], "at": ST.now_ms()})
         fields = {"cost": round(cost, 4), "qa": notes, "error": "", "edit": int(job.get("edit") or 0) + (0 if rewrite else 1),
                   "graphics": len(graphics), "seconds": round(made["duration"], 1), "pieces": len(ranges),
+                  "cuts": [round(y - x, 2) for x, y in ranges][:60],
+                  "marks": [{"t0": round(g["t0"], 2), "t1": round(g["t1"], 2), "type": g["type"]} for g in made.get("graphics") or []][:40],
                   "look": " · ".join(x.replace("-", " ").title() for x in look) if fmt == "full" else "Captioned Clip", "editedAt": ST.now_ms()}
         if job.get("auto"):
             self.jset(jid, status="queued", todo="caption", progress=0, **fields)
@@ -466,7 +645,7 @@ class Runner:
                 output["preview"] = shared.preview_put(self.db, "ae-" + jid, out_path, render.FFMPEG, cdir)
             except Exception as e:  # noqa: the video is still made; it can be watched at the studio Mac
                 notes.append("The copy for watching in the hub could not be made (%s)." % plain_error(e))
-        nxt = "review" if job.get("auto") or job.get("after") == "review" else "caption-check"
+        nxt = "review"                                       # captions drawn: it waits on the Caption page for Approve
         self.jset(jid, status=nxt, todo="", progress=1, output=output, qa=notes, error="", captionLook=look.get("name") or ccfg["name"],
                   version=int(job.get("version") or 0) + 1, readyAt=ST.now_ms())
         log("captioned %s -> %s" % (job.get("name"), nxt))
@@ -574,8 +753,12 @@ def make_handler(runner):
                     return self._send(200, runner.db.get(q["path"]) or {})
                 if u.path == "/video":
                     return self.video(q.get("job", ""), q.get("which", "final"))
-                if u.path in ("/", "/darkroom.html"):
-                    return self._send(200, open(os.path.join(root, "darkroom.html"), "rb").read(), "text/html; charset=utf-8")
+                if u.path in ("/", "/cody.html"):
+                    return self._send(200, open(os.path.join(root, "cody.html"), "rb").read(), "text/html; charset=utf-8")
+                if u.path.startswith("/auto-editor/examples/") and u.path.endswith(".mp4"):      # the style examples the Edit page shows
+                    ex = os.path.join(HERE, "examples", os.path.basename(u.path))
+                    if os.path.exists(ex):
+                        return self._send(200, open(ex, "rb").read(), "video/mp4")
                 asset = os.path.join(root, os.path.basename(u.path))
                 if u.path.count("/") == 1 and asset.endswith(".png") and os.path.exists(asset):
                     return self._send(200, open(asset, "rb").read(), "image/png")

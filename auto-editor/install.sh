@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Install the Darkroom (Auto Editor) runner on the studio Mac (the M3). Run from the hub repo:
+# Install the Cody (Auto Editor) runner on the studio Mac (the M3). Run from the hub repo:
 #   zsh auto-editor/install.sh
 # Run it again after pulling a new version of the hub to update the copy.
 # It copies the runner to ~/Applications (macOS keeps background apps out of the Desktop), with the
@@ -21,7 +21,7 @@ echo "2/4 Copy to ~/Applications"
 rsync -a --delete --exclude "__pycache__" --exclude "bin" "$HERE/" "$APP/auto-editor/"
 rsync -a --delete --exclude "__pycache__" --exclude "bin" --exclude "ffmpeg" "$REPO/captioning-bot/" "$APP/captioning-bot/"
 cp "$REPO/shared-connection/studio_connect.py" "$APP/captioning-bot/"   # the Shared Connection client
-cp "$REPO/darkroom.html" "$REPO/logomark.png" "$REPO/logomark-white.png" "$APP/"
+cp "$REPO/cody.html" "$REPO/logomark.png" "$REPO/logomark-white.png" "$APP/"
 
 echo "3/4 FFmpeg (this app's own build; the Captioning Bot's is not touched)"
 if [[ ! -x "$APP/auto-editor/bin/ffmpeg" ]]; then
@@ -36,4 +36,4 @@ sed -e "s#__RUNNER__#$APP/auto-editor/runner.py#g" -e "s#__LOGS__#$DATA/logs#g" 
 launchctl unload "$PLIST" 2>/dev/null || true
 launchctl load "$PLIST"
 sleep 4
-curl -s http://localhost:8772/health && echo "\nDone. The Darkroom is running. Open it in the Studio Hub (Post > The Darkroom)."
+curl -s http://localhost:8772/health && echo "\nDone. Cody is running. Open it in the Studio Hub (Post > Cody)."

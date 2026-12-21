@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cody · Anomaly Studio Hub</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="logomark.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+<style>
+/* Cody: same design language as the Captioning Bot and the Post Production Pipeline */
+:root{--sage:#92ABA7;--sage-700:#6f8a85;--sage-800:#5c7470;--soft:#eaf0ee;--ink:#1c211f;--ink-2:#4a514e;--muted:#5f6663;--paper:#fff;--canvas:#f5f7f6;--line:#e7eae8;--line-2:#dfe3e1;--red:#bd5240;--rev:#d0631e;--rev-ink:#a84c14;--rev-soft:#fdf1e8;--done:#2f5a43;--done-soft:#eaf3ee;
+  --shadow:0 1px 2px rgba(28,33,31,.05),0 4px 16px rgba(28,33,31,.06);--head:"Outfit",system-ui,sans-serif;--sans:"DM Sans",system-ui,-apple-system,sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--canvas);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;font-size:13.5px;line-height:1.45;min-height:100vh}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer} a{color:var(--sage-800)}
+.hidden,[hidden]{display:none !important}
+.spacer{flex:1}
+.gate{position:fixed;inset:0;z-index:200;background:#0C0D0E;display:grid;place-items:center;transition:opacity .4s,visibility .4s}
+.gate.off{opacity:0;visibility:hidden;pointer-events:none}
+.gcard{text-align:center;max-width:340px;padding:30px}
+.gcard img{width:64px;height:64px;object-fit:contain;margin-bottom:18px}
+.gcard h2{color:#F2F3F3;font-family:var(--head);font-size:26px;font-weight:600;margin-bottom:22px}
+.gbtn{display:inline-flex;align-items:center;gap:10px;background:#F2F3F3;color:#16181A;border:0;border-radius:999px;padding:12px 22px;font-size:13.5px;font-weight:600}
+.gdot{width:9px;height:9px;border-radius:50%;background:#8FB3AC}
+.gmsg{margin-top:16px;font-size:12px;color:#9BA1A5;min-height:18px} .gmsg.err{color:#E0785C}
+.topbar{display:flex;align-items:center;gap:12px;padding:10px 18px;background:var(--paper);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:30;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink)}
+.brand .mk{width:36px;height:36px;border-radius:50%;background:var(--sage);display:grid;place-items:center;flex:none}
+.brand .mk img{width:20px;height:20px;object-fit:contain;display:block}
+.brand b{font-family:var(--head);font-size:18px;font-weight:700}
+.crumb{display:flex;align-items:baseline;gap:10px;min-width:0;flex:0 1 auto;overflow:hidden;white-space:nowrap} .crumb .mu{overflow:hidden;text-overflow:ellipsis} .crumb b{font-family:var(--head);font-size:18px;font-weight:700} .crumb .sl{color:#8b918e}
+.appver{font-size:11px;font-weight:600;color:var(--muted);background:var(--canvas);border:1px solid var(--line);border-radius:999px;padding:2px 9px}
+.demo{font-size:11px;font-weight:700;color:var(--rev-ink);background:var(--rev-soft);border:1px solid rgba(208,99,30,.34);border-radius:999px;padding:2px 9px}
+.mac{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:var(--ink-2);cursor:default}
+.mac i{width:8px;height:8px;border-radius:50%;background:#8b918e}
+.mac.ok{color:var(--done)} .mac.ok i{background:#5fa37d} .mac.busy i{background:#c1873a} .mac.down{color:var(--red)} .mac.down i{background:var(--red)}
+.who{width:36px;height:36px;border-radius:50%;background:var(--sage-800);color:#fff;display:grid;place-items:center;font-weight:700;font-size:12px;border:0}
+.shell{max-width:1320px;margin:0 auto;padding:18px 24px 120px;display:flex;flex-direction:column;gap:14px}
+#pane{display:flex;flex-direction:column;gap:14px}
+.head{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:baseline}
+h2{font-family:var(--head);font-size:22px;font-weight:700}
+.mu{color:var(--muted);font-size:12px} .mu.big{font-size:13px;color:var(--ink-2)} .nowrap{white-space:nowrap}
+.msg{font-size:12px;color:var(--ink-2)} .msg.err{color:var(--red)} .msg:empty{display:none}
+.pn{background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);min-width:0;display:flex;flex-direction:column}
+.ph{padding:12px 16px 0;font-size:11px;letter-spacing:.09em;text-transform:uppercase;font-weight:700;color:var(--ink-2)} .ph.row{display:flex;align-items:center}
+.pb{padding:12px 16px 16px;display:flex;flex-direction:column;gap:9px;flex:1} .pb.line{border-top:1px solid var(--line);flex:none;padding:10px 16px 12px}
+.cols{display:flex;flex-wrap:wrap;gap:14px;align-items:stretch} .cols.top{align-items:flex-start}
+.grow1{flex:1 1 300px;min-width:0} .grow2{flex:2 1 460px;min-width:0} .grow3{flex:3 1 600px;min-width:0} .list{flex:1 1 230px;max-width:300px;min-width:0} .view{flex:0 1 230px;min-width:180px}
+.stack{display:flex;flex-direction:column;gap:14px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap} .row.end{justify-content:flex-end} .row.nowrap{flex-wrap:nowrap}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px} .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.fl{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1 1 170px} .fl.sm{flex:1 1 120px}
+.in{min-height:44px;border-radius:8px;border:1px solid var(--line-2);background:var(--paper);padding:0 11px;width:100%;outline:none}
+textarea.in{padding:9px 11px;resize:vertical;min-height:0} .in:focus{border-color:var(--sage-800);box-shadow:0 0 0 3px var(--soft)}
+input[type=checkbox],input[type=radio]{accent-color:#5c7470;width:18px;height:18px;flex:none}
+input[type=color]{width:44px;height:44px;padding:3px;border:1px solid var(--line-2);border-radius:8px;background:var(--paper);flex:none}
+.check{display:flex;gap:8px;align-items:center;min-height:44px;font-weight:600;cursor:pointer} .check.strong{font-weight:700}
+.btn{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line-2);background:var(--paper);color:var(--ink);font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;text-decoration:none}
+.btn:hover{border-color:var(--sage-800);background:var(--soft)} .btn:disabled{opacity:.45;cursor:default;background:var(--paper);border-color:var(--line-2)}
+.btn.go{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:700} .btn.go:hover{background:var(--sage-800);border-color:var(--sage-800)} .btn.go:disabled{background:var(--ink);border-color:var(--ink)}
+.btn.big{padding:0 26px} .btn.danger{color:var(--red)}
+.link{background:none;border:0;color:var(--sage-800);font-weight:600;font-size:12.5px;min-height:28px;text-transform:none;letter-spacing:0}
+.plain{border:0;background:transparent;padding:0;text-align:left;flex:1;min-width:0;min-height:44px;display:flex;flex-direction:column;gap:1px;justify-content:center}
+.it{display:flex;gap:10px;align-items:center;padding:9px 11px;border-radius:9px;background:#f7f9f8;border:1px solid var(--line);text-align:left;min-width:0;flex-wrap:wrap}
+.it .grow,.grow{flex:1 1 160px;min-width:0} .it .grow .mu,.it b+.mu{display:block} .it.dim{opacity:.7} .it .gap{width:18px}
+.it.sel{cursor:pointer} .it.sel.on{border-color:var(--sage-800);background:var(--soft)}
+button.it{width:100%} .ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st{font-size:12px;font-weight:600;color:var(--muted)} .st.need{color:var(--rev-ink)} .st.err{color:var(--red)}
+.tg{font-size:11px;font-weight:700;border-radius:5px;padding:2px 7px;background:var(--soft);color:#4a5f5b;white-space:nowrap} .tg.need{background:var(--rev-soft);color:var(--rev-ink)} .tg.ok{background:var(--done-soft);color:var(--done)}
+.pill{font-size:11px;font-weight:700;border-radius:6px;padding:3px 8px;background:var(--canvas);color:var(--ink-2);white-space:nowrap}
+.pill.ok{background:var(--done-soft);color:var(--done)} .pill.bad{background:#fbeeeb;color:var(--red)} .pill.go{background:#fbf3e8;color:#8a5d1f} .pill.wait{background:var(--rev-soft);color:var(--rev-ink)}
+.bar{height:5px;background:var(--line);border-radius:5px;overflow:hidden;margin-top:5px;width:100%} .bar i{display:block;height:100%;background:#c1873a;transition:width .6s}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.cl{min-height:44px;padding:0 13px;border-radius:8px;font-size:12.5px;font-weight:600;background:var(--paper);border:1px solid var(--line-2);color:var(--ink)}
+.cl.on{background:var(--sage-800);border-color:var(--sage-800);color:#fff} .cl.reason.on{background:var(--rev-soft);border-color:var(--rev-ink);color:var(--rev-ink)}
+.empty{color:var(--muted);text-align:center;padding:40px 10px;border:1px dashed var(--line-2);border-radius:12px;background:var(--paper)}
+.note{font-size:12.5px;padding:9px 11px;background:var(--rev-soft);color:#7a3a10;border-radius:9px}
+.tip{font-size:11.5px;font-weight:700;border-radius:6px;padding:5px 8px;background:var(--soft);color:#4a5f5b}
+.quote{font-style:italic}
+.drop{border:1px dashed var(--line-2);border-radius:10px;width:100%;text-align:center;color:var(--ink-2);padding:26px 14px;background:transparent} .drop.over{border-color:var(--sage-800);background:var(--soft)} .drop.off{display:none}
+.files{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.files label{display:flex;gap:9px;align-items:center;padding:9px 10px;border-bottom:1px solid var(--line);cursor:pointer;min-height:44px} .files label:last-child{border-bottom:0}
+.files label>span{min-width:0;flex:1} .files em{font-style:normal;color:var(--muted);font-size:11.5px;display:block} .files small{color:var(--muted);font-size:11px;white-space:nowrap}
+/* home */
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
+@media(max-width:1000px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kp{padding:16px 18px;justify-content:space-between;min-height:118px;gap:6px} .kp span{font-size:12px;color:var(--muted);font-weight:600} .kp span:last-child{font-weight:400}
+.kp b{font-family:var(--head);font-weight:700;font-size:34px;line-height:1;letter-spacing:-.02em} .kp b.need{color:var(--rev-ink)}
+.kp.dark{background:var(--ink);border-color:var(--ink);color:#fff} .kp.dark span{color:#c9d2cf}
+.chart{padding:18px;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:10px;align-items:end;height:200px}
+.chart div{display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end} .chart b{font-size:12px} .chart i{width:100%;max-width:56px;border-radius:6px 6px 0 0;min-height:2px} .chart span{font-size:11px;color:var(--muted);white-space:nowrap}
+.prow{display:grid;grid-template-columns:120px 1fr 26px;gap:10px;align-items:center;font-size:12.5px;font-weight:600} .prow b{text-align:right}
+.pbar{height:8px;border-radius:99px;background:#e3e8e6;overflow:hidden} .pbar i{display:block;height:100%;border-radius:99px}
+.vrow,.nrow{display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:13px 16px;border:0;border-top:1px solid var(--line);background:transparent;text-align:left;width:100%;min-height:44px}
+.ph+.vrow,.ph+.nrow{margin-top:10px} button.vrow:hover,button.nrow:hover{background:var(--soft)}
+.vt{flex:1 1 220px;min-width:0} .vt b{display:block;font-family:var(--head);font-size:17px} .nrow>span:nth-child(2){flex:1;min-width:0} .nrow b{display:block;font-weight:600} .nrow .mu{display:block}
+.dots{flex:2 1 300px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px} .dots span{display:flex;flex-direction:column;gap:4px}
+.dots i{height:22px;border-radius:5px;background:#e3e8e6;font-style:normal;font-weight:800;font-size:12px;display:grid;place-items:center} .dots i.need{background:#e8a06a} .dots i.busy{background:#e2c27a}
+.dots em{font-style:normal;font-size:11px;font-weight:600;color:var(--muted)} .dots em.on{color:var(--ink)}
+.num{width:22px;height:22px;border-radius:50%;background:#e3e8e6;font-size:11px;font-weight:800;display:grid;place-items:center;flex:none} .num.now{background:var(--ink);color:#fff}
+/* workspace */
+.vw{position:relative;aspect-ratio:9/16;border-radius:12px;background:#050606;color:#fff;overflow:hidden;width:100%}
+.vw video{width:100%;height:100%;display:block;background:#000}
+.vw .safe{position:absolute;left:13%;right:15%;top:15.5%;bottom:16%;border:1px dashed #56605d;border-radius:6px}
+.vw .vg{position:absolute;left:22%;right:22%;top:50%;background:#F5F7FB;color:#14213D;border-radius:8px;padding:9px 6px;text-align:center;font:700 12px var(--head)}
+.vw .vc{position:absolute;left:14%;right:16%;text-align:center;font-weight:800;font-size:13px;transform:translateY(-50%)} .vw .vc b{color:#F7C531}
+.vw .vn{position:absolute;left:0;right:0;bottom:8%;text-align:center;font-size:10.5px;color:#9aa5a1}
+.batch{flex-direction:row;flex-wrap:wrap;align-items:flex-end;gap:12px} .wide{flex:1 1 100%}
+.pvwrap{display:flex;gap:14px;align-items:center;flex-wrap:wrap} .stylepv{width:120px;aspect-ratio:9/16;border-radius:10px;background:#050606;display:block} .pvwrap>span{flex:1 1 220px} .pvwrap .mu{display:block}
+.longbar{position:relative;height:54px;border-radius:8px;background:#edf0ef;border:1px solid var(--line)}
+.longbar i{position:absolute;top:6px;bottom:6px;border-radius:5px;background:var(--sage);color:var(--ink);font-style:normal;font-weight:700;font-size:12px;display:grid;place-items:center} .longbar i.on{background:var(--ink);color:#fff} .longbar i.off{background:#cfd6d3}
+.ticks{display:flex;justify-content:space-between}
+.tl{display:grid;grid-template-columns:70px minmax(0,1fr);gap:6px 10px;align-items:center}
+.track{position:relative;height:26px;background:#edf0ef;border-radius:5px} .track i{position:absolute;top:3px;bottom:3px;border-radius:4px;background:#c9a24a}
+.cuts{display:flex;gap:3px;height:26px} .cuts i{background:#3d5a80;border-radius:4px;min-width:2px}
+.voice{height:18px;border-radius:4px;background:repeating-linear-gradient(90deg,#4f7a63 0 3px,#a9c4b5 3px 5px)}
+.words{line-height:2.4;font-size:15px}
+.w{display:inline-block;border-radius:6px;padding:0 6px;margin:0 1px;outline:none;background:#f7f9f8;border-bottom:2px solid transparent;cursor:text;min-width:8px}
+.w:focus{background:var(--soft);box-shadow:0 0 0 1.5px var(--sage-800)} .w.mine{border-bottom-color:var(--rev)} .w.sp2{font-style:italic}
+.sample{border-radius:8px;background:#050606;color:#fff;padding:22px 10px;text-align:center;font-weight:800;font-size:17px}
+.sw{width:22px;height:22px;border-radius:6px;border:1px solid var(--line-2);flex:none;display:inline-block}
+.dock{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:40;display:flex;gap:4px;padding:6px;background:var(--paper);border:1px solid var(--line-2);border-radius:18px;box-shadow:0 8px 28px rgba(28,33,31,.16);max-width:calc(100% - 20px)}
+.dk{position:relative;min-width:84px;min-height:54px;padding:6px 10px;border-radius:13px;color:var(--ink-2);text-decoration:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;font-weight:700}
+.dk:hover{background:var(--soft)} .dk.on{background:var(--sage-800);color:#fff}
+.dk em{position:absolute;top:4px;right:8px;min-width:18px;height:18px;border-radius:9px;background:var(--rev-ink);color:#fff;font-style:normal;font-size:11px;font-weight:800;display:grid;place-items:center;padding:0 4px}
+.dsep{width:1px;align-self:stretch;margin:8px 3px;background:var(--line-2)}
+@media(min-width:900px){.topbar{flex-wrap:nowrap}.topbar>*{flex-shrink:0}.topbar .crumb{flex-shrink:1}}
+@media(max-width:700px){.shell{padding:12px 12px 120px}.topbar{padding:8px 12px;gap:8px}.hidem,.appver{display:none}.grid2,.grid3{grid-template-columns:1fr}.list{max-width:none}.view{flex:1 1 100%;max-width:340px;margin:0 auto}.dock{width:calc(100% - 16px);gap:2px}.dk{min-width:0;flex:1 1 0;padding:6px 2px;font-size:10.5px}.dsep{margin:8px 1px}.words{line-height:2.2;font-size:14px}.dots{flex:1 1 100%}.chart span{font-size:9px}.mac span{display:none}}
+</style>
+</head>
+<body>
+<div class="gate" id="gate"><div class="gcard">
+  <img src="logomark-white.png" alt="">
+  <h2>Cody</h2>
+  <button class="gbtn" id="signin"><span class="gdot"></span>Sign in with Google</button>
+  <div class="gmsg" id="gateMsg"></div>
+</div></div>
+
+<div class="hidden" id="app">
+  <header class="topbar">
+    <a class="brand" href="#home" id="home" aria-label="Cody home"><span class="mk"><img src="logomark-white.png" alt=""></span><b>Cody</b></a>
+    <span class="crumb" id="crumb"></span>
+    <span class="appver" id="ver"></span>
+    <span class="demo hidden" id="demoTag">Demo data</span>
+    <span class="spacer"></span>
+    <span class="mac" id="mac"><i></i><span id="macText">Studio Mac</span></span>
+    <a class="btn" href="#clients">Client settings</a>
+    <a class="btn go" href="#new">New video</a>
+    <button class="who" id="who" title="Sign out"></button>
+  </header>
+  <main class="shell"><div class="msg err" id="topMsg"></div><div class="head hidden" id="head"></div><div id="pane"></div></main>
+  <nav class="dock hidden" id="dock" aria-label="Pages"></nav>
+</div>
+
+<script type="module">
+/* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
+const APP_VERSION="2.0.0";
+const P=new URLSearchParams(location.search);
+const ON_LOCALHOST=location.hostname==="localhost"||location.hostname==="127.0.0.1";
+const HELPER=ON_LOCALHOST&&location.port==="8772"?location.origin:"http://localhost:8772";     // the runner on the studio Mac
+/* DEMO: localhost only, ?demo=1. No sign-in, no database, no studio Mac: made-up records and a pretend runner.
+   LOCAL: the runner's own copy of the page (?local=1), everything stays on that Mac. */
+const DEMO=ON_LOCALHOST&&P.has("demo");
+const LOCAL=ON_LOCALHOST&&P.has("local")&&!DEMO;
+const JOBS_COL="autoEditJobs", BRANDS_COL="autoEditClients", CLIENTS_COL="captionClients", FEED_COL="autoEditFeedback", RUNNER_DOC="autoEditSettings/runner", QUEUE_DOC="autoEditSettings/queue";
+const PIPELINE_URL="https://anomalycreativeco.github.io/Anomaly-Post-Production-Pipeline/";
+
+const $=s=>document.querySelector(s);
+const esc=v=>String(v==null?"":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const now=()=>Date.now();
+const ago=ms=>{ const s=Math.max(0,(now()-ms)/1000); return s<90?"just now":s<5400?Math.round(s/60)+" min ago":s<129600?Math.round(s/3600)+" hr ago":Math.round(s/86400)+" days ago"; };
+const money=n=>n?(n<0.995?Math.max(1,Math.round(n*100))+"¢":"$"+n.toFixed(2)):"$0";
+const clock=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
+const mins=s=>s<50?"under a minute":"about "+Math.max(1,Math.round(s/60))+" min";
+const base=n=>String(n||"").replace(/\.(mp4|mov|m4v)$/i,"");
+const icon=d=>`<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"></path></svg>`;
+
+let ME="", CLIENTS=[], BRANDS=[], JOBS=[], FEED=[], RUNNER=null, QUEUE=null, HELP=false, api=null, LISTING=null;
+let ROUTE={view:"home"}, SEL={}, TICK={}, MINE=localStorage.getItem("codyMine")==="1";
+
+const LOOKS=[["clinical-flat","Clinical Flat"],["explainer","Explainer"],["signal","Signal"],["glass-lab","Glass Lab"],["3d-science","3D Science"]];
+const TIERS=[["basic","Basic"],["moderate","Moderate"],["premium","Premium"]];
+const lookName=k=>(LOOKS.find(l=>l[0]===k)||[k,k])[1];
+const BRAND0={accent:"#3A86FF",warning:"#F2994A",title1:"#FFFFFF",title2:"#3A86FF",background:"#000000",titleFont:"Inter Tight Bold",animationFont:"Inter Tight Bold",look:"clinical-flat",variant:"light",tier:"basic",titleOn:false,favor:"",avoid:"",titleStyle:"howto",defaultFormat:"full",clipLength:"40-65"};
+const brandOf=key=>({...BRAND0,...(BRANDS.find(b=>b.id===key)||{})});
+const clientOf=key=>CLIENTS.find(c=>c.id===key)||{id:key,name:key||"General"};
+const canBuild=(look,variant,tier)=>((RUNNER&&RUNNER.looks)||["clinical-flat/light/basic"]).includes([look,variant,tier].join("/"));
+/* a short example of each style at each tier, made in code (no footage); only fetched when someone picks that style */
+const exampleOf=(look,variant,tier)=>"auto-editor/examples/"+(look==="clinical-flat"?"clinical-"+(variant==="dark"?"dark":"light"):look)+"_"+tier+".mp4";
+
+/* ───────── where the records live ───────── */
+async function helper(path,opt){ const r=await fetch(HELPER+path,opt); const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.error||"The studio Mac did not answer."); return j; }
+const post=(path,body)=>helper(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+const localApi={
+  list:col=>helper("/api/list?col="+encodeURIComponent(col)),
+  get:path=>helper("/api/get?path="+encodeURIComponent(path)),
+  set:(path,data,merge)=>post("/api/set",{path,data,merge:!!merge}),
+  add:async(col,data)=>(await post("/api/add",{col,data})).id,
+  del:path=>post("/api/delete",{path}),
+  tasks:async()=>[],
+  watch(cb){ const tick=async()=>{ try{
+      const [c,b,j,f,r,q]=await Promise.all([this.list(CLIENTS_COL),this.list(BRANDS_COL),this.list(JOBS_COL),this.list(FEED_COL),this.get(RUNNER_DOC),this.get(QUEUE_DOC)]);
+      cb({clients:c,brands:b,jobs:j,feed:f,runner:r,queue:q}); }catch(e){ cb({down:true}); } };
+    tick(); setInterval(tick,1500); }
+};
+async function hubApi(){
+  const {initializeApp}=await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
+  const A=await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js");
+  const F=await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
+  const app=initializeApp({apiKey:"AIzaSyDqSNiF9EP_rV2rDRo1lf7IFqrKVPQ6tgw",authDomain:"anomaly-post-pipeline.firebaseapp.com",projectId:"anomaly-post-pipeline",appId:"1:657647176747:web:cee710794e2b04a3572e6e"});
+  const auth=A.getAuth(app), db=F.getFirestore(app);
+  const ref=path=>F.doc(db,...path.split("/"));
+  const rows=s=>s.docs.map(d=>({...d.data(),id:d.id}));
+  return {auth,A,
+    list:async col=>rows(await F.getDocs(F.collection(db,...col.split("/")))),
+    get:async path=>{ const s=await F.getDoc(ref(path)); return s.exists()?s.data():{}; },
+    set:(path,data,merge)=>F.setDoc(ref(path),data,{merge:!!merge}),
+    add:async(col,data)=>(await F.addDoc(F.collection(db,col),data)).id,
+    del:path=>F.deleteDoc(ref(path)),
+    /* read-only: the pipeline's tasks, fetched once and only when someone asks to link one */
+    tasks:async()=>rows(await F.getDocs(F.collection(db,"tasks"))),
+    watch(cb){ const S={clients:[],brands:[],jobs:[],feed:[],runner:null,queue:null}; const push=()=>cb(S);
+      const fail=e=>cb({error:e.code==="permission-denied"?"The hub's database rules don't include Cody yet.":e.message});
+      F.onSnapshot(F.collection(db,CLIENTS_COL),s=>{S.clients=rows(s);push();},fail);
+      F.onSnapshot(F.collection(db,BRANDS_COL),s=>{S.brands=rows(s);push();},fail);
+      F.onSnapshot(F.query(F.collection(db,JOBS_COL),F.orderBy("createdAt","desc"),F.limit(400)),s=>{S.jobs=rows(s);push();},fail);
+      F.onSnapshot(F.query(F.collection(db,FEED_COL),F.orderBy("at","desc"),F.limit(200)),s=>{S.feed=rows(s);push();},fail);
+      F.onSnapshot(ref(RUNNER_DOC),s=>{S.runner=s.exists()?s.data():null;push();},fail);
+      F.onSnapshot(ref(QUEUE_DOC),s=>{S.queue=s.exists()?s.data():null;push();},fail); }
+  };
+}
+
+/* ───────── demo: made-up records and a pretend studio Mac ───────── */
+function demoApi(){
+  const t=now(), D={}, min=60000, day=86400000;
+  const put=(path,data)=>{ D[path]=data; };
+  const W=(txt,s0)=>txt.split(" ").map((w,i)=>({w,s:+(s0+i*0.34).toFixed(2),e:+(s0+i*0.34+0.3).toFixed(2)}));
+  const G=[{type:"strike",mode:"over",said:"cut",wrong:"First Thing To Cut",dur:2.4,start:1.2},{type:"stat",mode:"over",said:"seven",value:7,label:"Hours Every Night",dur:2.5,start:9.1},
+    {type:"list",mode:"panel",said:"brain",title:"Sleep Resets",items:[["Brain","brain"],["Heart","heart"],["Muscle","muscles"]],dur:3.5,start:15.4},{type:"meter",mode:"over",said:"low",text:"Runs Low",from:100,to:18,dur:2,start:24}];
+  put(CLIENTS_COL+"/general",{name:"General",look:{name:"General",font:"Avenir Next Heavy",highlight:{color:"#F7C531"},position:70},frameio:{}});
+  put(CLIENTS_COL+"/demo-clinic",{name:"Demo Clinic",about:"Sleep and longevity clinic",terms:["melatonin","circadian","REM"],heard:{"mela tonin":"melatonin"},look:{name:"Demo Clinic",font:"Avenir Next Heavy",highlight:{color:"#F7C531"},position:70},frameio:{source:"https://next.frame.io/project/demo/view/raw",output:"https://next.frame.io/project/demo/view/finals"}});
+  put(CLIENTS_COL+"/demo-builder",{name:"Demo Builder",about:"Custom home builder",terms:["punch list","rough-in"],look:{name:"Demo Builder",font:"Futura Bold",highlight:{color:"#FFFFFF"},position:70},frameio:{}});
+  put(BRANDS_COL+"/demo-clinic",{accent:"#2A9D8F",warning:"#E76F51",title2:"#2A9D8F",favor:"One named topic, one mechanism, one fix",avoid:"Business and mindset talk"});
+  put(BRANDS_COL+"/demo-builder",{accent:"#C9A24A",warning:"#D0631E",title2:"#C9A24A",titleOn:true});
+  put(RUNNER_DOC,{at:t,version:"2.0.0",state:"idle",mode:"demo",mac:"Studio M3 (pretend)",connections:{claude:true,frameio:true,slack:true,hub:true},looks:["clinical-flat/light/basic"],fonts:["Inter Tight Bold","Avenir Next Heavy","Futura Bold"]});
+  const req={format:"full",clips:3,minLength:40,maxLength:65,look:"clinical-flat",variant:"light",tier:"basic"};
+  const vid=(id,client,name,status,more)=>put(JOBS_COL+"/"+id,{kind:"video",client,name,status,progress:1,by:"demo@anomalycreativestudio.com",createdAt:t-3*day,request:req,source:{kind:"frameio"},...more});
+  const clip=(id,client,video,n,title,status,more)=>{ const one=title.join(" ");
+    put(JOBS_COL+"/"+id,{kind:"clip",client,video,n,title,titles:[one,"How to protect your sleep without quitting late work","How to get your energy back without more coffee"],name:one+"_full edit",format:"full",status,todo:"",progress:1,
+      range:[62+n*140,62+n*140+48],seconds:44.6,kindOf:"substance",hook:"Most people think sleep is the first thing to cut.",why:"Answers one viewer question, names the topic in the first line, and ends on a simple fix.",
+      showTitle:false,request:req,by:"demo@anomalycreativestudio.com",createdAt:t-3*day+n,look:"Clinical Flat · Light · Basic",graphics:G.length,pieces:5,cuts:[11.4,4,7.6,5.2,9.8],marks:G.map(g=>({t0:g.start,t1:g.start+g.dur,type:g.type})),cost:0.11,qa:[],...more});
+    put(JOBS_COL+"/"+id+"/data/spec",{graphics:JSON.stringify(G)});
+    put(JOBS_COL+"/"+id+"/data/words",{words:W("Most people think sleep is the first thing to cut. It is not. Your melatonin drops, and everything runs low. So protect your seven hours.",0.2),breaks:[]}); };
+  vid("v1","demo-clinic","Dr Lee sleep talk.mov","done",{clips:3,cost:0.03,info:{w:1080,h:1920,duration:612},changes:[{heard:"mela tonin",fixed:"melatonin",at:42},{heard:"sir cadian",fixed:"circadian",at:151},{heard:"rem",fixed:"REM",at:247}]});
+  vid("v2","demo-builder","Site walk Q&A.mp4","done",{clips:2,cost:0.02,info:{w:1080,h:1920,duration:760},createdAt:t-5*day});
+  vid("v3","demo-builder","Founder story.mp4","listening",{progress:0.4,createdAt:t-3*min,_do:"video",_steps:["listening","fixing","picking"],request:{...req,stops:true}});
+  clip("c1","demo-clinic","v1",1,["How to sleep seven hours","without feeling behind"],"edit-check",{});
+  clip("c2","demo-clinic","v1",2,["How to fix your energy","without more coffee"],"review",{output:{name:"clip2.mp4",duration:47.9},suggest:"explainer",suggestWhy:"it explains a body process",qa:["nothing on screen from 31.0s to 38.4s: add a graphic there (max 7s bare)"]});
+  clip("c3","demo-clinic","v1",3,["Seven Hours","Every Night"],"review",{output:{name:"clip3.mp4",duration:51.2},kindOf:"velocity"});
+  clip("c4","demo-builder","v2",1,["What A Punch List","Really Is"],"approved",{approvedBy:"demo@anomalycreativestudio.com",approvedAt:t-20*min,output:{name:"What A Punch List Really Is_full edit.mp4",duration:42.0}});
+  clip("c5","demo-builder","v2",2,["Framing Day","Explained"],"delivered",{approvedBy:"demo@anomalycreativestudio.com",approvedAt:t-50*min,deliveredAt:t-40*min,output:{name:"Framing Day Explained_full edit.mp4",duration:39.5,url:"https://next.frame.io/"}});
+  [5,6,4,7,9,8,8,10].forEach((n,w)=>{ for(let i=0;i<n;i++) put(JOBS_COL+"/old"+w+"_"+i,{kind:"clip",client:i%3?"demo-clinic":"demo-builder",video:"old",title:["Earlier clip"],status:"delivered",deliveredAt:t-(7-w)*7*day-i*3600000-3600000,createdAt:t-(7-w)*7*day-2*day,cost:0.1,seconds:45}); });
+  put(FEED_COL+"/f1",{kind:"sendback",client:"demo-clinic",reasons:["Too many graphics"],note:"felt busy",at:t-2*day,by:"demo"});
+  put(FEED_COL+"/f2",{kind:"sendback",client:"demo-clinic",reasons:["Graphic is wrong"],note:"",at:t-4*day,by:"demo"});
+  put(FEED_COL+"/f3",{kind:"sendback",client:"demo-builder",reasons:["Too many graphics","A cut feels off"],note:"",at:t-6*day,by:"demo"});
+  const col=c=>Object.keys(D).filter(k=>k.startsWith(c+"/")&&k.split("/").length===c.split("/").length+1).map(k=>({...D[k],id:k.split("/").pop()}));
+  let cb=null, n=100; const push=()=>cb&&cb({clients:col(CLIENTS_COL),brands:col(BRANDS_COL),jobs:col(JOBS_COL),feed:col(FEED_COL),runner:D[RUNNER_DOC],queue:D[QUEUE_DOC]});
+  const PATH={video:["fetching","listening","fixing","picking"],edit:["writing","rendering"],render:["rendering"],caption:["captioning"],send:["sending"],link:["sending"],list:["listing"]};
+  const SECS={video:90,edit:120,render:60,caption:30,send:20,link:20,list:10};
+  setInterval(()=>{ D[RUNNER_DOC].at=now();
+    const all=col(JOBS_COL), busy=all.find(j=>j._steps&&j._steps.length);
+    const waiting=all.filter(j=>j.status==="queued").sort((a,b)=>(a.kind==="list"?0:1)-(b.kind==="list"?0:1)||a.createdAt-b.createdAt), next=busy||waiting[0];
+    let wait=busy?40:0; D[QUEUE_DOC]={at:now(),items:waiting.map(j=>{ const d=j.kind==="clip"?(j.todo||"edit"):j.kind, it={id:j.id,name:j.name,client:j.client,video:j.video||"",do:d,wait}; wait+=SECS[d]||60; return it; }),seconds:wait};
+    D[RUNNER_DOC].state=next?"working":"idle"; D[RUNNER_DOC].job=next?next.name:null;
+    if(next){ const j=D[JOBS_COL+"/"+next.id];
+      if(!j._steps){ j._do=j.kind==="clip"?(j.todo||"edit"):j.kind; j._steps=[...PATH[j._do]]; j.progress=0; j.status=j._steps[0]; }
+      else if(j.progress<0.99) j.progress=Math.min(1,j.progress+0.34);
+      else { j._steps.shift(); j.progress=0;
+        if(j._steps.length) j.status=j._steps[0];
+        else { delete j._steps; j.progress=1; const d=j._do;
+          if(d==="list"){ j.status="listed"; j.account="demo"; j.files=/youtu|vimeo/.test((j.folders||[""])[0])?[{id:j.folders[0],name:"Podcast episode 12.mp4",where:"YouTube · 48 min",link:j.folders[0]}]:["Interview A-cam.mov","Founder story.mp4","Office hours Q&A.mp4"].map((name,i)=>({id:"f"+i,name,size:(i+2)*4e8,where:"Demo project / RAW"})); }
+          else if(d==="video"){ j.status="done"; j.clips=j.request.clips||1; j.cost=0.03; j.info={w:1080,h:1920,duration:900}; for(let i=1;i<=j.clips;i++) clip("n"+(n++),j.client,next.id,i,[["How to start a project","without the delays"],["Fifteen Minutes","That Save Days"],["How to write a brief","without the rework"]][(i-1)%3],j.request.stops?"suggested":"queued",{todo:"edit",auto:!j.request.stops,createdAt:now()+i,format:j.request.format,request:j.request}); }
+          else if(d==="edit"||d==="render"){ if(j.auto){ j.status="queued"; j.todo="caption"; } else j.status="edit-check"; }
+          else if(d==="caption"){ j.status="review"; j.output={name:j.name+".mp4",duration:j.seconds}; }
+          else if(d==="send"){ j.status="delivered"; j.deliveredAt=now(); j.output={...j.output,url:"https://next.frame.io/"}; }
+          else if(d==="link"){ j.status="approved"; j.output={...j.output,download:"#demo-download"}; }
+          if(j.status!=="queued") j.todo=""; } } }
+    push(); },700);
+  return { list:async c=>col(c), get:async p=>D[p]||{}, set:async(p,d,m)=>{ D[p]=m?{...(D[p]||{}),...d}:d; push(); }, add:async(c,d)=>{ const id="n"+(n++); D[c+"/"+id]=d; push(); return id; },
+    del:async p=>{ delete D[p]; push(); }, tasks:async()=>[{id:"t1",clientAbbr:"DEMO",type:"reels",dueDate:"2026-12-23",notes:"3x weekly reels from the sleep talk"},{id:"t2",clientAbbr:"BLDR",type:"long-form",dueDate:"2026-12-28",notes:"Site walk cutdowns"}], watch(f){ cb=f; push(); } };
+}
+
+/* ───────── status, pages, routing ───────── */
+const STATUS={queued:["In line on the studio Mac",""],fetching:["Getting the video","go"],listening:["Listening","go"],fixing:["Checking the words","go"],picking:["Picking the moments","go"],done:["Clips picked","ok"],
+  listing:["Looking","go"],suggested:["Keep or skip","wait"],writing:["Writing the graphics","go"],rendering:["Cutting and animating","go"],"edit-check":["Edit ready to look at","wait"],
+  captioning:["Drawing captions","go"],review:["Ready to approve","wait"],approved:["Approved, not sent","wait"],sending:["Sending","go"],delivered:["Delivered","ok"],failed:["Could not be done","bad"],skipped:["Skipped",""]};
+const WORKING=["fetching","listening","fixing","picking","writing","rendering","captioning","sending","listing"];
+const NEEDS=["suggested","edit-check","review","approved"];
+const PAGES=[["ingest","Ingest","Bring a long-form video in and give it a client.","M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"],
+  ["clips","Clips","Choose which moments of the long-form video become clips.","M6 4v16M18 4v16M6 8h12M6 16h12M6 12h12"],
+  ["edit","Edit","Cuts and graphics for each clip.","M4 20h16M6 16l9-9 3 3-9 9H6v-3zM14 8l3 3"],
+  ["caption","Caption","Check the words on the finished clip, then approve it or send it back.","M4 6h16v10H9l-5 4V6zM8 10h8M8 13h5"],
+  ["deliver","Deliver","Download approved clips or send them to Frame.io.","M4 12l16-8-6 16-3-7-7-1z"]];
+function pageOf(j){ const s=j.status, todo=s==="failed"?j.failedAt:j.todo;
+  if(s==="suggested"||s==="skipped") return "clips";
+  if(s==="edit-check"||s==="writing"||s==="rendering") return "edit";
+  if(s==="review"||s==="captioning") return "caption";
+  if(s==="approved"||s==="delivered"||s==="sending") return "deliver";
+  return todo==="caption"?"caption":todo==="send"||todo==="link"?"deliver":"edit"; }
+const clips=()=>JOBS.filter(j=>j.kind==="clip");
+const videos=()=>JOBS.filter(j=>j.kind==="video").sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+const clipsOf=v=>clips().filter(c=>c.video===v).sort((a,b)=>(a.n||0)-(b.n||0));
+const titleOf=j=>((j.title||[]).filter(Boolean).join(" ")||base(j.name)||"Clip");
+const upd=(id,data)=>api.set(JOBS_COL+"/"+id,{...data,updatedAt:now()},true).catch(e=>top(e.message));
+const top=t=>{ $("#topMsg").textContent=t||""; };
+const feedback=(kind,j,more)=>api.add(FEED_COL,{kind,client:j.client,clip:j.id,video:j.video||"",clipTitle:titleOf(j),look:j.look||"",by:ME,at:now(),...more}).catch(()=>{});
+function go(r){ ROUTE=r; const h=r.view==="video"?"v/"+r.id+"/"+(r.page||"edit"):r.view; if(location.hash.replace(/^#/,"")!==h) location.hash=h; LASTKEY=""; draw(true); window.scrollTo(0,0); }
+function readHash(){ const h=location.hash.replace(/^#/,"").split("/");
+  ROUTE=h[0]==="v"&&h[1]?{view:"video",id:h[1],page:h[2]||"edit"}:h[0]==="clients"?{view:"clients"}:h[0]==="new"?{view:"new"}:{view:"home"}; }
+window.addEventListener("hashchange",()=>{ readHash(); LASTKEY=""; draw(true); window.scrollTo(0,0); });
+
+/* ───────── shared pieces ───────── */
+const pill=j=>{ const [t,c]=STATUS[j.status]||[j.status,""]; return `<span class="pill ${c}">${esc(t)}</span>`; };
+const bar=j=>WORKING.includes(j.status)?`<div class="bar"><i style="width:${Math.round((j.progress||0)*100)}%"></i></div>`:"";
+const waitOf=id=>{ const it=QUEUE&&(QUEUE.items||[]).find(x=>x.id===id); if(!it) return ""; const i=QUEUE.items.indexOf(it); return (i?["","2nd","3rd"][i]||(i+1)+"th":"Next")+" in line · "+mins(it.wait); };
+const stateLine=j=>j.status==="queued"?(waitOf(j.id)||"In line on the studio Mac"):j.status==="failed"?(j.error||"Could not be done"):(STATUS[j.status]||[j.status])[0];
+const stateCls=j=>j.status==="failed"?"err":NEEDS.includes(j.status)?"need":"";
+function vsrc(j,which){ const O=j.output||{}; if(which!=="edit"&&O.preview) return O.preview; return HELP?`${HELPER}/video?job=${j.id}&which=${which||"final"}&v=${(j.version||0)+"."+(j.edit||0)}`:""; }
+function viewer(j,which){ if(!j) return `<div class="vw"></div>`; const src=DEMO?"":vsrc(j,which), pos=((clientOf(j.client).look||{}).position)||70;
+  if(src) return `<div class="vw"><video src="${esc(src)}" controls playsinline preload="none"></video></div>`;
+  return `<div class="vw"><div class="safe"></div>${which==="edit"||DEMO?`<div class="vg">graphic</div>`:""}${which!=="edit"||DEMO?`<div class="vc" style="top:${pos}%">captions sit <b>here</b></div>`:""}<div class="vn">${DEMO?"Demo: no real video":"Watch this one at the studio Mac"}</div></div>`; }
+const styleOf=c=>{ const r=c.request||{}; return r.look?lookName(r.look)+" · "+((TIERS.find(t=>t[0]===r.tier)||TIERS[0])[1]):(c.look||""); };
+const clipList=(list,sel,extra,style)=>list.map(c=>`<div class="it sel${c.id===sel?" on":""}" data-clip="${c.id}">${extra?extra(c):""}<button class="plain" data-a="pick"><b>${esc(titleOf(c))}</b>${style?`<span class="mu">${esc(styleOf(c))}</span>`:""}<span class="st ${stateCls(c)}">${esc(stateLine(c))}</span>${bar(c)}</button></div>`).join("");
+const failBtn=j=>j&&j.status==="failed"?`<button class="btn" data-a="retry">Try again</button>`:"";
+const empty=t=>`<div class="empty">${t}</div>`;
+
+/* ───────── home: the summary ───────── */
+function homeHtml(){
+  const cs=clips(), wk=7*86400000, t=now(), mine=x=>!MINE||x.by===ME;
+  const delivered=cs.filter(c=>c.status==="delivered"&&c.deliveredAt), thisW=delivered.filter(c=>t-c.deliveredAt<wk).length, lastW=delivered.filter(c=>t-c.deliveredAt>=wk&&t-c.deliveredAt<2*wk).length;
+  const need=cs.filter(c=>NEEDS.includes(c.status)&&mine(c)), oldest=need.reduce((m,c)=>Math.min(m,c.readyAt||c.updatedAt||c.createdAt||t),t);
+  const vids=videos().filter(v=>v.status!=="done"||clipsOf(v.id).some(c=>c.status!=="delivered"&&c.status!=="skipped"));
+  const month=delivered.filter(c=>t-c.deliveredAt<30*86400000), turn=month.map(c=>{ const v=JOBS.find(j=>j.id===c.video); return v&&v.createdAt?c.deliveredAt-v.createdAt:c.deliveredAt-(c.createdAt||c.deliveredAt); }).filter(x=>x>0);
+  const days=turn.length?(turn.reduce((a,b)=>a+b,0)/turn.length/86400000):0;
+  const mStart=new Date(); mStart.setDate(1); mStart.setHours(0,0,0,0);
+  const spent=JOBS.filter(j=>(j.createdAt||0)>=mStart.getTime()).reduce((a,j)=>a+(j.cost||0),0), mClips=cs.filter(c=>(c.createdAt||0)>=mStart.getTime()&&c.cost).length;
+  const weeks=[...Array(8)].map((_,i)=>{ const a=t-(8-i)*wk, b=a+wk; return {n:delivered.filter(c=>c.deliveredAt>=a&&c.deliveredAt<b).length,label:i===7?"This week":new Date(a+wk).toLocaleDateString("en-US",{month:"short",day:"numeric"})}; }), wmax=Math.max(1,...weeks.map(w=>w.n));
+  const stage=PAGES.map(([k,name])=>k==="ingest"?[name,videos().filter(v=>v.status!=="done"&&v.status!=="failed").length,false]:[name,cs.filter(c=>pageOf(c)===k&&c.status!=="delivered"&&c.status!=="skipped").length,cs.some(c=>pageOf(c)===k&&NEEDS.includes(c.status))]), smax=Math.max(1,...stage.map(s=>s[1]));
+  const byC={}; month.forEach(c=>{ byC[c.client]=(byC[c.client]||0)+1; }); const bc=Object.entries(byC).sort((a,b)=>b[1]-a[1]).slice(0,6), bmax=Math.max(1,...bc.map(b=>b[1]));
+  const why={}; FEED.filter(f=>f.kind==="sendback"&&t-(f.at||0)<30*86400000).forEach(f=>(f.reasons||[]).forEach(r=>{ why[r]=(why[r]||0)+1; })); const wy=Object.entries(why).sort((a,b)=>b[1]-a[1]).slice(0,5), ymax=Math.max(1,...wy.map(b=>b[1]));
+  const sentIds=new Set(FEED.filter(f=>f.kind==="sendback").map(f=>f.clip)), appr=cs.filter(c=>c.approvedAt&&t-c.approvedAt<30*86400000), first=appr.filter(c=>!sentIds.has(c.id)).length;
+  const prow=(name,n,max,color)=>`<div class="prow"><span>${esc(name)}</span><span class="pbar"><i style="width:${Math.round(n/max*100)}%;background:${color}"></i></span><b>${n}</b></div>`;
+  const q=(QUEUE&&QUEUE.items)||[];
+  return `<div class="kpis">
+    <div class="pn kp dark"><span>Clips delivered this week</span><b>${thisW}</b><span>${thisW>=lastW?(thisW-lastW)+" more than":(lastW-thisW)+" fewer than"} last week</span></div>
+    <div class="pn kp"><span>Waiting on ${MINE?"you":"a person"}</span><b class="${need.length?"need":""}">${need.length}</b><span>${need.length?"Oldest has waited "+ago(oldest).replace(" ago",""):"Nothing is waiting"}</span></div>
+    <div class="pn kp"><span>Long-form videos in progress</span><b>${vids.length}</b><span>${RUNNER&&RUNNER.state==="working"?"1 on the studio Mac now":"The studio Mac is free"}</span></div>
+    <div class="pn kp"><span>Raw to delivered</span><b>${days?days.toFixed(1)+" days":"n/a"}</b><span>Average over the last 30 days</span></div>
+    <div class="pn kp"><span>Claude cost this month</span><b>${money(spent)}</b><span>${mClips?"About "+Math.round(spent/mClips*100)+" cents a clip":"No clips yet this month"}</span></div></div>
+  <div class="cols"><section class="pn grow2"><div class="ph">Clips delivered each week</div><div class="chart" role="img" aria-label="Clips delivered in each of the last eight weeks">${weeks.map((w,i)=>`<div><b>${w.n}</b><i style="height:${Math.round(w.n/wmax*120)}px;background:${i===7?"#1c211f":"#92ABA7"}"></i><span>${esc(w.label)}</span></div>`).join("")}</div></section>
+    <section class="pn grow1"><div class="ph">Where clips are right now</div><div class="pb">${stage.map(s=>prow(s[0],s[1],smax,s[2]?"#d0631e":"#c1873a")).join("")}<span class="mu">Orange is waiting on a person.</span></div></section></div>
+  <div class="cols top"><section class="pn grow2"><div class="ph row">Long-form videos<span class="spacer"></span><button class="link" id="hMine">${MINE?"Show everyone's":"Show only mine"}</button></div>
+      ${vids.filter(mine).map(v=>{ const cl=clipsOf(v.id); return `<button class="vrow" data-v="${v.id}"><span class="vt"><b>${esc(base(v.name))}</b><span class="mu">${esc(clientOf(v.client).name)}${v.info?" · "+clock(v.info.duration):""} · ${v.status==="done"?cl.length+" clip"+(cl.length===1?"":"s"):esc(stateLine(v))}</span>${bar(v)}</span>
+        <span class="dots">${PAGES.map(([k,name])=>{ const n=k==="ingest"?(v.status==="done"?0:1):cl.filter(c=>pageOf(c)===k&&c.status!=="delivered"&&c.status!=="skipped").length, needs=cl.some(c=>pageOf(c)===k&&NEEDS.includes(c.status)); return `<span><i class="${n?(needs?"need":"busy"):""}">${n||""}</i><em class="${n?"on":""}">${name}</em></span>`; }).join("")}</span></button>`; }).join("")||empty("No videos in progress. Press New video to start one.")}</section>
+    <div class="grow1 stack"><section class="pn"><div class="ph">Needs ${MINE?"you":"a person"}</div>${need.slice(0,8).map(c=>`<button class="nrow" data-v="${c.video}" data-p="${pageOf(c)}" data-c="${c.id}"><span class="tg need">${PAGES.find(p=>p[0]===pageOf(c))[1]}</span><span><b>${esc(titleOf(c))}</b><span class="mu">${esc(base((JOBS.find(j=>j.id===c.video)||{}).name||""))}</span></span></button>`).join("")||`<div class="pb mu">Nothing is waiting.</div>`}</section>
+      <section class="pn"><div class="ph">Studio Mac queue${q.length?" · "+mins(QUEUE.seconds||0):""}</div>${q.slice(0,6).map((j,i)=>`<div class="nrow"><span class="num${i?"":" now"}">${i+1}</span><span><b>${esc(base(j.name))}</b><span class="mu">${esc(clientOf(j.client).name)} · ${esc({video:"listen and pick",edit:"edit",render:"re-make",caption:"captions",send:"send",link:"download link",list:"look up"}[j.do]||j.do)}</span></span><span class="mu">${i?mins(j.wait):"next"}</span></div>`).join("")||`<div class="pb mu">Nothing in line.</div>`}<div class="pb mu line">Clients take turns, so one client's big batch never blocks another's.</div></section>
+      <section class="pn"><div class="ph">Sent back, and why · last 30 days</div><div class="pb">${wy.map(b=>prow(b[0],b[1],ymax,"#d0631e")).join("")||`<span class="mu">Nothing has been sent back.</span>`}${appr.length?`<span class="mu">${first} of ${appr.length} approved clips were approved first time.</span>`:""}</div></section>
+      <section class="pn"><div class="ph">Delivered this month, by client</div><div class="pb">${bc.map(b=>prow(clientOf(b[0]).name,b[1],bmax,"#1c211f")).join("")||`<span class="mu">Nothing delivered yet this month.</span>`}</div></section></div></div>`;
+}
+function homeWire(){
+  $("#hMine").onclick=()=>{ MINE=!MINE; localStorage.setItem("codyMine",MINE?"1":"0"); draw(true); };
+  $("#pane").querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{ const v=b.dataset.v, cl=clipsOf(v), need=cl.find(c=>NEEDS.includes(c.status)); if(b.dataset.c) SEL[v]=b.dataset.c;
+    go({view:"video",id:v,page:b.dataset.p||(need?pageOf(need):cl.length?"edit":"ingest")}); });
+}
+
+/* ───────── ingest ───────── */
+let RUNMSG="", LINK="", FOUND=[], LOCALS=[], FORM={client:localStorage.getItem("codyClient")||"general",format:"",clips:3,length:"",stops:false,notes:""};
+function ingestNewHtml(){
+  const list=[...CLIENTS].sort((a,b)=>a.id==="general"?-1:b.id==="general"?1:(a.name||"").localeCompare(b.name||""));
+  if(!list.some(c=>c.id===FORM.client)) FORM.client=(list[0]||{}).id||"general";
+  const b=brandOf(FORM.client), fmt=FORM.format||b.defaultFormat, len=FORM.length||b.clipLength, ok=fmt!=="full"||canBuild(b.look,b.variant,b.tier), n=FOUND.filter(f=>f.on).length+LOCALS.length, up=macUp();
+  return `<div class="cols top"><section class="pn grow1"><div class="ph">Bring footage in</div><div class="pb">
+      <button class="drop${HELP||DEMO?"":" off"}" id="iDrop">Drop long-form videos here<br><span class="mu">at the studio Mac</span></button><input type="file" id="iPick" accept="video/mp4,video/quicktime,.mp4,.mov,.m4v" multiple hidden>
+      <label class="mu" for="iLink">${HELP||DEMO?"Or paste a link":"Paste a link"}</label><input class="in" id="iLink" value="${esc(LINK)}" placeholder="Paste a video or folder link">
+      <div class="chips"><span class="tg">next.frame.io</span><span class="tg">f.io</span><span class="tg">YouTube</span></div>
+      <button class="btn" id="iFind"${up?"":" disabled"}>Find videos</button><span class="msg" id="iMsg"></span>
+      <div class="mu">The studio Mac fetches the video. Nothing downloads to your computer.</div></div></section>
+    <section class="pn grow2"><div class="ph">This batch</div><div class="pb">
+      <span class="mu">Client</span><div class="chips" id="iClients">${list.map(c=>`<button class="cl${c.id===FORM.client?" on":""}" data-id="${esc(c.id)}">${esc(c.name||c.id)}</button>`).join("")}</div>
+      ${FOUND.length||LOCALS.length?`<div class="files">${FOUND.map((f,i)=>`<label><input type="checkbox" data-i="${i}"${f.on?" checked":""}><span>${esc(f.name)}<em>${esc(f.where||"")}</em></span><small>${f.size?Math.round(f.size/1e6)+" MB":""}</small></label>`).join("")}${LOCALS.map(f=>`<label><input type="checkbox" checked disabled><span>${esc(f.file)}<em>Dropped on the studio Mac</em></span></label>`).join("")}</div>`:`<div class="mu">No videos added yet.</div>`}
+      <div class="grid3"><label class="fl"><span class="mu">Make</span><select class="in" id="iFormat">${[["full","Full Edits with graphics"],["captioned","Captioned Clips with a title"]].map(([k,t])=>`<option value="${k}"${k===fmt?" selected":""}>${t}</option>`).join("")}</select></label>
+        <label class="fl"><span class="mu">Clips per video, up to</span><select class="in" id="iClips">${[1,2,3,4,5,6,8,10,12].map(x=>`<option${x==FORM.clips?" selected":""}>${x}</option>`).join("")}</select></label>
+        <label class="fl"><span class="mu">Length of each</span><select class="in" id="iLength">${[["20-40","20 to 40 seconds"],["40-65","45 to 60 seconds"],["60-90","60 to 90 seconds"]].map(([k,t])=>`<option value="${k}"${k===len?" selected":""}>${t}</option>`).join("")}</select></label></div>
+      <div class="it"><span class="tg">Style</span><span class="grow">${esc(lookName(b.look))} · ${esc(b.variant)} · ${esc(b.tier)}<span class="mu">${esc(clientOf(FORM.client).name)}'s usual style. Change it per clip on the Edit page.</span></span></div>
+      ${ok?"":`<div class="msg err">That style is not built on the studio Mac yet. Clinical Flat, Light, Basic is.</div>`}
+      <label class="fl"><span class="mu">Notes for this batch</span><input class="in" id="iNotes" value="${esc(FORM.notes)}" placeholder="Must include, avoid, a hook to look for"></label>
+      <label class="check"><input type="checkbox" id="iStops"${FORM.stops?" checked":""}>Stop on Clips and Edit for a look before going on</label>
+      <div class="row end"><span class="msg">${esc(RUNMSG)}</span><button class="btn go" id="iRun"${n&&ok?"":" disabled"}>${n?"Start "+n+" video"+(n===1?"":"s"):"Start"}</button></div></div></section></div>`;
+}
+const say=(t,err)=>{ const m=$("#iMsg"); if(m){ m.textContent=t||""; m.className="msg"+(err?" err":""); } };
+function ingestNewWire(){
+  $("#iClients").onclick=e=>{ const b=e.target.closest("button"); if(b){ FORM.client=b.dataset.id; FORM.format=FORM.length=""; localStorage.setItem("codyClient",FORM.client); draw(true); } };
+  $("#iLink").oninput=e=>{ LINK=e.target.value; };
+  $("#iFormat").onchange=e=>{ FORM.format=e.target.value; draw(true); }; $("#iClips").onchange=e=>{ FORM.clips=+e.target.value; }; $("#iLength").onchange=e=>{ FORM.length=e.target.value; };
+  $("#iNotes").oninput=e=>{ FORM.notes=e.target.value; }; $("#iStops").onchange=e=>{ FORM.stops=e.target.checked; };
+  const files=$(".files"); if(files) files.onchange=e=>{ const i=e.target.dataset.i; if(i!=null){ FOUND[+i].on=e.target.checked; draw(true); } };
+  $("#iFind").onclick=async()=>{ const link=LINK.trim(); if(!/^https?:\/\//.test(link)) return say("Paste a link first.",true);
+    say("Looking…"); LISTING=await api.add(JOBS_COL,{kind:"list",client:FORM.client,folders:[link],status:"queued",name:"Looking at a link",createdAt:now(),by:ME}); };
+  const drop=$("#iDrop"), pick=$("#iPick");
+  const take=async list=>{ const vids=[...list].filter(f=>/\.(mp4|mov|m4v)$/i.test(f.name)); if(!vids.length) return say("No MP4 or MOV videos were in what you dropped.",true);
+    const batch="b"+now().toString(36);
+    for(const f of vids){ say("Copying "+f.name+"…"); if(DEMO){ LOCALS.push({batch,file:f.name}); continue; }
+      try{ const r=await fetch(HELPER+"/upload",{method:"POST",headers:{"X-File-Name":encodeURIComponent(f.name),"X-Batch":batch},body:f}); const j=await r.json(); if(!r.ok) throw new Error(j.error); LOCALS.push({batch,file:j.file}); }catch(e){ return say(e.message||"The studio Mac did not take the file.",true); } }
+    draw(true); };
+  drop.onclick=()=>pick.click(); pick.onchange=()=>take(pick.files);
+  ["dragenter","dragover"].forEach(t=>drop.addEventListener(t,e=>{ e.preventDefault(); drop.classList.add("over"); }));
+  drop.addEventListener("dragleave",()=>drop.classList.remove("over"));
+  drop.addEventListener("drop",e=>{ e.preventDefault(); drop.classList.remove("over"); take(e.dataTransfer.files); });
+  $("#iRun").onclick=async()=>{ const b=brandOf(FORM.client), [lo,hi]=(FORM.length||b.clipLength).split("-").map(Number);
+    const request={format:FORM.format||b.defaultFormat,clips:FORM.clips,minLength:lo,maxLength:hi,look:b.look,variant:b.variant,tier:b.tier,notes:FORM.notes.trim(),stops:FORM.stops};
+    const mk={kind:"video",client:FORM.client,status:"queued",progress:0,by:ME,request}; let k=0, first="";
+    for(const f of FOUND.filter(f=>f.on)){ const id=await api.add(JOBS_COL,{...mk,name:f.name,createdAt:now()+(k++),source:f.link?{kind:"link",url:f.link}:{kind:"frameio",account:f.account,fileId:f.id,folder:f.folder||""}}); first=first||id; }
+    for(const f of LOCALS){ const id=await api.add(JOBS_COL,{...mk,name:f.file,createdAt:now()+(k++),source:{kind:"local",batch:f.batch,file:f.file}}); first=first||id; }
+    FOUND=[]; LOCALS=[]; LINK=""; RUNMSG=k+" video"+(k===1?"":"s")+" in line. You can close this page.";
+    if(k===1) go({view:"video",id:first,page:"ingest"}); else go({view:"home"}); };
+}
+function takeListing(){
+  const j=LISTING&&JOBS.find(x=>x.id===LISTING); if(!j) return;
+  if(j.status==="failed"){ say(j.error,true); api.del(JOBS_COL+"/"+j.id); LISTING=null; return; }
+  if(j.status!=="listed") return;
+  FOUND=(j.files||[]).map(f=>({...f,account:j.account,on:(j.files||[]).length<=12})); api.del(JOBS_COL+"/"+j.id); LISTING=null; LASTKEY=""; draw(true);
+  say(FOUND.length?"":"No videos were found there.");
+}
+function ingestHtml(v){
+  const b=brandOf(v.client), r=v.request||{}, t=v.pipelineTask;
+  return `<div class="cols top"><section class="pn grow2"><div class="ph">This video</div><div class="pb">
+      <div class="it"><span class="tg">File</span><span class="grow">${esc(v.name)}<span class="mu">${esc({frameio:"From Frame.io",link:"From a link",local:"Dropped on the studio Mac"}[(v.source||{}).kind]||"")}${v.info?" · "+clock(v.info.duration)+" · "+v.info.w+" by "+v.info.h:""}</span></span>${pill(v)}</div>${bar(v)}
+      ${v.status==="failed"?`<div class="msg err">${esc(v.error||"")}</div><div class="row end"><button class="btn" id="vRetry">Try again</button></div>`:""}
+      <div class="it"><span class="tg">Client</span><span class="grow">${esc(clientOf(v.client).name)}<span class="mu">Sets the caption look, the terms and the brand colors</span></span><a class="btn" href="#clients">Client settings</a></div>
+      <div class="it"><span class="tg">Make</span><span class="grow">${r.format==="captioned"?"Captioned Clips with a title":"Full Edits with graphics"}<span class="mu">Up to ${r.clips||1} clip${r.clips===1?"":"s"} · ${r.minLength||40} to ${r.maxLength||65} seconds each</span></span></div>
+      <div class="it"><span class="tg">Style</span><span class="grow">${esc(lookName(r.look||b.look))} · ${esc(r.variant||b.variant)} · ${esc(r.tier||b.tier)}</span></div>
+      <div class="it"><span class="tg">Pipeline</span><span class="grow">${t?esc(t.label):"Not linked to a pipeline task"}<span class="mu">Read only. Cody never changes the pipeline.</span></span>${t?`<a class="btn" href="${PIPELINE_URL}" target="_blank" rel="noopener">Open the pipeline</a>`:""}<button class="btn" id="vTask">${t?"Change":"Link a task"}</button></div>
+      <div id="vTasks"></div>
+      ${v.slackNote?`<div class="it"><span class="tg">Slack</span><span class="grow">${esc(v.slackStatus||"")}</span></div>`:""}
+      <div class="row end">${["queued","failed","done"].includes(v.status)?`<button class="btn danger" id="vRemove">Remove this video</button>`:""}</div></div></section>
+    <section class="pn grow1"><div class="ph">What it heard</div><div class="pb">${v.status==="done"?`<div class="mu">${(v.changes||[]).length} word${(v.changes||[]).length===1?"":"s"} fixed${v.cost?" · "+money(v.cost):""}</div>${(v.changes||[]).slice(0,8).map(c=>`<div class="it"><span class="grow">${esc(c.fixed)}<span class="mu">heard “${esc(c.heard)}”</span></span><span class="mu">${clock(c.at||0)}</span></div>`).join("")}${(v.flags||[]).slice(0,4).map(f=>`<div class="it"><span class="tg need">Listen</span><span class="grow">${esc(f.heard)}<span class="mu">${esc(f.note)}</span></span></div>`).join("")}${v.note?`<div class="mu">${esc(v.note)}</div>`:""}`:`<div class="mu">${esc(stateLine(v))}</div>`}</div></section></div>`;
+}
+function ingestWire(v){
+  if($("#vRetry")) $("#vRetry").onclick=()=>upd(v.id,{status:"queued",error:"",progress:0});
+  if($("#vRemove")) $("#vRemove").onclick=()=>{ if(confirm("Remove "+v.name+" from Cody? Clips already made from it are kept.")){ api.del(JOBS_COL+"/"+v.id); go({view:"home"}); } };
+  $("#vTask").onclick=async()=>{ const box=$("#vTasks"); box.innerHTML=`<div class="mu">Reading the pipeline…</div>`;
+    try{ const ts=(await api.tasks()).filter(x=>!x.delivered).sort((a,b)=>String(a.dueDate||"").localeCompare(String(b.dueDate||""))).slice(0,300);
+      box.innerHTML=ts.length?`<label class="fl"><span class="mu">Open pipeline tasks</span><select class="in" id="vPick"><option value="">Choose a task</option>${ts.map(x=>`<option value="${esc(x.id)}">${esc([x.clientAbbr,x.type,x.dueDate?"due "+x.dueDate:"",(x.notes||"").slice(0,60)].filter(Boolean).join(" · "))}</option>`).join("")}</select></label>`:`<div class="mu">${LOCAL?"The try-out copy cannot see the pipeline.":"No open pipeline tasks were found."}</div>`;
+      if($("#vPick")) $("#vPick").onchange=e=>{ const x=ts.find(y=>y.id===e.target.value); if(x) upd(v.id,{pipelineTask:{id:x.id,label:[x.clientAbbr,x.type,x.dueDate?"due "+x.dueDate:""].filter(Boolean).join(" · ")}}); };
+    }catch(e){ box.innerHTML=`<div class="msg err">The pipeline could not be read (${esc(e.code||e.message)}).</div>`; } };
+}
+
+/* ───────── clips ───────── */
+function clipsHtml(v,list,c){
+  const dur=(v.info&&v.info.duration)||Math.max(60,...list.map(x=>x.range[1]));
+  if(!list.length) return empty(v.status==="done"?"No clips were picked from this video.":"Clips show up here once the video has been listened to.");
+  const cur=titleOf(c), opts=(c.titles&&c.titles.length?c.titles:[cur]);
+  return `<section class="pn"><div class="ph">The long-form video · ${clock(dur)}</div><div class="pb"><div class="longbar" role="img" aria-label="The whole video as a bar, with the picked moments marked">${list.map(x=>`<i class="${x.status==="skipped"?"off":""}${x.id===c.id?" on":""}" style="left:${(x.range[0]/dur*100).toFixed(2)}%;width:${Math.max(1.2,(x.range[1]-x.range[0])/dur*100).toFixed(2)}%">${x.n}</i>`).join("")}</div>
+      <div class="ticks mu">${[0,.25,.5,.75,1].map(f=>`<span>${clock(dur*f)}</span>`).join("")}</div></div></section>
+    <div class="cols top"><section class="pn grow2"><div class="ph">Picked moments</div><div class="pb">${clipList(list,c.id,x=>`<span class="tg">Clip ${x.n}</span>`)}</div></section>
+    <section class="pn grow1" data-clip="${c.id}"><div class="ph">Clip ${c.n} · why it was picked</div><div class="pb">
+      <div class="chips">${c.kindOf?`<span class="tg">${c.kindOf==="velocity"?"Quotable moment":"Teaches one thing"}</span>`:""}<span class="tg">${clock(c.range[0])} to ${clock(c.range[1])}</span></div>
+      ${c.hook?`<div class="quote">“${esc(c.hook)}”</div>`:""}<div class="mu big">${esc(c.why||"")}</div>
+      <b>On-screen title${opts.length>1?" · pick one":""}</b>
+      ${opts.length>1?opts.map(t=>`<label class="it sel${t===cur?" on":""}"><input type="radio" name="ttl" value="${esc(t)}"${t===cur?" checked":""}><span>${esc(t)}</span></label>`).join(""):""}
+      <input class="in" id="cTitle" value="${esc(cur)}" aria-label="Title, 10 words or fewer">
+      <label class="check"><input type="checkbox" id="cShow"${c.showTitle||c.format==="captioned"?" checked":""}${c.format==="captioned"?" disabled":""}>Show the title on screen for the opening seconds</label>
+      <div class="grid2"><label class="fl"><span class="mu">Start (seconds)</span><input class="in" id="cA" type="number" step="0.1" value="${c.range[0]}"></label><label class="fl"><span class="mu">End (seconds)</span><input class="in" id="cB" type="number" step="0.1" value="${c.range[1]}"></label></div>
+      <div class="row end">${c.status==="skipped"?`<button class="btn" data-a="unskip">Bring it back</button>`:`<button class="btn" data-a="skip">Skip this clip</button>`}${c.status==="suggested"?`<button class="btn go" data-a="keep">Keep and edit</button>`:c.status!=="skipped"?`<button class="btn" data-a="savecut">Save and make it again</button>`:""}</div></div></section></div>`;
+}
+const two=t=>{ const w=String(t||"").trim().split(/\s+/); if(w.length<2) return [w[0]||"",""]; let best=1,d=1e9; for(let k=1;k<w.length;k++){ const x=Math.abs(w.slice(0,k).join(" ").length-w.slice(k).join(" ").length); if(x<d){ d=x; best=k; } } return [w.slice(0,best).join(" "),w.slice(best).join(" ")]; };
+function clipFields(){ const a=+$("#cA").value, b=+$("#cB").value, t=$("#cTitle").value.trim().split(/\s+/).slice(0,10).join(" ");
+  return {title:two(t),showTitle:$("#cShow").checked,...(b>a?{range:[a,b],seconds:+(b-a).toFixed(1)}:{})}; }
+function clipsWire(){ $("#pane").querySelectorAll("input[name=ttl]").forEach(r=>r.onchange=()=>{ $("#cTitle").value=r.value; }); }
+
+/* ───────── edit ───────── */
+let SPEC={}, WORDS={}, PV={};
+async function loadClip(c){ if(!c) return; const key=c.id+":"+(c.editedAt||0)+":"+(c.readyAt||0);
+  if(SPEC[c.id]&&SPEC[c.id].key.startsWith(key)) return;
+  SPEC[c.id]={key,g:null}; const [s,w]=await Promise.all([api.get(JOBS_COL+"/"+c.id+"/data/spec"),api.get(JOBS_COL+"/"+c.id+"/data/words")]);
+  let g=[]; try{ g=JSON.parse(s.graphics||"[]"); }catch(e){}
+  SPEC[c.id]={key,g,orig:JSON.stringify(g)}; WORDS[c.id]={key,words:(w.words||[]).map(x=>({...x}))}; LASTKEY=""; draw(true); }
+const gKey=g=>["text","title","label","wrong","left","name"].find(k=>g[k]);
+const gText=g=>g[gKey(g)]||(g.items||[]).map(i=>["chips","count"].includes(g.type)?i[1]:i[0]).join(", ")||"";
+function editHtml(v,list,c){
+  const live=list.filter(x=>x.status!=="skipped"&&x.status!=="suggested"); if(!live.length) return empty("No clips are being edited yet. Keep a clip on the Clips page first.");
+  if(!live.includes(c)) c=live[0];
+  const tk=TICK[v.id]||(TICK[v.id]=new Set(live.filter(x=>x.status==="edit-check").map(x=>x.id))), nT=live.filter(x=>tk.has(x.id)).length, b=brandOf(v.client), r=c.request||{};
+  const pv=PV[v.id]||(PV[v.id]={look:r.look||b.look,tier:r.tier||b.tier,amt:"",show:false}), built=canBuild(pv.look,b.variant,pv.tier);
+  const S=SPEC[c.id], dur=c.seconds||1, cuts=c.cuts||[], marks=c.marks||[];
+  return `<section class="pn"><div class="pb batch"><label class="check strong"><input type="checkbox" id="eAll"${nT===live.length?" checked":""}>Select all ${live.length} clip${live.length===1?"":"s"}</label>
+      <label class="fl"><span class="mu">Style</span><select class="in" id="eLook">${LOOKS.map(l=>`<option value="${l[0]}"${l[0]===pv.look?" selected":""}>${l[1]}${canBuild(l[0],b.variant,"basic")?" · about 2 min a clip":" · not built yet"}</option>`).join("")}</select></label>
+      <label class="fl sm"><span class="mu">Tier</span><select class="in" id="eTier">${TIERS.map(t=>`<option value="${t[0]}"${t[0]===pv.tier?" selected":""}>${t[1]}${canBuild(pv.look,b.variant,t[0])?"":" · not built yet"}</option>`).join("")}</select></label>
+      <label class="fl sm"><span class="mu">Graphics</span><select class="in" id="eAmt">${[["","Usual amount"],["5 or fewer","Only a few"],["as many as fit","As many as fit"]].map(o=>`<option value="${o[0]}"${o[0]===pv.amt?" selected":""}>${o[1]}</option>`).join("")}</select></label>
+      <button class="btn" id="ePvBtn" aria-expanded="${pv.show}">${pv.show?"Hide the example":"See an example"}</button>
+      <button class="btn go" id="eApply"${nT&&built?"":" disabled"}>${!built?"This style is not built yet":nT?"Apply to "+nT+" clip"+(nT===1?"":"s")+" and queue":"Pick clips first"}</button>
+      <span class="mu wide">Starts from ${esc(clientOf(v.client).name)}'s usual style. Queued clips keep working with the page closed${RUNNER&&RUNNER.connections&&RUNNER.connections.slack?", and Slack tells you when they are ready":""}.</span>
+      ${pv.show?`<div class="pvwrap wide"><video class="stylepv" src="${esc(exampleOf(pv.look,b.variant,pv.tier))}" muted loop autoplay playsinline preload="metadata" aria-label="Example of ${esc(lookName(pv.look))} at ${esc(pv.tier)}"></video><span><b>${esc(lookName(pv.look))} · ${esc((TIERS.find(t=>t[0]===pv.tier)||TIERS[0])[1])}</b><span class="mu">An 8 second example made in code. Your clip uses ${esc(clientOf(v.client).name)}'s colors and fonts, not these.</span></span></div>`:""}</div></section>
+    <div class="cols top"><section class="pn list"><div class="ph">Clips</div><div class="pb">${clipList(live,c.id,x=>`<input type="checkbox" data-tick="${x.id}"${tk.has(x.id)?" checked":""} aria-label="Pick ${esc(titleOf(x))}">`,true)}${live.filter(x=>x.suggest&&x.suggest!==((x.request||{}).look||b.look)).map(x=>`<span class="tip">Clip ${x.n}: ${esc(lookName(x.suggest))} would suit it${x.suggestWhy?", "+esc(x.suggestWhy):""}</span>`).join("")}</div></section>
+      <section class="view">${viewer(c,"edit")}</section>
+      <section class="pn grow2" data-clip="${c.id}"><div class="ph">Graphics on clip ${c.n}, in order</div><div class="pb">
+        ${c.format==="captioned"?`<div class="mu">A Captioned Clip has a title and no graphics.</div>`:!S||!S.g?`<div class="mu">Loading…</div>`:S.g.map((g,i)=>`<div class="it"><span class="tg">${esc(g.type)}${g.mode&&g.mode!=="over"?" · "+esc(g.mode):""}</span><input class="in grow" data-g="${i}" value="${esc(gText(g))}"${gKey(g)?"":" disabled"} aria-label="Words on this graphic"><span class="mu nowrap">on “${esc(g.said||"")}”</span><button class="btn" data-gx="${i}">Remove</button></div>`).join("")||`<div class="mu">This clip has no graphics yet.</div>`}
+        ${(c.qa||[]).length?`<div class="note"><b>The checker noted:</b><br>${c.qa.map(esc).join("<br>")}</div>`:c.status==="edit-check"?`<div class="mu">The checker found nothing to fix.</div>`:""}
+        ${c.sentBack&&c.status==="edit-check"?`<div class="note"><b>Sent back by ${esc((c.sentBack.by||"").split("@")[0])}:</b> ${esc((c.sentBack.reasons||[]).join(", "))}${c.sentBack.note?". "+esc(c.sentBack.note):""}</div>`:""}
+        <div class="row end">${failBtn(c)}<button class="btn" data-a="rewrite">Write new graphics</button><button class="btn" data-a="savegfx" id="eSave"${S&&S.g&&JSON.stringify(S.g)!==S.orig?"":" disabled"}>Save changes and make it again</button>${c.status==="edit-check"?`<button class="btn go" data-a="tocaption">Looks good, add captions</button>`:""}</div></div></section></div>
+    <section class="pn"><div class="ph">Timeline · ${clock(dur)} after cuts</div><div class="pb tl"><span class="mu">Graphics</span><div class="track">${marks.map(m=>`<i style="left:${(m.t0/dur*100).toFixed(2)}%;width:${Math.max(1,(m.t1-m.t0)/dur*100).toFixed(2)}%" title="${esc(m.type)}"></i>`).join("")}</div>
+      <span class="mu">Cuts</span><div class="cuts">${(cuts.length?cuts:[dur]).map(x=>`<i style="flex:${x}"></i>`).join("")}</div><span class="mu">Voice</span><div class="voice"></div></div></section>`;
+}
+function editWire(v,list,c){
+  const live=list.filter(x=>x.status!=="skipped"&&x.status!=="suggested"), tk=TICK[v.id], pv=PV[v.id]; if(!tk||!live.length) return; if(!live.includes(c)) c=live[0]; loadClip(c);
+  $("#eAll").onchange=e=>{ live.forEach(x=>e.target.checked?tk.add(x.id):tk.delete(x.id)); draw(true); };
+  $("#pane").querySelectorAll("[data-tick]").forEach(i=>i.onchange=()=>{ i.checked?tk.add(i.dataset.tick):tk.delete(i.dataset.tick); draw(true); });
+  $("#eLook").onchange=e=>{ pv.look=e.target.value; pv.show=true; draw(true); }; $("#eTier").onchange=e=>{ pv.tier=e.target.value; pv.show=true; draw(true); }; $("#eAmt").onchange=e=>{ pv.amt=e.target.value; };
+  $("#ePvBtn").onclick=()=>{ pv.show=!pv.show; draw(true); };
+  $("#eApply").onclick=()=>{ const b=brandOf(v.client);
+    live.filter(x=>tk.has(x.id)).forEach(x=>upd(x.id,{request:{...(x.request||{}),look:pv.look,tier:pv.tier,variant:b.variant,graphics:pv.amt},status:"queued",todo:"edit",progress:0,error:""})); tk.clear(); };
+  const S=SPEC[c.id]; if(!S||!S.g) return;
+  $("#pane").querySelectorAll("[data-g]").forEach(i=>i.oninput=()=>{ const g=S.g[+i.dataset.g]; if(g&&gKey(g)){ g[gKey(g)]=i.value; $("#eSave").disabled=JSON.stringify(S.g)===S.orig; } });
+  $("#pane").querySelectorAll("[data-gx]").forEach(b=>b.onclick=()=>{ S.g.splice(+b.dataset.gx,1); draw(true); });
+}
+
+/* ───────── caption (and approve) ───────── */
+const REASONS=[["Wrong moment","clips"],["Starts or ends badly","clips"],["A cut feels off","edit"],["Graphic is wrong","edit"],["Too many graphics","edit"],["Something else","edit"]];
+let WHY={}, WNOTE={};
+function captionHtml(v,list,c){
+  const live=list.filter(x=>pageOf(x)==="caption"||pageOf(x)==="deliver"); if(!live.length) return empty("No clips have captions yet. They arrive here from the Edit page.");
+  if(!live.includes(c)) c=live.find(x=>x.status==="review")||live[0];
+  const W=WORDS[c.id], why=WHY[c.id]||(WHY[c.id]=new Set()), dest=REASONS.filter(r=>why.has(r[0])).map(r=>r[1]), to=dest.includes("clips")?"Clips":"Edit";
+  return `<div class="cols top" data-clip="${c.id}"><section class="pn list"><div class="ph">Clips</div><div class="pb">${clipList(live,c.id)}</div></section>
+    <section class="view">${viewer(c,"final")}</section>
+    <section class="pn grow2"><div class="ph">Words on screen · click one to change it</div><div class="pb">
+      ${!W?`<div class="mu">Loading…</div>`:`<div class="words" id="wW">${W.words.map((w,i)=>`<span class="w${w.sp===2?" sp2":""}" contenteditable="true" spellcheck="false" data-i="${i}">${esc(w.w)}</span>`).join(" ")}</div>`}
+      <div class="mu">${esc(c.captionLook||clientOf(c.client).name)} caption look. Clear a word to remove it.</div>
+      <div class="row"><button class="btn" data-a="redraw" id="wSave" disabled>Draw the captions again</button>${failBtn(c)}</div><span class="spacer"></span>
+      ${(c.qa||[]).length?c.qa.map(q=>`<div class="it"><span class="tg need">Look</span><span class="grow">${esc(q)}</span></div>`).join(""):c.status==="review"?`<div class="it"><span class="tg ok">OK</span><span class="grow">${c.seconds?"Length "+clock(c.seconds)+". ":""}The checker found nothing to fix.</span></div>`:""}
+      ${c.status==="review"?`<div class="row end"><span class="mu">Nothing goes to Frame.io before this.</span><button class="btn go big" data-a="approve">Approve</button></div>`:c.status==="approved"||c.status==="delivered"?`<div class="row end"><span class="mu">Approved by ${esc((c.approvedBy||"").split("@")[0])} ${ago(c.approvedAt||now())}.</span>${c.status==="approved"?`<button class="btn" data-a="unapprove">Take the approval back</button>`:""}</div>`:""}</div></section>
+    ${c.status==="review"?`<section class="pn grow1"><div class="ph">Not right yet?</div><div class="pb"><b>Send it back. What is wrong?</b><div class="chips">${REASONS.map(r=>`<button class="cl reason${why.has(r[0])?" on":""}" data-r="${esc(r[0])}" aria-pressed="${why.has(r[0])}">${r[0]}</button>`).join("")}</div>
+      <label class="fl"><span class="mu">Anything else the editor should know</span><input class="in" id="wNote" value="${esc(WNOTE[c.id]||"")}" placeholder="Optional note"></label>
+      <div class="row end"><button class="btn" data-a="sendback"${why.size?"":" disabled"}>${why.size?"Send back to "+to:"Pick a reason first"}</button></div></div></section>`:""}</div>`;
+}
+function captionWire(v,list,c){
+  const live=list.filter(x=>pageOf(x)==="caption"||pageOf(x)==="deliver"); if(!live.length) return; if(!live.includes(c)) c=live.find(x=>x.status==="review")||live[0]; loadClip(c);
+  const ww=$("#wW"), W=WORDS[c.id]; if(ww&&W){ ww.oninput=e=>{ const el=e.target.closest(".w"); if(el){ el.classList.add("mine"); $("#wSave").disabled=false; } };
+    const vid=$("#pane video"); if(vid) ww.onclick=e=>{ const el=e.target.closest(".w"); if(el&&vid.readyState) vid.currentTime=Math.max(0,W.words[+el.dataset.i].s-0.3); }; }
+  $("#pane").querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{ const s=WHY[c.id]; s.has(b.dataset.r)?s.delete(b.dataset.r):s.add(b.dataset.r); draw(true); });
+  if($("#wNote")) $("#wNote").oninput=e=>{ WNOTE[c.id]=e.target.value; };
+}
+
+/* ───────── deliver ───────── */
+const PICKED=new Set(); let DEST="", DMSG=["",false];
+function deliverHtml(v,list){
+  const ready=list.filter(c=>["approved","sending"].includes(c.status)||(c.status==="queued"&&["send","link"].includes(c.todo))||(c.status==="failed"&&["send","link"].includes(c.failedAt))), sent=list.filter(c=>c.status==="delivered"), rest=list.filter(c=>!ready.includes(c)&&!sent.includes(c)&&c.status!=="skipped");
+  const picked=ready.filter(c=>PICKED.has(c.id)&&c.status==="approved"), out=((clientOf(v.client).frameio)||{}).output||"";
+  const dl=c=>{ const O=c.output||{}; return HELP?`<a class="btn" href="${HELPER}/video?job=${c.id}&download=1" download>Download</a>`:O.download?`<a class="btn" href="${esc(O.download)}" download="${esc(O.name||"video.mp4")}" target="_blank" rel="noopener">Download</a>`:c.status==="approved"?`<button class="btn" data-a="link">Get a download link</button>`:""; };
+  const row=(c,on)=>`<div class="it${on?"":" dim"}" data-clip="${c.id}">${c.status==="approved"?`<input type="checkbox" data-pick="${c.id}"${PICKED.has(c.id)?" checked":""} aria-label="Pick ${esc(titleOf(c))}">`:`<span class="gap"></span>`}<span class="grow"><b>${esc(titleOf(c))}</b><span class="mu">${c.status==="delivered"?"Sent "+ago(c.deliveredAt||now()):c.approvedAt?"Approved by "+esc((c.approvedBy||"").split("@")[0])+", "+ago(c.approvedAt):"Still in "+PAGES.find(p=>p[0]===pageOf(c))[1]}${c.seconds?" · "+clock(c.seconds):""}</span>${c.status==="failed"?`<span class="st err">${esc(c.error||"")}</span>`:""}${bar(c)}</span>${on?pill(c):`<span class="tg">Not approved</span>`}${on?dl(c):""}${(c.output||{}).url?`<a class="btn" href="${esc(c.output.url)}" target="_blank" rel="noopener">Open in Frame.io</a>`:""}${failBtn(c)}</div>`;
+  if(!list.length) return empty("Nothing to deliver yet.");
+  return `<div class="cols top"><section class="pn grow1"><div class="ph">Where it goes</div><div class="pb"><label class="fl"><span class="mu">Frame.io folder</span><input class="in" id="dFolder" value="${esc(DEST||out)}" placeholder="Paste the folder's link"></label>
+      <div class="it"><span class="tg">File</span><span>1080 by 1920 · H.264 · named after the clip</span></div><span class="msg${DMSG[1]?" err":""}" id="dMsg">${esc(DMSG[0])}</span>
+      <button class="btn" id="dDown"${picked.length?"":" disabled"}>Download picked</button><button class="btn go" id="dSend"${picked.length?"":" disabled"}>Send ${picked.length||""} picked to Frame.io</button></div></section>
+    <section class="pn grow2"><div class="ph row">Delivery queue for this video<span class="spacer"></span>${ready.some(c=>c.status==="approved")?`<button class="link" id="dAll">Pick all approved</button>`:""}</div><div class="pb">${ready.map(c=>row(c,true)).join("")}${sent.map(c=>row(c,true)).join("")}${rest.map(c=>row(c,false)).join("")}<div class="mu">Only approved clips can be picked.</div></div></section></div>`;
+}
+function deliverWire(v,list){
+  if(!$("#dFolder")) return; const ready=list.filter(c=>c.status==="approved"), picked=()=>ready.filter(c=>PICKED.has(c.id));
+  const msg=(t,err)=>{ DMSG=[t,!!err]; const m=$("#dMsg"); if(m){ m.textContent=t; m.className="msg"+(err?" err":""); } };
+  $("#dFolder").oninput=e=>{ DEST=e.target.value; };
+  if($("#dAll")) $("#dAll").onclick=()=>{ ready.forEach(c=>PICKED.add(c.id)); draw(true); };
+  $("#pane").querySelectorAll("[data-pick]").forEach(i=>i.onchange=()=>{ i.checked?PICKED.add(i.dataset.pick):PICKED.delete(i.dataset.pick); draw(true); });
+  $("#dDown").onclick=async()=>{ const l=picked(), need=l.filter(c=>!HELP&&!(c.output||{}).download);
+    if(need.length){ need.forEach(c=>upd(c.id,{status:"queued",todo:"link",progress:0})); return msg("The studio Mac is getting "+need.length+" download link"+(need.length===1?"":"s")+" ready. Press Download picked again in a minute."); }
+    for(const c of l){ const a=document.createElement("a"); a.href=HELP?`${HELPER}/video?job=${c.id}&download=1`:c.output.download; a.download=(c.output||{}).name||"video.mp4"; if(!DEMO){ document.body.appendChild(a); a.click(); a.remove(); } await new Promise(r=>setTimeout(r,600)); }
+    msg(DEMO?"Demo: "+l.length+" file"+(l.length===1?"":"s")+" would download here.":l.length+" download"+(l.length===1?"":"s")+" started."); };
+  $("#dSend").onclick=()=>{ const link=$("#dFolder").value.trim(), l=picked(); if(!/frame\.io\/.*project\//.test(link)) return msg("Paste the Frame.io folder's link first.",true);
+    if(!confirm("Send "+l.length+" approved clip"+(l.length===1?"":"s")+" to that Frame.io folder?")) return;
+    msg(l.length+" clip"+(l.length===1?" is":"s are")+" on the way to Frame.io."); l.forEach(c=>{ upd(c.id,{status:"queued",todo:"send",dest:link,progress:0}); PICKED.delete(c.id); }); };
+}
+
+/* ───────── buttons that act on one clip ───────── */
+$("#pane").addEventListener("click",async e=>{
+  const b=e.target.closest("[data-a]"); if(!b) return; const el=b.closest("[data-clip]"); if(!el) return; const j=JOBS.find(x=>x.id===el.dataset.clip); if(!j) return; const a=b.dataset.a;
+  if(a==="pick"){ SEL[j.video]=j.id; LASTKEY=""; return draw(true); }
+  if(a==="keep"||a==="savecut") upd(j.id,{...clipFields(),status:"queued",todo:"edit",progress:0});
+  if(a==="skip"){ upd(j.id,{status:"skipped"}); feedback("skip",j,{reasons:["Skipped on Clips"],note:""}); }
+  if(a==="unskip") upd(j.id,{status:"suggested"});
+  if(a==="rewrite"&&confirm("Throw away these graphics and have new ones written?")) upd(j.id,{status:"queued",todo:"edit",progress:0,error:""});
+  if(a==="savegfx"){ const S=SPEC[j.id], was=JSON.parse(S.orig); await api.set(JOBS_COL+"/"+j.id+"/data/spec",{graphics:JSON.stringify(S.g),at:now()});
+    feedback("graphics",j,{reasons:[was.length>S.g.length?"Removed a graphic":"Reworded a graphic"],note:"",before:S.orig.slice(0,6000),after:JSON.stringify(S.g).slice(0,6000)}); upd(j.id,{status:"queued",todo:"render",progress:0,auto:j.status!=="edit-check"}); }
+  if(a==="tocaption") upd(j.id,{status:"queued",todo:"caption",progress:0});
+  if(a==="redraw"){ const W=WORDS[j.id], out=[], changed=[]; $("#pane").querySelectorAll(".w").forEach(s=>{ const t=s.textContent.trim(), w=W.words[+s.dataset.i]; if(t!==w.w) changed.push(w.w+" > "+t); if(t) out.push({...w,w:t}); });
+    await api.set(JOBS_COL+"/"+j.id+"/data/words",{words:out,breaks:[],at:now()}); feedback("words",j,{reasons:["Changed caption words"],note:changed.slice(0,12).join("; ")}); upd(j.id,{status:"queued",todo:"caption",progress:0}); }
+  if(a==="approve") upd(j.id,{status:"approved",approvedBy:ME,approvedAt:now()});
+  if(a==="unapprove") upd(j.id,{status:"review",approvedBy:"",approvedAt:0});
+  if(a==="sendback"){ const why=[...(WHY[j.id]||[])], to=REASONS.filter(r=>why.includes(r[0])).some(r=>r[1]==="clips")?"suggested":"edit-check", spec=SPEC[j.id];
+    await feedback("sendback",j,{reasons:why,note:(WNOTE[j.id]||"").trim().slice(0,500),to:to==="suggested"?"clips":"edit",graphics:spec&&spec.g?JSON.stringify(spec.g).slice(0,6000):"",range:j.range||[],title:titleOf(j)});
+    upd(j.id,{status:to,sentBack:{reasons:why,note:(WNOTE[j.id]||"").trim().slice(0,500),by:ME,at:now()}}); WHY[j.id]=new Set(); WNOTE[j.id]=""; }
+  if(a==="link") upd(j.id,{status:"queued",todo:"link",progress:0});
+  if(a==="retry") upd(j.id,{status:"queued",todo:j.failedAt||j.todo||"edit",error:"",progress:0});
+});
+
+/* ───────── client settings ───────── */
+let CSEL="";
+function clientsHtml(){
+  const list=[...CLIENTS].sort((a,b)=>(a.name||"").localeCompare(b.name||"")); if(!list.some(c=>c.id===CSEL)) CSEL=FORM.client&&list.some(c=>c.id===FORM.client)?FORM.client:(list[0]||{}).id||"";
+  const c=clientOf(CSEL), b=brandOf(CSEL), L=c.look||{}, fonts=(RUNNER&&RUNNER.fonts)||[], f=c.frameio||{};
+  const col=(id,label,v)=>`<label class="fl"><span class="mu">${label}</span><span class="row nowrap"><input type="color" id="${id}c" value="${esc(/^#[0-9a-f]{6}$/i.test(v)?v:"#000000")}" aria-label="${label} color"><input class="in" id="${id}" value="${esc(v||"")}"></span></label>`;
+  const sel=(id,opts,v)=>`<select class="in" id="${id}">${opts.map(o=>`<option value="${o[0]}"${String(o[0])===String(v)?" selected":""}>${o[1]}</option>`).join("")}</select>`;
+  return `<div class="cols top"><section class="pn list"><div class="ph">Clients</div><div class="pb">${list.map(x=>`<button class="it sel${x.id===CSEL?" on":""}" data-cs="${esc(x.id)}"><i class="sw" style="background:${esc(brandOf(x.id).accent)}"></i><span class="grow"><b>${esc(x.name||x.id)}</b><span class="mu">${esc(x.about||"")}</span></span></button>`).join("")}<div class="mu">New clients are added in the Captioning Bot for now.</div></div></section>
+    <div class="grow3 stack"><div class="row"><h2>${esc(c.name)}</h2><span class="mu">${esc(c.about||"")}</span><span class="spacer"></span><span class="msg" id="bMsg"></span><button class="btn go" id="bSave">Save</button></div>
+      <div class="cols"><section class="pn grow1"><div class="ph">Brand for titles and graphics</div><div class="pb"><div class="grid3">${col("bAccent","Accent",b.accent)}${col("bWarn","Warning",b.warning||"none")}${col("bBg","Background",b.background)}</div><div class="grid2">${col("bT1","Title line 1",b.title1)}${col("bT2","Title line 2",b.title2)}</div>
+          <div class="grid2"><label class="fl"><span class="mu">Title font</span><input class="in" id="bTF" list="bFonts" value="${esc(b.titleFont)}"></label><label class="fl"><span class="mu">Font inside graphics</span><input class="in" id="bAF" list="bFonts" value="${esc(b.animationFont)}"></label></div><datalist id="bFonts">${fonts.map(x=>`<option>${esc(x)}</option>`).join("")}</datalist>
+          <div class="grid3"><label class="fl"><span class="mu">Usual style</span>${sel("bLook",LOOKS,b.look)}</label><label class="fl"><span class="mu">Light or dark</span>${sel("bVar",[["light","Light"],["dark","Dark"]],b.variant)}</label><label class="fl"><span class="mu">Usual tier</span>${sel("bTier",TIERS,b.tier)}</label></div></div></section>
+        <section class="pn grow1"><div class="ph">Caption look</div><div class="pb"><div class="sample">protect your <b style="color:${esc(((L.highlight||{}).color)||"#F7C531")}">seven</b> hours</div>
+          <div class="chips"><span class="tg">${esc(L.font||"Avenir Next Heavy")}</span><span class="tg">${L.wordsPerLine||3} words a line</span><span class="tg">${L.position||70}% down</span></div>
+          <div class="mu">Kept inside the Instagram caption band and safe sides in every edit. The look itself is changed in the Captioning Bot, so there is one copy.</div><a class="btn" href="captions.html">Open the Captioning Bot</a></div></section></div>
+      <div class="cols"><section class="pn grow1"><div class="ph">How to pick clips for this client</div><div class="pb"><label class="fl"><span class="mu">Topics to favor</span><textarea class="in" id="bFavor" rows="3">${esc(b.favor)}</textarea></label><label class="fl"><span class="mu">Topics to pass on</span><textarea class="in" id="bAvoid" rows="2">${esc(b.avoid)}</textarea></label>
+          <div class="grid2"><label class="fl"><span class="mu">Title style</span>${sel("bTS",[["howto","How to X without Y, 3 of every 4 clips"],["free","Whatever fits the clip"]],b.titleStyle)}</label><label class="fl"><span class="mu">Title on screen in Full Edits</span>${sel("bTO",[["0","Off unless switched on"],["1","On for every clip"]],b.titleOn?"1":"0")}</label></div></div></section>
+        <section class="pn grow1"><div class="ph">Defaults and folders</div><div class="pb"><div class="grid2"><label class="fl"><span class="mu">Usually make</span>${sel("bFmt",[["full","Full Edits"],["captioned","Captioned Clips"]],b.defaultFormat)}</label><label class="fl"><span class="mu">Clip length</span>${sel("bLen",[["20-40","20 to 40 seconds"],["40-65","45 to 60 seconds"],["60-90","60 to 90 seconds"]],b.clipLength)}</label></div>
+          <div class="it"><span class="tg">Raw from</span><span class="grow ell">${esc(f.source||"Not set")}</span></div><div class="it"><span class="tg">Finals to</span><span class="grow ell">${esc(f.output||"Not set")}</span></div>
+          <div class="mu">Words this client uses: ${esc((c.terms||[]).slice(0,12).join(", ")||"none yet")}. Folders and words are also kept in the Captioning Bot.</div>
+          <div class="mu line">These settings will move to the Client Branding app under Planning. Cody will read them from there.</div></div></section></div></div></div>`;
+}
+function clientsWire(){
+  $("#pane").querySelectorAll("[data-cs]").forEach(b=>b.onclick=()=>{ CSEL=b.dataset.cs; draw(true); });
+  ["bAccent","bWarn","bT1","bT2","bBg"].forEach(id=>{ $("#"+id+"c").oninput=e=>{ $("#"+id).value=e.target.value.toUpperCase(); }; });
+  $("#bSave").onclick=async()=>{ const v=id=>$("#"+id).value.trim(), m=$("#bMsg");
+    try{ await api.set(BRANDS_COL+"/"+CSEL,{accent:v("bAccent"),warning:v("bWarn"),title1:v("bT1"),title2:v("bT2"),background:v("bBg"),titleFont:v("bTF"),animationFont:v("bAF"),look:v("bLook"),variant:v("bVar"),tier:v("bTier"),
+        favor:v("bFavor"),avoid:v("bAvoid"),titleStyle:v("bTS"),titleOn:v("bTO")==="1",defaultFormat:v("bFmt"),clipLength:v("bLen"),updatedAt:now(),updatedBy:ME},true); const mm=$("#bMsg"); if(mm){ mm.textContent="Saved."; mm.className="msg"; } }
+    catch(e){ m.textContent=e.message; m.className="msg err"; } };
+}
+
+/* ───────── the frame around every view ───────── */
+const macUp=()=>RUNNER&&RUNNER.at&&(now()-RUNNER.at)/1000<90;
+function drawMac(){
+  const el=$("#mac"), r=RUNNER, q=(QUEUE&&QUEUE.items)||[];
+  let cls="down", text="Studio Mac is not answering";
+  if(macUp()){ cls=r.state==="working"?"busy":"ok"; text=q.length?"Studio Mac: "+q.length+" in line, "+mins(QUEUE.seconds||0):r.state==="working"?"Studio Mac is working":"Studio Mac is ready"; }
+  else if(r&&r.at) text="Studio Mac last answered "+ago(r.at);
+  el.className="mac "+cls; $("#macText").textContent=text;
+  const c=(r&&r.connections)||{};
+  el.title=r?["Last heartbeat: "+(r.at?ago(r.at):"never"),r.job?"Working on: "+r.job:"","Claude: "+(c.claude?"connected":"not connected"),"Frame.io: "+(c.frameio?"connected":"not connected"),"Slack: "+(c.slack?"connected":"not connected"),"Runner "+(r.version||"")+(r.mac?" on "+r.mac:"")].filter(Boolean).join("\n"):"The runner on the studio Mac has not checked in yet.";
+}
+let LASTKEY="";
+function draw(force){
+  drawMac();
+  const key=JSON.stringify([ROUTE,MINE,JOBS.map(j=>[j.id,j.status,j.todo,Math.round((j.progress||0)*20),j.updatedAt]),CLIENTS.length,BRANDS.map(b=>b.updatedAt),FEED.length,macUp(),((QUEUE||{}).items||[]).map(i=>i.id)]);
+  if(!force&&key===LASTKEY) return;
+  const a=document.activeElement, typing=!force&&a&&$("#pane").contains(a)&&(/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&a.type!=="checkbox"&&a.type!=="radio"||a.isContentEditable);
+  const playing=!force&&[...document.querySelectorAll("#pane video:not(.stylepv)")].some(v=>!v.paused);
+  if(typing||playing) return;
+  LASTKEY=key;
+  let v=ROUTE.view==="video"?JOBS.find(j=>j.id===ROUTE.id):null;
+  if(ROUTE.view==="video"&&!v&&JOBS.length) ROUTE={view:"home"};
+  let crumb="", head="", body="", wire=null, dock="";
+  if(ROUTE.view==="home"){ body=homeHtml(); wire=homeWire; }
+  else if(ROUTE.view==="clients"){ crumb="<b>Client settings</b>"; body=clientsHtml(); wire=clientsWire; }
+  else if(ROUTE.view==="new"){ crumb="<b>New video</b>"; head=`<h2>Ingest</h2><span class="mu">${PAGES[0][2]}</span>`; body=ingestNewHtml(); wire=ingestNewWire; }
+  else if(v){ const list=clipsOf(v.id), page=ROUTE.page, c=list.find(x=>x.id===SEL[v.id])||list.find(x=>pageOf(x)===page&&NEEDS.includes(x.status))||list.find(x=>pageOf(x)===page)||list[0];
+    crumb=`<b>${esc(base(v.name))}</b><span class="mu hidem">Long-form video${v.info?" · "+clock(v.info.duration):""} · ${esc(clientOf(v.client).name)} · ${list.length} clip${list.length===1?"":"s"}</span>`;
+    const pg=PAGES.find(p=>p[0]===page)||PAGES[2]; head=`<h2>${pg[1]}</h2><span class="mu">${pg[2]}</span>`;
+    const F={ingest:[()=>ingestHtml(v),()=>ingestWire(v)],clips:[()=>clipsHtml(v,list,c||{range:[0,0]}),()=>clipsWire()],edit:[()=>editHtml(v,list,c),()=>editWire(v,list,c)],caption:[()=>captionHtml(v,list,c),()=>captionWire(v,list,c)],deliver:[()=>deliverHtml(v,list),()=>deliverWire(v,list)]}[pg[0]];
+    body=F[0](); wire=F[1];
+    dock=`<a class="dk" href="#home">${icon("M4 11l8-7 8 7v8a1 1 0 01-1 1h-4v-6h-6v6H5a1 1 0 01-1-1v-8z")}<span>Home</span></a><i class="dsep"></i>`+PAGES.map(p=>{ const n=p[0]==="ingest"?0:list.filter(x=>pageOf(x)===p[0]&&NEEDS.includes(x.status)).length;
+      return `<a class="dk${p[0]===pg[0]?" on":""}" href="#v/${v.id}/${p[0]}">${icon(p[3])}<span>${p[1]}</span>${n?`<em>${n}</em>`:""}</a>`; }).join(""); }
+  else { body=empty("Loading…"); }
+  $("#crumb").innerHTML=crumb?`<span class="sl">/</span>${crumb}`:"";
+  $("#head").innerHTML=head; $("#head").classList.toggle("hidden",!head); $("#pane").innerHTML=body; $("#dock").innerHTML=dock; $("#dock").classList.toggle("hidden",!dock);
+  if(wire) wire();
+}
+function start(email){
+  ME=email; $("#gate").classList.add("off"); $("#app").classList.remove("hidden");
+  $("#ver").textContent="v"+APP_VERSION; $("#who").textContent=(email||"?").slice(0,2).toUpperCase(); $("#who").title=email+" · Sign out";
+  if(DEMO) $("#demoTag").classList.remove("hidden");
+  if(!DEMO) fetch(HELPER+"/health").then(r=>r.json()).then(j=>{ HELP=j.app==="auto-editor"; draw(true); }).catch(()=>{});
+  readHash(); if(P.get("video")&&ROUTE.view==="home") ROUTE={view:"video",id:P.get("video"),page:P.get("page")||"caption"};
+  api.watch(S=>{
+    if(S.error) return top(S.error);
+    if(S.down) return top("The studio Mac's runner is not answering on this computer.");
+    top(""); CLIENTS=S.clients||[]; BRANDS=S.brands||[]; JOBS=S.jobs||[]; FEED=S.feed||[]; RUNNER=S.runner; QUEUE=S.queue&&S.queue.items?S.queue:null; takeListing(); draw();
+  });
+  setInterval(drawMac,15000);
+}
+if(DEMO){ api=demoApi(); start("demo@anomalycreativestudio.com"); }
+else if(LOCAL){ api=localApi; start("studio-mac"); }
+else{
+  const hub=await hubApi(); api=hub;
+  $("#signin").onclick=async()=>{ $("#gateMsg").textContent="Opening Google…"; $("#gateMsg").className="gmsg";
+    try{ await hub.A.signInWithPopup(hub.auth,new hub.A.GoogleAuthProvider()); }catch(e){ $("#gateMsg").textContent="Sign-in failed ("+(e.code||e.message)+")."; $("#gateMsg").className="gmsg err"; } };
+  $("#who").onclick=()=>hub.A.signOut(hub.auth).catch(()=>{});
+  let started=false;
+  hub.A.onAuthStateChanged(hub.auth,u=>{
+    if(!u){ $("#gate").classList.remove("off"); $("#app").classList.add("hidden"); $("#gateMsg").textContent="Anomaly accounts only."; $("#gateMsg").className="gmsg"; return; }
+    const email=String(u.email||"").toLowerCase();
+    if(!email.endsWith("@anomalycreativestudio.com")){ $("#gateMsg").textContent="That account isn't on the Anomaly domain."; $("#gateMsg").className="gmsg err"; hub.A.signOut(hub.auth).catch(()=>{}); return; }
+    if(!started){ started=true; start(email); }
+  });
+}
+</script>
+</body>
+</html>

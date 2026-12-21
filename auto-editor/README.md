@@ -1,32 +1,43 @@
-# The Darkroom
+# Cody
 
 The hub's Auto Editor. The folder, the records and the login item keep the working name
-`auto-editor` / `autoEdit*`; people see "The Darkroom".
+`auto-editor` / `autoEdit*`; people see "Cody" (it was "Cody" for one day; cody.html forwards to cody.html).
 
 Takes a raw talking-head video to a finished vertical reel: picks the moments, cuts the dead air,
 adds the title or the graphics in the client's look, draws captions in the client's caption look,
-and leaves the result waiting for a person. The hub page (`darkroom.html`, Post › The Darkroom) is
+and leaves the result waiting for a person. The hub page (`cody.html`, Post › Cody) is
 the front end. The work happens on the studio Mac (the M3), in `auto-editor/runner.py`.
 
 It is built to become the hub's one production app. The Captioning Bot and Carousel Studio move in
 later as their own sections; `MIGRATION.md` says how.
 
-## The six tabs
+## Home and the five pages
 
-1. **Ingest.** Pick a client, paste a Frame.io folder link or (at the studio Mac) drop videos, choose
-   Full Edit or Captioned Clip, how many clips, how long, and press Start. The page can be closed.
-2. **Clips.** The moments that were picked, each with its hook and why it was picked. Keep or skip.
-3. **Edit.** The cut, the title and the graphics, with a storyboard. Change a graphic's words, remove
-   one, or have new ones written.
-4. **Caption.** The words on screen. Click a word to change it and draw the captions again.
-5. **Review.** Watch the finished video. Approve it, or open Edit or Words to change it.
-6. **Deliver.** Download one, download several, or send the picked ones to a Frame.io folder.
+**Home** is the summary: clips delivered, what is waiting on a person, the studio Mac's queue, what
+was sent back and why. A long-form video is the main item; its clips sit under it.
 
-Videos go straight through to Review unless "Stop for a look at each step" is ticked, in which
-case they wait in Clips, Edit and Caption for a person.
+Open a video and a dock at the bottom moves between five pages, each with one job:
+
+1. **Ingest.** Drop videos at the studio Mac, or paste a link (next.frame.io file or folder, f.io,
+   YouTube; Vimeo is refused with a plain message until it can be fetched without a sign-in). The studio Mac fetches it. Pick the client. Optionally link the pipeline task
+   (read only: Cody never writes to the pipeline).
+2. **Clips.** The picked moments on a bar of the whole video, why each was picked, three on-screen
+   title options, and whether the title shows on screen.
+3. **Edit.** Select clips, pick a style, tier and amount of graphics (with an example of the style),
+   and queue them as a batch. Change a graphic's words, remove one, or have new ones written.
+4. **Caption.** The words on screen, then **Approve**, or send it back with a reason.
+5. **Deliver.** Download, or send the picked clips to a Frame.io folder.
 
 **Nothing goes to Frame.io until a person presses Approve and then presses Send.** The runner
 checks the approval on the record itself and refuses a send without one.
+
+Every send-back, skip and hand edit is kept in `autoEditFeedback` with who, why and what the clip
+looked like. The last few for a client are given to Claude the next time it works for that client,
+and Home shows the reasons.
+
+The studio Mac works one thing at a time. Quick jobs go first; for the heavy ones the clients take
+turns, so one client's big batch never blocks another's. One Slack note goes out per long-form
+video when its clips are ready (`autoEditSettings/options.slack: false` switches it off).
 
 ## What happens to a video (M3)
 
@@ -62,10 +73,11 @@ and tiers but will not start one the studio Mac has not said it can build
 - `autoEditClients/<key>`: the client's brand for titles and graphics, under the same key.
 - `autoEditJobs/<id>`: `kind` is `video`, `clip` or `list`. Sub-records `data/words`, `data/spec`,
   `data/storyboard`.
-- `autoEditSettings/runner`: the heartbeat the page shows.
+- `autoEditFeedback/<id>`: one send-back, skip or hand edit.
+- `autoEditSettings/runner` and `/queue`: the heartbeat and the line the page shows.
 
 Before go-live, merge `scripts/firestore-autoedit.rules` into the live rules by hand, and add the
-three `autoEdit*` collections to the weekly backup.
+four `autoEdit*` collections to the weekly backup.
 
 ## Install on the M3
 

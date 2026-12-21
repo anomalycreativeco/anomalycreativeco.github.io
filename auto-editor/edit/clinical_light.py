@@ -383,7 +383,7 @@ def graphic_frames(g, brand, outdir, font_path, only=None):
                 elif kind == 'ring': d.ellipse([x - z, y - z, x + z, y + z], outline=rgb(col), width=12)
                 else: d.rounded_rectangle([x - z, y - 8, x + z, y + 8], 8, fill=rgb(col)); d.rounded_rectangle([x - 8, y - z, x + 8, y + z], 8, fill=rgb(col))
             k = 1.5 if g['type'] in ('hero', 'level') else 1.14;      # full-screen graphics run at full scale: they need not stay inside the safe sides
-             ew = el.resize((int(CW * k), int(ch * k)), Image.LANCZOS); im.alpha_composite(ew, (int((W - ew.width) / 2), int(FULL_Y - ew.height / 2)))
+            ew = el.resize((int(CW * k), int(ch * k)), Image.LANCZOS); im.alpha_composite(ew, (int((W - ew.width) / 2), int(FULL_Y - ew.height / 2)))
             if title:
                 fs = 92; a = ease((t - .12) / .3)
                 while fs > 40 and ImageFont.truetype(font_path, fs).getlength(title) > 940: fs -= 2
