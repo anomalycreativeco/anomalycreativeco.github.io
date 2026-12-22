@@ -211,7 +211,7 @@ details.attic>summary{cursor:pointer;list-style:none} details.attic>summary::aft
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="3.1.3";
+const APP_VERSION="3.1.4";
 const P=new URLSearchParams(location.search);
 const ON_LOCALHOST=location.hostname==="localhost"||location.hostname==="127.0.0.1";
 const HELPER=ON_LOCALHOST&&location.port==="8772"?location.origin:"http://localhost:8772";     // the runner on the studio Mac
@@ -1020,9 +1020,10 @@ function clipsHtml(v,list,c){
   if(!list.includes(c)) c=list.find(x=>x.status==="suggested")||list[0];
   const dur=(v.info&&v.info.duration)||Math.max(60,...list.map(x=>x.range[1])), open=list.filter(x=>x.status==="suggested").length, P=c.pick||{from:c.range[0],to:c.range[1]}, T=trimOf(c), W=vidWords(v,dur);
   const busy=c.status==="queued"||WORKING.includes(c.status), low=x=>x.below&&x.status==="skipped", row=x=>`<div class="it sel${x.id===c.id?" on":""}" data-clip="${x.id}">${th(x)}<button class="plain" data-a="pick"><b>${esc(titleOf(x))}</b><span class="mu">${clock(x.range[0])} to ${clock(x.range[1])}</span>${gradeOf(x)?`<span class="gr ${gTone(gradeOf(x).total)}">${gradeOf(x).total.toFixed(1)}</span>`:""}<span class="st ${x.status==="suggested"?"need":x.status==="skipped"?"":"ok"}">${x.status==="suggested"?"Approve or skip":x.status==="skipped"?(x.below?"":"Skipped"):pageOf(x)==="clips"?esc(stateLine(x)):"Approved"}</span>${pageOf(x)==="clips"?bar(x):""}</button></div>`;
+  const graded=list.some(x=>gradeOf(x)), key=x=>graded&&CSORT.by==="grade"?(gradeOf(x)||{total:0}).total:x.range[0], sorted=[...list].sort((x,y)=>((key(x)-key(y))||(x.range[0]-y.range[0]))*(CSORT.up?1:-1));
   return `<section class="pn"><div class="ph row">The long-form video · ${clock(dur)}<span class="spacer"></span>${open>1?`<button class="link" id="cAll">Approve all ${open}</button>`:""}</div><div class="pb"><div class="longbar" role="img" aria-label="The whole video as a bar, with the picked moments marked">${list.map(x=>`<i class="${x.status==="skipped"?"off":""}${x.id===c.id?" on":""}" style="left:${Math.min(98.8,x.range[0]/dur*100).toFixed(2)}%;width:${Math.max(1.2,Math.min(100-x.range[0]/dur*100,(x.range[1]-x.range[0])/dur*100)).toFixed(2)}%">${x.n}</i>`).join("")}</div>
       <div class="ticks mu">${[0,.25,.5,.75,1].map(f=>`<span>${clock(dur*f)}</span>`).join("")}</div></div></section>
-    <div class="cols top"><section class="pn list"><div class="ph">Picked moments</div><div class="pb">${list.filter(x=>!low(x)).map(row).join("")||`<div class="mu">Nothing reached the bar in this video.</div>`}</div>${list.some(low)?`<div class="ph">Below the bar</div><div class="pb">${list.filter(low).map(row).join("")}</div>`:""}</section>
+    <div class="cols top"><section class="pn list"><div class="ph">Picked moments</div><div class="pb"><div class="row" style="gap:14px">${graded?`<button class="link" id="cSortBy" aria-label="Change what the list is sorted by">${CSORT.by==="grade"?"By grade":"By time"}</button>`:""}<button class="link" id="cSortUp" aria-label="Flip the sort order">${CSORT.up?"Ascending":"Descending"}</button></div>${sorted.filter(x=>!low(x)).map(row).join("")||`<div class="mu">Nothing reached the bar in this video.</div>`}</div>${list.some(low)?`<div class="ph">Below the bar</div><div class="pb">${sorted.filter(low).map(row).join("")}</div>`:""}</section>
     <section class="view wide" data-clip="${c.id}">${mon(c,"pick","Clip "+c.n+" · with 3 seconds either side")}
       <div class="row" style="justify-content:center"><button class="btn" data-play="all">Play the clip</button><button class="btn" data-play="start">Play the start</button><button class="btn" data-play="end">Play the end</button></div></section>
     <section class="pn grow2" data-clip="${c.id}"><div class="ph">Clip ${c.n} · why it was picked</div><div class="pb">
@@ -1050,6 +1051,8 @@ function clipsWire(v,list,c){
   const typed=()=>{ const a=+$("#cA").value, b=+$("#cB").value; if(a>=0) T.a=a; if(b>0) T.b=b; if(trim) trim.typed(); dirty(); };
   $("#cA").oninput=$("#cB").oninput=typed; dirty();
   $("#pane").querySelectorAll("[data-nudge]").forEach(b=>b.onclick=()=>{ const i=$("#"+b.dataset.nudge); i.value=Math.max(0,+(+i.value+ +b.dataset.by).toFixed(2)); typed(); });
+  if($("#cSortBy")) $("#cSortBy").onclick=()=>{ CSORT.by=CSORT.by==="grade"?"time":"grade"; draw(true); };
+  if($("#cSortUp")) $("#cSortUp").onclick=()=>{ CSORT.up=!CSORT.up; draw(true); };
   if($("#cAll")) $("#cAll").onclick=()=>list.filter(x=>x.status==="suggested").forEach(x=>upd(x.id,{status:"queued",todo:"strip",progress:0}));
 }
 /* Grades: how the picker scored the moment, out of 10. */
@@ -1057,7 +1060,7 @@ const GPARTS=[["opening","Hook"],["payoff","Payoff"],["alone","Stands alone"],["
 function gradeOf(c){ if(c.score&&c.score.total!=null) return c.score; if(!DEMO||c.format==="short") return null; const n=c.n||1, s={opening:6+n%4,payoff:7+(n+1)%3,alone:8+n%2,idea:6+(n+2)%4,feeling:5+n%5}; if(c.below){ s.opening=5; s.alone=6; } s.total=+((s.opening+s.payoff+s.alone+Math.max(s.idea,s.feeling))/4).toFixed(1); return s; }
 function gradeHtml(c){ const s=gradeOf(c); return s?`<div class="rate"><span class="total ${gTone(s.total)}">${s.total.toFixed(1)}</span>${GPARTS.map(([k,l])=>`<span class="part ${gTone(s[k])}"><em>${l}</em>${s[k]??"–"}</span>`).join("")}</div>`:""; }
 /* The words around the clip, with a marker to drag at each end. A marker always sits between two words, which is where the cut can go. */
-let VW={}, TRIM={};
+let VW={}, TRIM={}, CSORT={by:"time",up:true};
 function trimOf(c){ const k=c.range.join(); if(!TRIM[c.id]||TRIM[c.id].k!==k) TRIM[c.id]={k,a:c.range[0],b:c.range[1]}; return TRIM[c.id]; }
 function vidWords(v,dur){ const k=v.id; if(VW[k]) return VW[k].words; VW[k]={words:null};
   const again=()=>{ if(ROUTE.view!=="clips"||CUR!==k) return; LASTKEY=""; draw(); if(LASTKEY==="") setTimeout(again,1500); };
