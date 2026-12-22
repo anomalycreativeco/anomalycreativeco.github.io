@@ -211,7 +211,7 @@ details.attic>summary{cursor:pointer;list-style:none} details.attic>summary::aft
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="3.1.1";
+const APP_VERSION="3.1.2";
 const P=new URLSearchParams(location.search);
 const ON_LOCALHOST=location.hostname==="localhost"||location.hostname==="127.0.0.1";
 const HELPER=ON_LOCALHOST&&location.port==="8772"?location.origin:"http://localhost:8772";     // the runner on the studio Mac
@@ -289,10 +289,6 @@ async function hubApi(){
   };
 }
 
-/* a made-up frame for the demo: a sky, a floor and a figure, wide or upright */
-const demoPic=(w,h,col)=>{ const c=document.createElement("canvas"); c.width=w*16; c.height=h*16; const x=c.getContext("2d"); x.fillStyle=col; x.fillRect(0,0,c.width,c.height); x.fillStyle="rgba(0,0,0,.28)"; x.fillRect(0,c.height*.68,c.width,c.height); x.fillStyle="#1d2024"; x.beginPath(); x.arc(c.width/2,c.height*.42,c.width*.07+6,0,7); x.fill(); x.fillRect(c.width/2-c.width*.11-8,c.height*.5,c.width*.22+16,c.height*.5); return c.toDataURL("image/jpeg",.7); };
-/* a made-up frame for the demo: a sky, a floor and a figure, wide or upright */
-const demoPic=(w,h,col)=>{ const c=document.createElement("canvas"); c.width=w*16; c.height=h*16; const x=c.getContext("2d"); x.fillStyle=col; x.fillRect(0,0,c.width,c.height); x.fillStyle="rgba(0,0,0,.28)"; x.fillRect(0,c.height*.68,c.width,c.height); x.fillStyle="#1d2024"; x.beginPath(); x.arc(c.width/2,c.height*.42,c.width*.07+6,0,7); x.fill(); x.fillRect(c.width/2-c.width*.11-8,c.height*.5,c.width*.22+16,c.height*.5); return c.toDataURL("image/jpeg",.7); };
 /* ───────── demo: made-up records and a pretend studio Mac ───────── */
 function demoApi(){
   const t=now(), D={}, min=60000, day=86400000;
@@ -367,6 +363,8 @@ function demoApi(){
     del:async p=>{ delete D[p]; push(); }, tasks:async()=>[["DEMO","reels",2,"3x weekly reels from the sleep talk"],["BLDR","long-form",7,"Site walk cutdowns"],["DEMO","long-form",2,"Sleep talk full cut"],["BLDR","reels",2,"Framing day"],["DEMO","carousel",2,"Sleep myths"],["BLDR","photos",9,"Lot 14"],["DEMO","reels",16,"January batch"],["BLDR","reels",-3,"Late item"],["DEMO","misc","","No date yet"]].map((x,i)=>({id:"t"+i,clientAbbr:x[0],type:x[1],dueDate:x[2]===""?"":new Date(now()+x[2]*86400000).toISOString().slice(0,10),notes:x[3]})), watch(f){ cb=f; push(); } };
 }
 
+/* a made-up frame for the demo: a sky, a floor and a figure, wide or upright */
+const demoPic=(w,h,col)=>{ const c=document.createElement("canvas"); c.width=w*16; c.height=h*16; const x=c.getContext("2d"); x.fillStyle=col; x.fillRect(0,0,c.width,c.height); x.fillStyle="rgba(0,0,0,.28)"; x.fillRect(0,c.height*.68,c.width,c.height); x.fillStyle="#1d2024"; x.beginPath(); x.arc(c.width/2,c.height*.42,c.width*.07+6,0,7); x.fill(); x.fillRect(c.width/2-c.width*.11-8,c.height*.5,c.width*.22+16,c.height*.5); return c.toDataURL("image/jpeg",.7); };
 /* ───────── status, pages, routing ───────── */
 const STATUS={queued:["In line on the studio Mac",""],fetching:["Getting the video","go"],listening:["Listening","go"],fixing:["Checking the words","go"],picking:["Picking the moments","go"],done:["Clips picked","ok"],
   listing:["Looking","go"],suggested:["Approve or skip","wait"],stripping:["Cutting the clip","go"],picked:["Not rendered yet","wait"],previewing:["Making a preview","go"],writing:["Writing the graphics","go"],rendering:["Cutting and animating","go"],"edit-check":["Ready to review","wait"],
