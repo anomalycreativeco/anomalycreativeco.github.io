@@ -30,6 +30,18 @@ if [[ ! -x "$APP/auto-editor/bin/ffmpeg" ]]; then
   rm -rf "$WORK"
 fi
 
+# The speaker cut-out tool, for big type that sits behind the speaker. Optional: without it those graphics are left out.
+if [[ ! -x "$APP/auto-editor/bin/matte" || "$HERE/edit/matte.swift" -nt "$APP/auto-editor/bin/matte" ]] && command -v swiftc >/dev/null; then
+  mkdir -p "$APP/auto-editor/bin"
+  if ! swiftc -O "$HERE/edit/matte.swift" -o "$APP/auto-editor/bin/matte" 2>/dev/null; then
+    # Some Command Line Tools installs carry a leftover module map that stops the compile. Hide it for this one build.
+    WORK=$(mktemp -d); : > "$WORK/empty.modulemap"
+    print -r -- '{ "version": 0, "roots": [ { "name": "/Library/Developer/CommandLineTools/usr/include/swift", "type": "directory", "contents": [ { "name": "module.modulemap", "type": "file", "external-contents": "'"$WORK"'/empty.modulemap" } ] } ] }' > "$WORK/overlay.yaml"
+    swiftc -O -vfsoverlay "$WORK/overlay.yaml" "$HERE/edit/matte.swift" -o "$APP/auto-editor/bin/matte" 2>/dev/null || echo "   (the speaker cut-out tool could not be built; everything else works)"
+    rm -rf "$WORK"
+  fi
+fi
+
 echo "4/4 Start at login"
 PLIST="$HOME/Library/LaunchAgents/com.anomaly.auto-editor.plist"
 sed -e "s#__RUNNER__#$APP/auto-editor/runner.py#g" -e "s#__LOGS__#$DATA/logs#g" "$HERE/com.anomaly.auto-editor.plist" > "$PLIST"

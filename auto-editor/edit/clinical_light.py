@@ -1,4 +1,9 @@
-"""clinical_light.py: the Clinical Light · Basic graphics for reel_edit.py.
+"""clinical_light.py: the graphics for reel_edit.py, in every look and tier.
+
+AUTO EDITOR: this began as Tyler Stienessen's Clinical Light · Basic renderer. The same 17 graphic types now draw
+in each look's own materials (set_look): Clinical Flat light and dark, Glass Lab, 3D Science, Signal and Explainer,
+at Basic, Moderate and Premium. A look changes the palette, the card and object material and the backdrop; a tier
+adds depth (Moderate: backdrop detail, soft shadows, a kicker, a slow push; Premium: glow, rings, brackets, a light sweep).
 
 Every graphic can be shown three ways ("mode" in the spec):
   over   a flat paper card (or bare pills) riding on the speaker footage, below the captions   <- the default, use it most
@@ -8,7 +13,7 @@ Every graphic can be shown three ways ("mode" in the spec):
 Flat shapes only: pop, slide, wipe, count, fill. No shadows, gradients, particles or camera moves (those are higher tiers).
 """
 import math, os
-from PIL import Image, ImageChops, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 W, H, FPS = 1080, 1920, 30
 PAPER, INK, MUTE, LINE, TINTS = '#F5F7FB', '#14213D', '#5C6B89', '#DCE3F0', ['#2EC4B6', '#FFB703']
@@ -23,13 +28,57 @@ FIT = SAFE_W / CW                    # scale that brings a full-width element in
 LOW_BOTTOM, TOP_Y = CAP_BAND[0] - 24, SAFE_Y[0]      # bottom edge of a card above the captions / top edge of a card above the head
 UNDER_Y = (CAP_BAND[1] + SAFE_Y[1]) // 2              # a title line under the captions
 
+# ----------------------------------------------------------------------------- looks: palette, material, backdrop
+# paper/paper2: backdrop (top, bottom) and card. ink/mute/line: text, secondary text, rules. tints: the two colors beside the accent.
+# chip/chip_p: a pill on footage / on paper. soft: an unlit object. dark: text on a light fill. mat: flat | glass | tile | paper.
+THEMES = {
+    'clinical-flat/light': dict(name='Clinical Flat · Light', paper='#F5F7FB', ink='#14213D', mute='#5C6B89', line='#DCE3F0', tints=['#2EC4B6', '#FFB703'],
+                                chip='#FFFFFF', chip_p='#E6ECF7', soft='#C6D0E3', dark='#14213D', mat='flat', bg='dots', decor=True),
+    'clinical-flat/dark': dict(name='Clinical Flat · Dark', paper='#1E1F22', ink='#FFFFFF', mute='#9FA3AD', line='#3A3C42', tints=['#FFFFFF', '#D9DBE0'],
+                               chip='#2B2D32', chip_p='#30333A', soft='#4A4D55', dark='#14213D', mat='flat', bg='dots', decor=True),
+    'glass-lab': dict(name='Glass Lab', paper='#061620', paper2='#0B1F2A', ink='#FFFFFF', mute='#8FA6B2', line='#1E3A48', tints=['#78C1D4', '#FFFFFF'],
+                      chip='#0C2734', chip_p='#11313F', soft='#2B4A59', dark='#061620', mat='glass', bg='glow', glow='#1B4458'),
+    '3d-science': dict(name='3D Science', paper='#06161F', paper2='#082230', ink='#FFFFFF', mute='#8FB3C2', line='#173846', tints=['#6CC6F2', '#FFB547'],
+                       chip='#0A2632', chip_p='#0E2F3D', soft='#2A4D5C', dark='#06161F', mat='glass', bg='glow', glow='#1D4A5E', rings=True),
+    'signal': dict(name='Signal', paper='#F4F1EC', ink='#141414', mute='#6B6B6B', line='#DAD6CF', tints=['#141414', '#8A8A8A'],
+                   chip='#F4F1EC', chip_p='#E9E5DE', soft='#CFCAC2', dark='#141414', mat='tile', bg='field', radius=26),
+    'explainer': dict(name='Explainer', paper='#F2F1EE', paper2='#E9E7E2', ink='#1A1A1A', mute='#6A665F', line='#D9D5CD', tints=['#1A1A1A', '#B8B2A6'],
+                      chip='#FFFFFF', chip_p='#E6E2DA', soft='#CFC9BE', dark='#1A1A1A', mat='paper', bg='sketch', radius=18),
+}
+TIER_NAMES = ['basic', 'moderate', 'premium']
+CHIP, CHIP_P, SOFT, DARK, THEME, TIER = '#FFFFFF', '#E6ECF7', '#C6D0E3', '#14213D', {}, 0
+
+
+def look_key(look):
+    look = look or {}; key = look.get('id') or 'clinical-flat'
+    if key == 'clinical-flat': key += '/dark' if look.get('variant') == 'dark' else '/light'
+    return key if key in THEMES else 'clinical-flat/light'
+
+
+def set_look(look=None):
+    """Pick the look and tier every graphic is drawn in: {'id': 'glass-lab', 'variant': 'light', 'tier': 'moderate'}."""
+    global PAPER, INK, MUTE, LINE, TINTS, CHIP, CHIP_P, SOFT, DARK, THEME, TIER
+    key = look_key(look); T = THEMES[key]
+    PAPER, INK, MUTE, LINE, TINTS = T['paper'], T['ink'], T['mute'], T['line'], list(T['tints'])
+    CHIP, CHIP_P, SOFT, DARK = T['chip'], T['chip_p'], T['soft'], T['dark']
+    tier = str((look or {}).get('tier') or 'basic').lower()
+    THEME, TIER = dict(T, key=key), TIER_NAMES.index(tier) if tier in TIER_NAMES else 0
+    return '%s · %s' % (T['name'], TIER_NAMES[TIER].title())
+
+
+def glassy(): return THEME.get('mat') == 'glass'
+
 # type: (canvas height, default mode, which value of an item is the word it pops on)
 TYPES = {'stat': (330, 'over', None), 'list': (400, 'over', 1), 'chips': (340, 'over', 2), 'strike': (330, 'over', None),
          'name': (170, 'over', None), 'meter': (250, 'over', None), 'people': (340, 'over', None), 'timeline': (290, 'over', 1),
          'word': (230, 'over', None), 'compare': (360, 'over', 2), 'trend': (340, 'over', None), 'note': (220, 'over', None),
          'hero': (440, 'full', None), 'count': (380, 'full', 2), 'level': (440, 'full', None), 'versus': (380, 'full', None),
-         'photo': (440, 'full', None)}
-BARE = {'chips', 'strike', 'name', 'word', 'note', 'hero', 'count', 'versus'}      # no card behind these when they ride on footage
+         'photo': (440, 'full', None),
+         # AUTO EDITOR: the special scenes. reveal and blocks are everyday elements; hologram and page are always full screen (scenes.py);
+         # behind is big type that sits behind the speaker (reel_edit cuts the speaker out of it).
+         'reveal': (380, 'over', None), 'blocks': (380, 'over', None), 'hologram': (440, 'full', None), 'page': (440, 'full', None), 'behind': (300, 'behind', None)}
+FORCED = {'hologram': 'full', 'page': 'full', 'behind': 'behind'}
+BARE = {'chips', 'strike', 'name', 'word', 'note', 'hero', 'count', 'versus', 'reveal'}      # no card behind these when they ride on footage
 
 
 def height(g):
@@ -39,7 +88,7 @@ def height(g):
 
 
 def mode_of(g):
-    return g.get('mode') or TYPES[g['type']][1]
+    return FORCED.get(g['type']) or g.get('mode') or TYPES[g['type']][1]
 
 
 def rgb(h, a=255):
@@ -49,7 +98,7 @@ def rgb(h, a=255):
 def on(color):
     """Readable text color on a flat fill."""
     r, g, b, _ = rgb(color)
-    return INK if (0.299 * r + 0.587 * g + 0.114 * b) > 165 else '#FFFFFF'
+    return DARK if (0.299 * r + 0.587 * g + 0.114 * b) > 165 else '#FFFFFF'
 
 
 def clamp(p): return max(0.0, min(1.0, p))
@@ -155,8 +204,17 @@ class Canvas:
     def disc(self, cx, cy, size, fill, ic, p=1.0):
         s = size * (.5 + .5 * back(p)) if p < 1 else size
         if p <= 0: return
-        self.d.ellipse([(cx - s / 2) * SS, (cy - s / 2) * SS, (cx + s / 2) * SS, (cy + s / 2) * SS], fill=rgb(fill))
-        icon(self.d, ic, cx * SS, cy * SS, s * .58 * SS, rgb(on(fill)))
+        box = [(cx - s / 2) * SS, (cy - s / 2) * SS, (cx + s / 2) * SS, (cy + s / 2) * SS]
+        if glassy():
+            self.d.ellipse(box, fill=rgb(fill, 62), outline=rgb(fill), width=max(3, int(s * .05 * SS)))
+            if TIER >= 1 and s > 60:                 # specular streak, upper left
+                hl = Image.new('RGBA', self.im.size, (0, 0, 0, 0))
+                ImageDraw.Draw(hl).ellipse([(cx - s * .30) * SS, (cy - s * .36) * SS, (cx - s * .02) * SS, (cy - s * .18) * SS], fill=(255, 255, 255, 70))
+                self.im.alpha_composite(hl); self.d = ImageDraw.Draw(self.im)
+            icon(self.d, ic, cx * SS, cy * SS, s * .56 * SS, rgb('#FFFFFF'))
+        else:
+            self.d.ellipse(box, fill=rgb(fill))
+            icon(self.d, ic, cx * SS, cy * SS, s * .58 * SS, rgb(on(fill)))
 
     def pill(self, x, cy, s, size, fill, p=1.0, ic=None, ic_fill=None):
         """A flat pill that wipes open from its left edge. Returns its full width."""
@@ -225,21 +283,21 @@ def draw(c, g, t, b, paper):
         for r, row in enumerate(rows):
             x = (CW - sum(ws[k] for k in row) - 22 * (len(row) - 1)) / 2; y = c.h / 2 + (r - (len(rows) - 1) / 2) * rh
             for k in row:
-                c.pill(x, y, its[k][1], size, '#FFFFFF' if not paper else '#E6ECF7', (t - pop(k)) / .32, its[k][0], cols[k % 3]); x += ws[k] + 22
+                c.pill(x, y, its[k][1], size, CHIP if not paper else CHIP_P, (t - pop(k)) / .32, its[k][0], cols[k % 3]); x += ws[k] + 22
 
     elif ty == 'strike':                           # the wrong idea gets crossed out, the right one pops in under it
         s = c.fit(g['wrong'], 80, 760); w = c.width(g['wrong'], s) + s * 1.24; x = (CW - w) / 2; y = 84 if g.get('right') else c.h / 2
-        hit = g.get('hit', .65); c.pill(x, y, g['wrong'], s, '#FFFFFF' if not paper else '#E6ECF7', t / .3)
+        hit = g.get('hit', .65); c.pill(x, y, g['wrong'], s, CHIP if not paper else CHIP_P, t / .3)
         p = ease((t - hit) / .28)
         if p > 0: c.line([(x - 16, y + 12), (x - 16 + (w + 32) * p, y - 8 * p + 12 * (1 - p))], rgb(bad), 14)
         if g.get('right'):
             r = c.fit(g['right'], 80, 640); rw = r * 1.75 * .92 + r * .62 * 1.45 + c.width(g['right'], r)
-            c.pill((CW - rw) / 2, 246, g['right'], r, acc, (t - (pops[0] if pops and pops[0] is not None else hit + .35)) / .32, 'check', INK if on(acc) == '#FFFFFF' else '#FFFFFF')
+            c.pill((CW - rw) / 2, 246, g['right'], r, acc, (t - (pops[0] if pops and pops[0] is not None else hit + .35)) / .32, 'check', DARK if on(acc) == '#FFFFFF' else '#FFFFFF')
 
     elif ty == 'name':                             # name tag, bottom left
         p = ease(t / .35); q = ease((t - .18) / .35); s = c.fit(g['name'], 64, 760)
-        w = max(c.width(g['name'], s) + 76, 200); c.box(30, 18, 30 + w * p, 104, 18, rgb('#FFFFFF' if not paper else '#E6ECF7')); c.box(30, 18, 48, 104, 9, rgb(acc, 255 * p))
-        if p > .75: c.text(70, 61, g['name'], s, rgb(INK, 255 * (p - .75) * 4))
+        w = max(c.width(g['name'], s) + 76, 200); c.box(30, 18, 30 + w * p, 104, 18, rgb(CHIP if not paper else CHIP_P)); c.box(30, 18, 48, 104, 9, rgb(acc, 255 * p))
+        if p > .75: c.text(70, 61, g['name'], s, rgb(on(CHIP if not paper else CHIP_P), 255 * (p - .75) * 4))
         if g.get('role') and q > 0:
             rw = c.width(g['role'], 38) + 56; c.box(30, 112, 30 + rw * q, 168, 16, rgb(acc))
             if q > .75: c.text(58, 140, g['role'], 38, rgb(on(acc), 255 * (q - .75) * 4))
@@ -262,7 +320,7 @@ def draw(c, g, t, b, paper):
         n, m = int(g['n']), min(10, int(g['of'])); per = m if m <= 5 else math.ceil(m / 2); sz = 124 if m <= 5 else 96; rows = math.ceil(m / per)
         for i in range(m):
             x = CW / 2 + (i % per - (per - 1) / 2) * sz * 1.12; y = (112 if rows == 1 else 80) + i // per * 104; p = clamp((t - .15 - i * .05) / .25)
-            q = clamp((t - .6 - i * .13) / .2) if i < n else 0; fill = tuple(int(u + (v - u) * q) for u, v in zip(rgb('#C6D0E3'), rgb(tone)))
+            q = clamp((t - .6 - i * .13) / .2) if i < n else 0; fill = tuple(int(u + (v - u) * q) for u, v in zip(rgb(SOFT), rgb(tone)))
             k = sz * (.5 + .5 * back(p)) * (1 + .14 * math.sin(math.pi * q)) / 124
             if p > 0:
                 c.d.ellipse([(x - 22 * k) * SS, (y - 56 * k) * SS, (x + 22 * k) * SS, (y - 12 * k) * SS], fill=fill)
@@ -275,7 +333,7 @@ def draw(c, g, t, b, paper):
         for i in range(k - 1): x += (xs[i + 1] - xs[i]) * ease((t - ts[i + 1] + .35) / .35)
         c.line([(140, y), (x, y)], rgb(acc), 12)
         for i, it in enumerate(its):
-            p = (t - ts[i]) / .3; last = i == k - 1; c.d.ellipse([(xs[i] - 20) * SS, (y - 20) * SS, (xs[i] + 20) * SS, (y + 20) * SS], fill=rgb('#C6D0E3'))
+            p = (t - ts[i]) / .3; last = i == k - 1; c.d.ellipse([(xs[i] - 20) * SS, (y - 20) * SS, (xs[i] + 20) * SS, (y + 20) * SS], fill=rgb(SOFT))
             if p > 0: c.disc(xs[i], y, 92 if last else 64, tone if last else acc, g.get('icon', 'target') if last else 'check', p)
             c.text(xs[i], 206, it[0], c.fit(it[0], 46, 660 / k + 40), rgb(INK, 255 * clamp(p)), 'mm')
 
@@ -290,7 +348,7 @@ def draw(c, g, t, b, paper):
     elif ty == 'compare':                          # horizontal bars racing to their values
         its = g['items'][:3]; top = max(float(i[1]) for i in its) or 1; c.text(56, 62, g.get('text', ''), c.fit(g.get('text', ''), 46, 780), ink)
         for i, it in enumerate(its):
-            y = 152 + i * (190 / max(1, len(its) - 1) if len(its) > 2 else 120); p = ease((t - pop(i, .35, .3)) / .6); col = tone if i == len(its) - 1 else '#C6D0E3'
+            y = 152 + i * (190 / max(1, len(its) - 1) if len(its) > 2 else 120); p = ease((t - pop(i, .35, .3)) / .6); col = tone if i == len(its) - 1 else SOFT
             ww = 150 + 638 * float(it[1]) / top; c.box(56, y - 40, 56 + max(20, ww * p), y + 40, 18, rgb(col))
             if p > .3: c.text(82, y, it[0], c.fit(it[0], 44, ww - 150), rgb(on(col), 255 * clamp((p - .3) * 3))); c.text(56 + ww - 26, y, f'{it[1]:g}' + g.get('unit', ''), 44, rgb(on(col), 255 * clamp((p - .6) * 3)), 'rm')
 
@@ -322,24 +380,155 @@ def draw(c, g, t, b, paper):
 
     elif ty == 'count':                            # one big labeled object per item named
         its = g['items'][:4]; k = len(its); size = {1: 280, 2: 260, 3: 236, 4: 190}[k]
+        if glassy() and TIER >= 2 and k > 1:           # a dashed signal travels from object to object
+            xa, xb = CW / 2 - (k - 1) / 2 * (size + (44 if k < 4 else 30)), CW / 2 + (k - 1) / 2 * (size + (44 if k < 4 else 30)); head = xa + (xb - xa) * ease((t - .5) / 1.2); x = xa + (t * 60) % 36
+            while x < head: c.line([(x, 155), (min(head, x + 18), 155)], rgb(acc, 200), 6); x += 36
         for i, it in enumerate(its):
             x = CW / 2 + (i - (k - 1) / 2) * (size + (44 if k < 4 else 30)); p = (t - pop(i, .16, 0)) / .38; c.disc(x, 155, size, cols[i % 3], it[0], p)
             if p > 0:
                 s = c.fit(it[1], 40, size + 24); wd = c.width(it[1], s) + 40
-                if not paper: c.box(x - wd / 2, 300, x + wd / 2, 364, 32, rgb('#FFFFFF'))
-                c.text(x, 332, it[1], s, rgb(INK, 255 * clamp(p)), 'mm')
+                if not paper: c.box(x - wd / 2, 300, x + wd / 2, 364, 32, rgb(CHIP))
+                c.text(x, 332, it[1], s, rgb(INK if paper else on(CHIP), 255 * clamp(p)), 'mm')
 
     elif ty == 'versus':                           # cross and check, side by side
         for x, col, ic, lab, t0 in ((250, bad, 'cross', g.get('left', ''), 0), (650, acc, 'check', g.get('right', ''), g.get('hit', .5))):
             p = (t - t0) / .38; c.disc(x, 150, 250, col, ic, p)
             if p > 0 and lab:
                 s = c.fit(lab, 46, 370); wd = c.width(lab, s) + 44
-                if not paper: c.box(x - wd / 2, 296, x + wd / 2, 366, 35, rgb('#FFFFFF'))
-                c.text(x, 331, lab, s, rgb(INK, 255 * clamp(p)), 'mm')
+                if not paper: c.box(x - wd / 2, 296, x + wd / 2, 366, 35, rgb(CHIP))
+                c.text(x, 331, lab, s, rgb(INK if paper else on(CHIP), 255 * clamp(p)), 'mm')
+
+    elif ty == 'reveal':                           # a "?" tile flips to the answer on its word
+        hit = g.get('hit', .7); ans = g.get('text', ''); sz = c.fit(ans, 96, 700, 40); tw = max(300, c.width(ans, sz) + 96); cy = 170 if g.get('kicker') else c.h / 2
+        if g.get('kicker'): q = ease(t / .3); kk = g['kicker']; ks = c.fit(kk, 44, 800); wd = c.width(kk, ks) + 48; c.box((CW - wd) / 2, 318, (CW + wd) / 2, 378, 30, rgb(CHIP if not paper else CHIP_P, 255 * q)); c.text(CW / 2, 348, kk, ks, rgb(on(CHIP if not paper else CHIP_P), 255 * q), 'mm')
+        pin = back(t / .38)
+        if t < hit + .11:                          # the question face, squashing shut
+            sx = pin * (1 - clamp((t - hit) / .11)); w = 300 * sx
+            if w > 2: c.box(CW / 2 - w / 2, cy - 150 * pin, CW / 2 + w / 2, cy + 150 * pin, THEME.get('radius', 40), rgb(CHIP if not paper else CHIP_P))
+            if sx > .5: c.text(CW / 2, cy, '?', 200 * pin, rgb(on(CHIP if not paper else CHIP_P), 255 * (sx - .5) * 2), 'mm')
+        else:                                      # the answer face, springing open
+            sx = back((t - hit - .11) / .16, 2.2); w = tw * sx
+            c.box(CW / 2 - w / 2, cy - 150, CW / 2 + w / 2, cy + 150, THEME.get('radius', 40), rgb(tone))
+            if sx > .6: c.text(CW / 2, cy, ans, sz, rgb(on(tone), 255 * clamp((sx - .6) * 3)), 'mm')
+
+    elif ty == 'blocks':                           # cubes that build to the spoken number
+        n = max(1, min(24, int(g['value']))); per = 6 if n > 12 else (4 if n > 6 else 3); s = 62 if n > 12 else 76; rows = math.ceil(n / per); span = min(1.6, .11 * n)
+        top, left, right = [tuple(int(u + (v - u) * k) for u, v in zip(rgb(tone), rgb(m))) for m, k in (('#FFFFFF', .3), (tone, 0), ('#000000', .28))]
+        x0 = 70 + (per - 1) * s * .0; base = c.h / 2 + rows * s * .36 + 40
+        for i in range(n):
+            col_, row = i % per, i // per; p = back((t - .2 - span * i / n) / .3)
+            if p <= 0: continue
+            x = x0 + col_ * s * 1.16; y = base - row * s * .92 - (1 - clamp(p)) * 46; h = s * .5 * min(1, p); P = lambda *pts: [(a * SS, b_ * SS) for a, b_ in pts]
+            c.d.polygon(P((x, y - h), (x + s / 2, y - h - s * .27), (x + s, y - h), (x + s / 2, y - h + s * .27)), fill=top)
+            c.d.polygon(P((x, y - h), (x + s / 2, y - h + s * .27), (x + s / 2, y + s * .27), (x, y)), fill=left)
+            c.d.polygon(P((x + s / 2, y - h + s * .27), (x + s, y - h), (x + s, y), (x + s / 2, y + s * .27)), fill=right)
+        lx = x0 + per * s * 1.16 + 44; now = min(n, int(n * clamp((t - .2) / span) + .999)) if t > .2 else 0; big = g.get('prefix', '') + number(float(g['value']) if now >= n else now) + (g.get('suffix', '') if now >= n else '')
+        c.text(lx, c.h / 2 - 34, big, c.fit(g.get('prefix', '') + number(float(g['value'])) + g.get('suffix', ''), 150, CW - lx - 40, 60), rgb(tone))
+        lab = g.get('label', ''); c.text(lx, c.h / 2 + 76, lab, c.fit(lab, 46, CW - lx - 30), rgb(INK, 255 * ease((t - .3) / .3)))
 
     elif ty == 'photo':                            # labeled spot for a real photo
         q = 255 * ease(t / .3); c.box(60, 10, 840, c.h - 10, 30, rgb(LINE, q)); c.disc(450, c.h / 2 - 34, 130, MUTE, 'search', t / .38)
         c.text(450, c.h / 2 + 80, g.get('label', 'PHOTO'), c.fit(g.get('label', 'PHOTO'), 38, 700), rgb(MUTE, q), 'mm')
+
+
+
+
+# ----------------------------------------------------------------------------- backdrops, shadows and other look furniture (built once, reused)
+_CACHE = {}
+
+
+def _rand(i): x = math.sin(i * 127.1 + 311.7) * 43758.5453; return x - math.floor(x)
+
+
+def _gradient(top, bot):
+    col = Image.new('RGBA', (1, H)); px = col.load(); a, b = rgb(top), rgb(bot)
+    for y in range(H): k = y / (H - 1); px[0, y] = tuple(int(a[i] + (b[i] - a[i]) * k) for i in range(3)) + (255,)
+    return col.resize((W, H))
+
+
+def _soft_disc(cx, cy, r, color, alpha, blur):
+    """A blurred disc as a full-frame layer (made at quarter size: it is soft anyway)."""
+    q = 4; lay = Image.new('L', (W // q, H // q), 0)
+    ImageDraw.Draw(lay).ellipse([(cx - r) / q, (cy - r) / q, (cx + r) / q, (cy + r) / q], fill=int(alpha))
+    lay = lay.filter(ImageFilter.GaussianBlur(blur / q)).resize((W, H), Image.BILINEAR)
+    out = Image.new('RGBA', (W, H), rgb(color)[:3] + (0,)); out.putalpha(lay); return out
+
+
+def over(im, paint):
+    """Draw see-through shapes onto im: paint(d) draws on a clear layer, which is then laid over."""
+    lay = Image.new('RGBA', im.size, (0, 0, 0, 0)); paint(ImageDraw.Draw(lay)); im.alpha_composite(lay)
+
+
+class _Lay:
+    """Stands in for an ImageDraw on a backdrop: every call goes through over()."""
+    def __init__(self, im): self.im = im
+    def __getattr__(self, name): return lambda *a, **k: over(self.im, lambda d: getattr(d, name)(*a, **k))
+
+
+def backdrop(acc):
+    """The full-screen background for this look and tier."""
+    key = ('bg', THEME['key'], TIER, acc)
+    if key in _CACHE: return _CACHE[key]
+    pat = THEME.get('bg'); im = _gradient(acc, acc) if pat == 'field' else _gradient(PAPER, THEME.get('paper2') or PAPER); d = _Lay(im)
+    if pat == 'field':                                         # Signal: a flat field of the accent color
+        if TIER >= 1: im.alpha_composite(_soft_disc(540, 420, 760, '#000000', 46, 260))
+    if pat == 'dots' and TIER >= 1:                            # Clinical Flat: a dot grid
+        def dots(dd):
+            for y in range(40, H, 48):
+                for x in range(36, W, 48): dd.ellipse([x - 3, y - 3, x + 3, y + 3], fill=rgb(INK, 34))
+        over(im, dots)
+    if pat == 'glow' and TIER >= 1:                            # Glass Lab, 3D Science: a soft centre glow
+        im.alpha_composite(_soft_disc(540, FULL_Y, 520, THEME['glow'], 235, 230))
+    if pat == 'sketch':                                        # Explainer: paper, with faint construction lines from Moderate up
+        if TIER >= 1:
+            for x in (150, 540, 930): d.line([(x, 120), (x, H - 120)], fill=rgb(INK, 11), width=2)
+            for y in (FULL_Y - 420, FULL_Y, FULL_Y + 420): d.line([(70, y), (W - 70, y)], fill=rgb(INK, 11), width=2)
+            for r in (300, 470): d.ellipse([540 - r, FULL_Y - r, 540 + r, FULL_Y + r], outline=rgb(INK, 13), width=2)
+            for x, y in ((150, FULL_Y - 420), (930, FULL_Y - 420), (150, FULL_Y + 420), (930, FULL_Y + 420)):
+                d.line([(x - 22, y), (x + 22, y)], fill=rgb(INK, 60), width=3); d.line([(x, y - 22), (x, y + 22)], fill=rgb(INK, 60), width=3)
+    if TIER >= 2:
+        if pat == 'dots':                                      # pastel depth blobs
+            im.alpha_composite(_soft_disc(210, 470, 300, TINTS[0], 60, 170)); im.alpha_composite(_soft_disc(900, 880, 340, TINTS[1] if TINTS[1] != '#FFFFFF' else acc, 54, 190))
+        if pat in ('glow', 'sketch'):                          # faint rings that frame the object
+            for r, a in ((380, 96), (520, 64), (680, 40)): d.ellipse([540 - r, FULL_Y - r, 540 + r, FULL_Y + r], outline=rgb(acc if pat == 'glow' else INK, a), width=3)
+        if pat in ('glow', 'field'):                           # vignette
+            v = Image.new('L', (W // 4, H // 4), 150); ImageDraw.Draw(v).ellipse([-60, -40, W // 4 + 60, H // 4 + 40], fill=0)
+            dark = Image.new('RGBA', (W, H), (0, 0, 0, 0)); dark.putalpha(v.filter(ImageFilter.GaussianBlur(60)).resize((W, H), Image.BILINEAR)); im.alpha_composite(dark)
+    if THEME.get('rings') and TIER >= 1:                       # 3D Science: concentric rings
+        for r in (250, 420, 600): d.ellipse([540 - r, FULL_Y - r, 540 + r, FULL_Y + r], outline=rgb(acc, 84), width=2)
+    _CACHE[key] = im; return im
+
+
+def light_paper():
+    r, g, b, _ = rgb(PAPER); return (0.299 * r + 0.587 * g + 0.114 * b) > 150
+
+
+def caption_band(im, a):
+    """On light paper the white captions need a dark band to sit on."""
+    cy = (CAP_BAND[0] + CAP_BAND[1]) / 2 - 4
+    if a > .02: over(im, lambda dd: dd.rounded_rectangle([SAFE_X[0] - 30, cy - 78, SAFE_X[1] + 30, cy + 78], 22, fill=(20, 20, 20, int(218 * a))))
+
+
+def card_shadow(w, h, r):
+    """A soft drop shadow for a card w x h (1x units), with 80 px of room all round."""
+    key = ('sh', w, h, r)
+    if key not in _CACHE:
+        m = Image.new('L', (w + 160, h + 160), 0); ImageDraw.Draw(m).rounded_rectangle([80, 96, 80 + w, 96 + h], r, fill=120 if THEME.get('mat') == 'tile' else 84)
+        sh = Image.new('RGBA', m.size, (0, 0, 0, 0)); sh.putalpha(m.filter(ImageFilter.GaussianBlur(26))); _CACHE[key] = sh
+    return _CACHE[key]
+
+
+def card_for(el, ch, acc, font_path):
+    """The card an element rides on over footage, in this look's material."""
+    card = Canvas(ch, font_path); r = THEME.get('radius', 40)
+    if glassy():
+        card.box(0, 0, CW, ch, r, rgb(CHIP, 228))
+        card.d.rounded_rectangle([1 * SS, 1 * SS, (CW - 1) * SS, (ch - 1) * SS], r * SS, outline=rgb(acc, 170), width=3 * SS)
+        if TIER >= 1: card.d.line([(60 * SS, 3 * SS), ((CW - 60) * SS, 3 * SS)], fill=(255, 255, 255, 90), width=2 * SS)      # light on the top edge
+    else:
+        card.box(0, 0, CW, ch, r, rgb(PAPER))
+        if THEME.get('mat') == 'paper' and TIER >= 1: card.d.rounded_rectangle([0, 0, CW * SS - 1, ch * SS - 1], r * SS, outline=rgb(INK, 40), width=2 * SS)
+    card.im.alpha_composite(el); return card.im
 
 
 FULL_Y = 640      # centre of a full cut-away's picture, above the captions
@@ -350,48 +539,115 @@ DECOR = [(130, 250, 'plus', 34), (950, 210, 'ring', 40), (985, 900, 'dot', 20), 
 def graphic_frames(g, brand, outdir, font_path, only=None):
     os.makedirs(outdir, exist_ok=True)
     n = int(round((g['t1'] - g['t0']) * FPS)); dur = n / FPS; mode = mode_of(g); ch = height(g); acc = brand['accent']
-    title = g.get('title') or (g.get('text') if g['type'] in ('hero', 'count', 'level', 'versus', 'photo') else None)
+    import scenes                                              # AUTO EDITOR: the special scenes (it imports this module, so not at the top)
+    if mode == 'behind':
+        for f in (range(n) if only is None else [min(n - 1, only)]): scenes.behind(g, f / FPS, dur, brand, font_path).save(os.path.join(outdir, f'{f:04d}.png'), compress_level=1)
+        return n
+    scene = scenes.pick(g) if mode == 'full' else None; night = bool(scene) and scenes.dark(g); kin = mode == 'full' and g['type'] == 'word' and TIER >= 1
+    title = g.get('title') or (g.get('text') if g['type'] in ('hero', 'count', 'level', 'versus', 'photo', 'hologram') or (scene and g['type'] == 'compare') else None)
+    if g['type'] == 'page': title = None
+    mat = THEME.get('mat'); field = THEME.get('bg') == 'field'; shadowed = TIER >= 1 or mat == 'tile'
+    head = '#FFFFFF' if night else (on(acc) if field else INK)  # the title's color on a full cut-away
+    push = (0, .035, .05)[TIER]
     for f in (range(n) if only is None else [min(n - 1, only)]):
         t = f / FPS; out = ease((t - (dur - .24)) / .2); im = Image.new('RGBA', (W, H), (0, 0, 0, 0))
         c = Canvas(ch, font_path); draw(c, g, t, brand, mode != 'over'); el = c.im
         if mode == 'over':
-            if g['type'] not in BARE:
-                card = Canvas(ch, font_path); card.box(0, 0, CW, ch, 40, rgb(PAPER)); card.box(0, 0, CW, ch, 40, rgb(PAPER)); card.im.alpha_composite(el); el = card.im
+            carded = g['type'] not in BARE
+            if carded: el = card_for(el, ch, acc, font_path)
             p = 1 if g['type'] in ('chips', 'strike', 'name', 'word') else back(t / .34, 1.1); s = FIT * (.86 + .14 * p)
             el = el.resize((int(CW * s), int(ch * s)), Image.LANCZOS); a = min(1, t / .12 + .25) * (1 - out)
             cy = TOP_Y + ch * FIT / 2 if g.get('pos') == 'top' else LOW_BOTTOM - ch * FIT / 2
             if a < 1: el.putalpha(el.getchannel('A').point(lambda v: int(v * a)))
-            im.alpha_composite(el, (int((W - el.width) / 2), int(cy - el.height / 2 + (1 - clamp(p)) * 60 + out * 40)))
+            x0, y0 = int((W - el.width) / 2), int(cy - el.height / 2 + (1 - clamp(p)) * 60 + out * 40)
+            if carded and shadowed:
+                sh = card_shadow(CW, ch, THEME.get('radius', 40)); sh = sh.resize((int(sh.width * s), int(sh.height * s)), Image.BILINEAR)
+                if a < 1: sh = sh.copy(); sh.putalpha(sh.getchannel('A').point(lambda v: int(v * a)))
+                im.alpha_composite(sh, (max(0, x0 - int(80 * s)), max(0, y0 - int(80 * s))))
+            im.alpha_composite(el, (x0, y0))
         elif mode == 'panel':
             el = el.resize((int(CW * FIT), int(ch * FIT)), Image.LANCZOS); panel_y = LOW_BOTTOM - el.height - 70
             up = ease(t / .32) * (1 - out); y0 = int(H - (H - panel_y) * up); d = ImageDraw.Draw(im)
             d.rectangle([0, y0, W, H], fill=rgb(PAPER)); d.rectangle([0, y0, W, y0 + 12], fill=rgb(acc))
+            if TIER >= 1 and y0 > 60:                          # a soft shadow where the panel meets the footage
+                for k in range(12): d.rectangle([0, y0 - 3 * (k + 1), W, y0 - 3 * k], fill=(0, 0, 0, int(46 * (1 - k / 12))))
             lay = Image.new('RGBA', (W, H), (0, 0, 0, 0))
             lay.alpha_composite(el, (int((W - el.width) / 2), min(H - 1, y0 + 70))); im.alpha_composite(lay)
+            if light_paper(): caption_band(im, clamp(up * 1.4 - .4))
             if title:
                 fs = 58
                 while fs > 30 and ImageFont.truetype(font_path, fs).getlength(title) > SAFE_W: fs -= 2
                 ty = UNDER_Y + (y0 - panel_y)
                 if ty < H: ImageDraw.Draw(im).text((W / 2, ty), title, font=ImageFont.truetype(font_path, fs), fill=rgb(INK), anchor='mm')
         else:
-            d = ImageDraw.Draw(im); d.rectangle([0, 0, W, H], fill=rgb(PAPER)); q = ease(t / .6); tint = tuple(int(u + (v - u) * .13) for u, v in zip(rgb(PAPER), rgb(acc)))
-            r = 520 * (.7 + .3 * q); d.ellipse([540 - r, FULL_Y - r, 540 + r, FULL_Y + r], fill=tint[:3] + (255,))      # flat tinted disc behind the object
-            for i, (x, y, kind, sz) in enumerate(DECOR):                       # flat shapes around the edges, popping in one after another
-                z = sz * back((t - .12 - i * .05) / .35); col = ([acc] + TINTS)[i % 3]; x, y = x + (x - 540) * .04 * ease(t / 2.5), y
-                if z <= 1: continue
-                if kind == 'dot': d.ellipse([x - z, y - z, x + z, y + z], fill=rgb(col))
-                elif kind == 'ring': d.ellipse([x - z, y - z, x + z, y + z], outline=rgb(col), width=12)
-                else: d.rounded_rectangle([x - z, y - 8, x + z, y + 8], 8, fill=rgb(col)); d.rounded_rectangle([x - 8, y - z, x + 8, y + z], 8, fill=rgb(col))
-            k = 1.5 if g['type'] in ('hero', 'level') else 1.14;      # full-screen graphics run at full scale: they need not stay inside the safe sides
-            ew = el.resize((int(CW * k), int(ch * k)), Image.LANCZOS); im.alpha_composite(ew, (int((W - ew.width) / 2), int(FULL_Y - ew.height / 2)))
+            im = (scenes.navy() if night else backdrop(acc)).copy(); d = ImageDraw.Draw(im); q = ease(t / .6)
+            if mat == 'flat' and not scene and not kin:                                  # flat tinted disc behind the object
+                tint = tuple(int(u + (v - u) * .13) for u, v in zip(rgb(PAPER), rgb(acc)))
+                r = 520 * (.7 + .3 * q); d.ellipse([540 - r, FULL_Y - r, 540 + r, FULL_Y + r], fill=tint[:3] + (255,))
+            if THEME.get('decor') and not night:               # flat shapes around the edges, popping in one after another
+                for i, (x, y, kind, sz) in enumerate(DECOR):
+                    z = sz * back((t - .12 - i * .05) / .35); col = ([acc] + TINTS)[i % 3]; x, y = x + (x - 540) * .04 * ease(t / 2.5), y
+                    if z <= 1: continue
+                    if kind == 'dot': d.ellipse([x - z, y - z, x + z, y + z], fill=rgb(col))
+                    elif kind == 'ring': d.ellipse([x - z, y - z, x + z, y + z], outline=rgb(col), width=12)
+                    else: d.rounded_rectangle([x - z, y - 8, x + z, y + 8], 8, fill=rgb(col)); d.rounded_rectangle([x - 8, y - z, x + 8, y + z], 8, fill=rgb(col))
+            if (glassy() or night) and TIER >= 1:              # slow bokeh drifting up
+                def bokeh(dd):
+                    for i in range(20):
+                        bx = 60 + _rand(i) * (W - 120); by = (H * _rand(i + 40) - t * (26 + 40 * _rand(i + 80))) % H; br = 5 + 11 * _rand(i + 120)
+                        dd.ellipse([bx - br, by - br, bx + br, by + br], fill=rgb(acc if i % 3 else TINTS[0], int(26 + 30 * _rand(i + 160))))
+                over(im, bokeh)
+            if field and TIER >= 1 and g.get('n') and not kin:  # Signal chapter card: a giant ghost numeral
+                gf = ImageFont.truetype(font_path, 900); blend_text(im, (W / 2 + 40, FULL_Y + 40), str(g['n']), gf, (0, 0, 0, 34), 'mm')
+            k = (1.5 if g['type'] in ('hero', 'level') else 1.14) * (1 + push * t / max(dur, .1))      # full-screen graphics run at full scale; higher tiers push in slowly
+            if scene or kin:                                   # a special scene paints the whole picture itself
+                if kin: scenes.kinetic(im, g, t, dur, brand, font_path, head)
+                else: scene(im, g, t, dur, brand, font_path)
+                ew = None
+            elif field or mat == 'paper':                        # the object sits on a tile (Signal) or a sheet (Explainer)
+                tile = Canvas(ch, font_path); tile.box(0, 0, CW, ch, THEME.get('radius', 26), rgb(PAPER if field else '#FFFFFF')); tile.im.alpha_composite(el); el = tile.im
+                tk = min(k, 1.0) if field else min(k, 1.06); sh = card_shadow(CW, ch, THEME.get('radius', 26)); sh = sh.resize((int(sh.width * tk), int(sh.height * tk)), Image.BILINEAR)
+                if field or TIER >= 1: im.alpha_composite(sh, (int((W - sh.width) / 2), int(FULL_Y - sh.height / 2)))
+                k = tk
+            if not (scene or kin):
+                ew = el.resize((int(CW * k), int(ch * k)), Image.LANCZOS)
+                if TIER >= 2 and g['type'] in ('hero', 'level', 'count', 'versus') and not field:      # Premium: the object turns in, then drifts
+                    pt = ease(t / .7); ew = scenes.tilt(ew, 38 * (1 - pt) + (7 * math.sin((t - .7) * .9) if pt > .98 else 0))
+                ex, ey = int((W - ew.width) / 2), int(FULL_Y - ew.height / 2)
+                if ex < 0: ew = ew.crop((-ex, 0, -ex + W, ew.height)); ex = 0
+                im.alpha_composite(ew, (ex, max(0, ey)))
+            if TIER >= 2 and not field and ew is not None:                        # HUD brackets round the object
+                d = ImageDraw.Draw(im); bw, bh = min(W - 120, ew.width + 40) / 2, ew.height / 2 + 46; L = 64 * ease((t - .2) / .4); col = rgb(acc)
+                for sx in (-1, 1):
+                    for sy in (-1, 1):
+                        px, py = 540 + sx * bw, FULL_Y + sy * bh
+                        if L > 2: d.line([(px, py), (px - sx * L, py)], fill=col, width=6); d.line([(px, py), (px, py - sy * L)], fill=col, width=6)
             if title:
                 fs = 92; a = ease((t - .12) / .3)
                 while fs > 40 and ImageFont.truetype(font_path, fs).getlength(title) > 940: fs -= 2
-                blend_text(im, (W / 2, UNDER_Y - 14 + (1 - a) * 40), title, ImageFont.truetype(font_path, fs), rgb(INK, 255 * a), 'mm')
-                u = ease((t - .35) / .4); (u > .05) and ImageDraw.Draw(im).rounded_rectangle([540 - 90 * u, UNDER_Y + 44, 540 + 90 * u, UNDER_Y + 56], 6, fill=rgb(acc))
+                tf = ImageFont.truetype(font_path, fs); tyy = UNDER_Y - 14 + (1 - a) * 40
+                if mat == 'paper' and not night and TIER == 0: scenes.marker(im, W / 2, tyy + fs * .06, tf.getlength(title) + 90, fs * 1.5, acc, ease((t - .35) / .55))      # Explainer Basic: one marker circle
+                elif mat == 'paper' and not night and a > .2:  # Explainer: a highlighter stroke behind the line
+                    tw = tf.getlength(title) * ease((t - .3) / .45); hx = 540 - tf.getlength(title) / 2 - 14; over(im, lambda dd: dd.rectangle([hx, tyy - fs * .12, hx + tw + 28, tyy + fs * .46], fill=rgb(acc, 70)))
+                blend_text(im, (W / 2, tyy), title, tf, rgb(head, 255 * a), 'mm')
+                u = ease((t - .35) / .4)
+                if u > .05 and mat != 'paper': ImageDraw.Draw(im).rounded_rectangle([540 - 90 * u, UNDER_Y + 44, 540 + 90 * u, UNDER_Y + 56], 6, fill=rgb('#FFFFFF' if field else acc))
+                if TIER >= 1 and g.get('kicker'):              # a kicker with the title, when the graphic has one of its own: "02 · STUDY"
+                    kk = '%02d · %s' % (int(g.get('n') or 1), str(g['kicker']).upper()); kf = ImageFont.truetype(font_path, 34); kx = W / 2 - (kf.getlength(kk) + 5 * (len(kk) - 1)) / 2
+                    ka = ease((t - .05) / .3); kc = rgb(head if field else MUTE, 200 * ka)
+                    for chh in kk: blend_text(im, (kx, UNDER_Y + 104), chh, kf, kc, 'lm'); kx += kf.getlength(chh) + 5      # under the title: the space above it belongs to the captions
+            if not field and not night and light_paper(): caption_band(im, ease(t / .3))
+            if field and not night and TIER >= 2 and g.get('flash') and .42 <= t < .52:       # Signal Premium: a negative flash on the biggest beat
+                im = Image.merge('RGBA', [ch_.point(lambda v: 255 - v) for ch_ in im.split()[:3]] + [im.getchannel('A')])
+            if TIER >= 2 and t < .7:                           # a light sweep on the way in
+                sw = Image.new('RGBA', (W, H), (0, 0, 0, 0)); x = -500 + (W + 1000) * ease(t / .7)
+                ImageDraw.Draw(sw).polygon([(x - 140, 0), (x + 140, 0), (x - 260, H), (x - 540, H)], fill=(255, 255, 255, 34)); im.alpha_composite(sw)
             wipe = min(ease((t + 1 / FPS) / .4), 1 - out)                                                                       # circle wipe in and out, not a hard cut
             if wipe < 1:
                 m = Image.new('L', (W // 2, H // 2), 0); rr = 1130 * wipe / 1.0; ImageDraw.Draw(m).ellipse([270 - rr, 480 - rr, 270 + rr, 480 + rr], fill=255)
                 im.putalpha(ImageChops.multiply(im.getchannel('A'), m.resize((W, H), Image.BILINEAR)))
         im.save(os.path.join(outdir, f'{f:04d}.png'), compress_level=1)
     return n
+
+
+set_look()

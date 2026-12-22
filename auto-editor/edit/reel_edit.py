@@ -53,6 +53,45 @@ def tool(name):
     return p
 
 
+def matte_tool():
+    """AUTO EDITOR: the speaker cut-out tool (edit/matte.swift, built by install.sh), or None. Without it, type cannot sit behind the speaker."""
+    for p in (os.environ.get('MATTE'), os.path.join(os.path.dirname(os.environ.get('FFMPEG') or ''), 'matte'), os.path.join(HERE, 'matte')):
+        if p and os.path.isfile(p) and os.access(p, os.X_OK): return p
+    return None
+
+
+def sound_events(gfx):
+    """AUTO EDITOR: the quiet code-made sounds that go with the graphics (Premium, and the ticks of Signal Moderate)."""
+    ev = []; paper = cl.THEME.get('mat') == 'paper'
+    for g in gfx:
+        m = cl.mode_of(g); t0 = g['t0']
+        if cl.TIER < 2:
+            ev += [(t0 + p, 'tick') for p in g['pops'] if p is not None] + ([(t0, 'tick')] if m == 'over' else []); continue
+        ev.append((t0, 'paper' if paper and m != 'behind' else 'whoosh') if m in ('full', 'panel', 'behind') else (t0, 'pop'))
+        ev += [(t0 + p, 'tick') for p in g['pops'] if p is not None]
+        if g['type'] in ('stat', 'level', 'meter', 'blocks', 'compare', 'hologram'): ev.append((t0 + .3, 'rise', -3))
+        if g['type'] == 'strike': ev.append((t0 + g.get('hit', .65), 'hit'))
+        if g['type'] == 'reveal': ev.append((t0 + g.get('hit', .7), 'flip'))
+        if m == 'behind' or (g['type'] == 'word' and m == 'full'): ev.append((t0 + .28, 'hit'))
+    return ev
+
+
+def mix_sound(ff, cut, gain, events, dur, tmp):
+    """The speech at its gain with the sounds laid under it, as one WAV (this FFmpeg build has no mixer, so it is done here)."""
+    import wave
+    import numpy as np
+    import sfx
+    sp, fx, out = (os.path.join(tmp, n) for n in ('speech.wav', 'sfx.wav', 'mix.wav'))
+    run([ff, '-v', 'error', '-y', '-i', cut, '-vn', '-ar', '48000', '-c:a', 'pcm_s16le', sp]); sfx.build(events, dur + .5, fx)
+    def read(path):
+        w = wave.open(path); ch = w.getnchannels(); a = np.frombuffer(w.readframes(w.getnframes()), dtype='<i2').reshape(-1, ch).astype(np.float32); w.close(); return a
+    a, b = read(sp) * 10 ** (gain / 20), read(fx); n, ch = a.shape; b = b[:n] if len(b) >= n else np.concatenate([b, np.zeros((n - len(b), 2), np.float32)])
+    if ch == 1: a += b.mean(1, keepdims=True)                  # the speech keeps its own channels; the sounds join the first two
+    else: a[:, :2] += b
+    m = np.clip(a, -32767, 32767).astype('<i2'); w = wave.open(out, 'wb'); w.setnchannels(ch); w.setsampwidth(2); w.setframerate(48000); w.writeframes(m.tobytes()); w.close()
+    return out
+
+
 def run(args, **kw):
     return subprocess.run(args, check=True, capture_output=True, text=True, **kw)
 
@@ -200,7 +239,8 @@ def place_graphics(spec, words, ranges):
         src = g['start'] if 'start' in g else word_time(words, g['word'], a, ranges)
         g['t0'] = snap(map_time(src, ranges)); g['t1'] = snap(g['t0'] + float(g.get('dur', 2.5)))
         if g['type'] not in cl.TYPES: sys.exit(f'unknown graphic type "{g["type"]}": use one of {", ".join(cl.TYPES)}')
-        if cl.mode_of(g) not in ('over', 'panel', 'full'): sys.exit(f'unknown mode "{g["mode"]}": use over, panel or full')
+        if cl.mode_of(g) not in ('over', 'panel', 'full', 'behind'): sys.exit(f'unknown mode "{g["mode"]}": use over, panel or full')
+        if cl.mode_of(g) == 'behind' and not matte_tool(): continue      # AUTO EDITOR: no cut-out tool on this Mac, so no type behind the speaker
         at = lambda w: snap(map_time(word_time(words, w, src, ranges), ranges)) - g['t0']
         wi = cl.TYPES[g['type']][2]
         g['pops'] = [at(it[wi]) if len(it) > wi else None for it in g.get('items', [])] if wi is not None else []
@@ -208,6 +248,9 @@ def place_graphics(spec, words, ranges):
         if g.get('hit_word'): g['hit'] = at(g['hit_word'])
         out.append(g)
     out.sort(key=lambda g: g['t0'])
+    for i, g in enumerate(out): g['n'] = i + 1                # AUTO EDITOR: its place in the edit, for kickers and chapter numbers
+    for g in out:                                              # AUTO EDITOR: the first full cut-away is the biggest beat (Signal Premium flashes on it)
+        if cl.mode_of(g) == 'full': g['flash'] = True; break
     for i, g in enumerate(out):                # fit the timing: hold 0.9 s after the last item lands (up to the max), and clear out before the next graphic
         last = max([p for p in g['pops'] if p is not None], default=None)
         if last is not None and g['t1'] - g['t0'] < last + 0.9: g['t1'] = snap(g['t0'] + min(MAX_GFX, last + 0.9))
@@ -217,7 +260,7 @@ def place_graphics(spec, words, ranges):
 
 # ----------------------------------------------------------------------------- drawing: see clinical_light.py
 def graphic_frames(g, brand, outdir, only=None):
-    return cl.graphic_frames(g, brand, outdir, find_font(brand.get('animation_font')), only)
+    return cl.graphic_frames(g, brand, outdir, find_font(brand.get('animation_font')), only)      # the look was set in main()
 
 
 def title_png(lines, brand, path, y_center):
@@ -280,7 +323,14 @@ def prepare(spec_path):
         if v and not os.path.isabs(v): spec['brand'][k] = os.path.normpath(os.path.join(base, v))
     words = load_words(spec)
     ranges = kept_ranges(words, *spec['range'], spec.get('tighten', True), spec['source'])
+    if spec.get('whole'):                                      # AUTO EDITOR: a finished reel is kept from its first frame to its last, music and all
+        ranges = [(snap(spec['range'][0]), snap(min(spec['range'][1], probe(spec['source'])['duration'])))]
     gfx = place_graphics(spec, words, ranges)
+    if spec.get('hook'):                                       # AUTO EDITOR: The Fifth Horseman. Its words carry source times; move them to output time
+        hk = spec['hook']; a0 = spec['range'][0]; dur = sum(b - a for a, b in ranges)
+        for st in hk['stacks']: st['words'] = [[w[0], snap(map_time(max(a0, float(w[1])), ranges))] for w in st['words']]
+        hk['stacks'] = [st for st in hk['stacks'] if st['words']]; hk['end'] = min(dur - .5, snap(map_time(float(hk['end']), ranges)))
+        if not hk['stacks'] or hk['end'] < 1: spec['hook'] = None
     if spec.get('format') == 'captioned' and gfx:
         sys.exit('Captioned Clips have no graphics: use format "full"')
     return spec, words, ranges, gfx
@@ -311,7 +361,15 @@ def render(spec_path):
     caps, items = cc.build_captions(words, ranges, brand.get('caption_font') and find_font(brand.get('caption_font')), int(brand.get('caption_size', 60)))
     ass = os.path.join(tmp, 'caps.ass'); write_ass(caps, [dict(g, t1=snap(g['t1'] - 5 / FPS)) for g in gfx if cl.mode_of(g) == 'full'], ass, brand)     # the paper has wiped off the caption by then
     inputs, chain, last = ['-i', cut], [], '0:v'
-    if spec.get('title'):      # AUTO EDITOR: a Full Edit may carry the on-screen title too, at the top of the safe area, clear of its graphics
+    if spec.get('hook'):       # AUTO EDITOR: the hook is typeset over the opening seconds, with the speaker cut out so the big words sit behind them
+        import hook as hk_
+        hk = spec['hook']; span = min(dur, hk['end'] + .24); fr, md, hd = (os.path.join(tmp, x) for x in ('hf', 'hm', 'hk')); os.makedirs(fr)
+        run([ff, '-v', 'error', '-y', '-i', cut, '-t', f'{span:.3f}', '-start_number', '0', os.path.join(fr, '%04d.png')]); nf = len(os.listdir(fr))
+        ok = matte_tool() and subprocess.run([matte_tool(), cut, '0', f'{nf / FPS:.4f}', md, str(FPS)], capture_output=True, text=True).returncode == 0
+        if not ok: print('  no speaker cut-out, so the hook text sits above the speaker instead of behind')
+        hk_.render(fr, md if ok else None, hk, brand, hd)
+        inputs += ['-framerate', str(FPS), '-i', os.path.join(hd, '%04d.png')]; chain.append(f'[{last}][1:v]overlay=0:0:eof_action=pass[h0]'); last = 'h0'
+    elif spec.get('title'):      # AUTO EDITOR: a Full Edit may carry the on-screen title too, at the top of the safe area, clear of its graphics
         tp = os.path.join(tmp, 'title.png')
         if fmt != 'captioned':
             title_png(spec['title'], brand, tp, cl.SAFE_Y[0] + 110); until = min(5.0, dur)
@@ -325,6 +383,15 @@ def render(spec_path):
         list(ex.map(lambda kg: graphic_frames(kg[1], brand, os.path.join(tmp, f'g{kg[0]}')), enumerate(gfx)))
     for k, g in enumerate(gfx):
         d = os.path.join(tmp, f'g{k}')
+        if cl.mode_of(g) == 'behind':                          # AUTO EDITOR: cut the speaker out of the big type, so it sits behind them
+            from PIL import Image, ImageChops
+            md = os.path.join(tmp, f'm{k}'); n = len(os.listdir(d))
+            r = subprocess.run([matte_tool(), cut, f'{g["t0"]:.4f}', f'{n / FPS:.4f}', md, str(FPS)], capture_output=True, text=True)
+            if r.returncode != 0 or len([x for x in os.listdir(md) if x.endswith('.png')]) < n:
+                print('  no speaker cut-out for the type at %.1fs, so it was left out (%s)' % (g['t0'], (r.stderr or '').strip()[:120])); continue
+            for i in range(n):
+                fp = os.path.join(d, f'{i:04d}.png'); im = Image.open(fp).convert('RGBA'); mk = Image.open(os.path.join(md, f'{i:04d}.png')).convert('L').resize(im.size)
+                im.putalpha(ImageChops.multiply(im.getchannel('A'), mk.point(lambda v: 255 - v))); im.save(fp, compress_level=1)
         idx = len([x for x in inputs if x == '-i'])
         inputs += ['-framerate', str(FPS), '-i', os.path.join(d, '%04d.png')]
         chain.append(f'[{idx}:v]format=rgba,setpts=PTS-STARTPTS+{g["t0"]:.4f}/TB[gp{k}];[{last}][gp{k}]overlay=0:0:eof_action=pass[gv{k}]'); last = f'gv{k}'
@@ -334,12 +401,16 @@ def render(spec_path):
         chain.append(f"[{last}]ass='{esc(ass)}':fontsdir='{esc(fd)}',format=yuv420p[vout]")
     else:                      # AUTO EDITOR: captions are drawn afterwards, in the client's look
         chain.append(f'[{last}]format=yuv420p[vout]')
-    chain.append(f'[0:a]volume={gain:.2f}dB[aout]')
-    run([tool('ffmpeg'), '-v', 'error', '-y'] + inputs + ['-filter_complex', ';'.join(chain), '-map', '[vout]', '-map', '[aout]',
+    events = sound_events(gfx) if spec.get('sound', True) and (cl.TIER >= 2 or (cl.TIER == 1 and cl.THEME.get('mat') == 'tile')) else []
+    if events:                                                 # AUTO EDITOR: quiet sounds under the speech
+        ai = len([x for x in inputs if x == '-i']); inputs += ['-i', mix_sound(ff, cut, gain, events, dur, tmp)]; amap = f'{ai}:a'
+    else:
+        chain.append(f'[0:a]volume={gain:.2f}dB[aout]'); amap = '[aout]'
+    run([tool('ffmpeg'), '-v', 'error', '-y'] + inputs + ['-filter_complex', ';'.join(chain), '-map', '[vout]', '-map', amap,
          '-t', f'{dur:.3f}', '-r', str(FPS), '-c:v', 'h264_videotoolbox', '-b:v', '14M', '-profile:v', 'high', '-pix_fmt', 'yuv420p',
          '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-c:a', 'aac_at', '-b:a', '192k', '-movflags', '+faststart', spec['out']])
     json.dump({'ranges': ranges, 'duration': dur, 'captions': caps, 'graphics': [{**{k: g[k] for k in ('type', 't0', 't1', 'text') if k in g}, 'mode': cl.mode_of(g)} for g in gfx],
-               'gain_db': round(gain, 2)}, open(spec['out'] + '.edit.json', 'w'), indent=1)
+               'gain_db': round(gain, 2), 'sounds': len(events), 'hook_end': (spec.get('hook') or {}).get('end')}, open(spec['out'] + '.edit.json', 'w'), indent=1)
     print(f'wrote {spec["out"]}  (gain {gain:+.1f} dB)')
     return qa(spec_path)
 
@@ -422,7 +493,7 @@ def storyboard(spec_path):
         x, y = 16 + i % per * (pw + 16), 16 + i // per * cell; sheet.paste(im.resize((pw, ph), Image.LANCZOS), (x, y))
         for j in range(0, len(lab), 34): dr.text((x, y + ph + 8 + j // 34 * 20), lab[j:j + 34], font=lf, fill='black')
     out = spec['out'] + '_storyboard.png'; os.makedirs(os.path.dirname(out) or '.', exist_ok=True); sheet.save(out)
-    print(f'storyboard: {out}\nlook: Clinical Light · Basic · {len(gfx)} graphics · {sum(b - a for a, b in ranges):.1f}s after cuts')
+    print(f'storyboard: {out}\nlook: {cl.set_look(spec.get("look"))} · {len(gfx)} graphics · {sum(b - a for a, b in ranges):.1f}s after cuts')
     dur = snap(sum(b - a for a, b in ranges)); fixes = liveliness(gfx, [g for g in gfx if cl.mode_of(g) == 'full'], dur) if spec.get('format', 'full') == 'full' and not spec.get('sparse') else []
     for p in fixes: print('  fix before showing it -', p)
     return 0
@@ -448,6 +519,9 @@ def main(argv=None):
     for c in ('storyboard', 'render', 'qa'):
         sp.add_parser(c).add_argument('spec')
     a = ap.parse_args(argv)
+    if a.cmd in ('storyboard', 'render', 'qa'):                # AUTO EDITOR: the look and tier this edit is drawn in
+        try: cl.set_look(json.load(open(a.spec)).get('look'))
+        except (OSError, ValueError): pass
     if a.cmd == 'probe':
         print(json.dumps(probe(a.media))); return 0
     if a.cmd == 'transcript':

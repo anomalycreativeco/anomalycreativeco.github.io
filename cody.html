@@ -173,6 +173,15 @@ details.gfx{border:1px solid var(--line);border-radius:9px;padding:0 11px} detai
 .cdaylist{display:flex;flex-direction:column;gap:6px}
 @media(max-width:700px){.cday{min-height:54px} .cday .tchip{font-size:0;padding:0;min-height:8px;height:8px} .cmore{display:none}}
 @media(max-width:700px){.pickv{flex:1 1 100%;max-width:none;order:9}}
+/* clipping */
+.trim{position:relative;border:1px solid var(--line);border-radius:8px;background:var(--canvas);padding:12px 14px;font-size:15px;line-height:2.1;color:#9aa3a0;user-select:none;-webkit-user-select:none}
+.trim .tw{cursor:pointer;border-radius:3px;padding:1px 0} .trim .tw.kept{color:var(--ink)} .trim .tw.now{background:var(--sage);color:var(--ink)} .trim.locked .hd{pointer-events:none;opacity:.45}
+.trim .hd{position:absolute;width:3px;padding:0;border:0;border-radius:2px;background:var(--rev);cursor:ew-resize;touch-action:none;transform:translateX(-50%)}
+.trim .hd::before{content:"";position:absolute;inset:-8px -11px} .trim .hd::after{content:"";position:absolute;left:50%;width:11px;height:11px;border-radius:50%;background:var(--rev);transform:translateX(-50%)}
+.rate{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px} .rate .total{font-size:20px;font-weight:700;line-height:1;padding:4px 9px;border-radius:8px;background:var(--soft)}
+.rate .part{font-size:13.5px;font-weight:700;white-space:nowrap} .rate .part em{font-style:normal;font-weight:500;color:var(--muted);margin-right:5px;font-size:12px}
+.rate .hi,.gr.hi{color:var(--done)} .rate .mid,.gr.mid{color:var(--rev-ink)} .rate .lo,.gr.lo{color:var(--red)} .gr{font-weight:700;font-size:12.5px}
+.trim .hd.a::after{top:-9px} .trim .hd.b::after{bottom:-9px} .trim .hd.drag,.trim .hd:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 </style>
 </head>
 <body>
@@ -200,7 +209,7 @@ details.gfx{border:1px solid var(--line);border-radius:9px;padding:0 11px} detai
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="3.0.4";
+const APP_VERSION="3.1.0";
 const P=new URLSearchParams(location.search);
 const ON_LOCALHOST=location.hostname==="localhost"||location.hostname==="127.0.0.1";
 const HELPER=ON_LOCALHOST&&location.port==="8772"?location.origin:"http://localhost:8772";     // the runner on the studio Mac
@@ -224,7 +233,9 @@ const icon=d=>`<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24
 let ME="", CLIENTS=[], BRANDS=[], JOBS=[], FEED=[], RUNNER=null, QUEUE=null, HELP=false, api=null, LISTING=null;
 let ROUTE={view:"home"}, SEL={}, TICK={}, CUR=localStorage.getItem("codyVideo")||"", HC=localStorage.getItem("codyHomeClient")||"", RULES=null;
 
-const LOOKS=[["clinical-flat","Clinical Flat"],["explainer","Explainer"],["signal","Signal"],["glass-lab","Glass Lab"],["3d-science","3D Science"]];
+const LOOKS=[["clinical-flat","Clinical Flat"],["explainer","Explainer"],["signal","Signal"],["glass-lab","Glass Lab"],["3d-science","3D Science"],["fifth-horseman","The Fifth Horseman"]];
+const HOOK_LOOK="fifth-horseman";   // hook text over the opening seconds; its "variant" is a type pairing and it has no tiers
+const variantsOf=look=>look===HOOK_LOOK?[["signature","Signature"],["elegant","Elegant"],["bold","Bold"],["clean","Clean"]]:[["light","Light"],["dark","Dark"]];
 const TIERS=[["basic","Basic"],["moderate","Moderate"],["premium","Premium"]];
 const lookName=k=>(LOOKS.find(l=>l[0]===k)||[k,k])[1];
 const BRAND0={accent:"#3A86FF",warning:"#F2994A",title1:"#FFFFFF",title2:"#3A86FF",background:"#000000",titleFont:"Inter Tight Bold",animationFont:"Inter Tight Bold",look:"clinical-flat",variant:"light",tier:"basic",titleOn:false,favor:"",avoid:"",titleStyle:"howto",defaultFormat:"full",clipLength:"40-65"};
@@ -289,7 +300,7 @@ function demoApi(){
   put(BRANDS_COL+"/demo-clinic",{accent:"#2A9D8F",warning:"#E76F51",title2:"#2A9D8F",favor:"One named topic, one mechanism, one fix",avoid:"Business and mindset talk",hooks:"Open on the mistake, then name the fix."});
   put(BRANDS_COL+"/demo-builder",{accent:"#C9A24A",warning:"#D0631E",title2:"#C9A24A",titleOn:true,defaultFormat:"captioned"});
   put("autoEditSettings/rules",{hooks:"The first line names the topic. No greetings."});
-  put(RUNNER_DOC,{at:t,version:"3.0.0",state:"idle",mode:"demo",mac:"Studio M3 (pretend)",connections:{claude:true,frameio:true,slack:true,hub:true},looks:["clinical-flat/light/basic"],fonts:["Inter Tight Bold","Avenir Next Heavy","Futura Bold"]});
+  put(RUNNER_DOC,{at:t,version:"3.1.0",state:"idle",mode:"demo",mac:"Studio M3 (pretend)",connections:{claude:true,frameio:true,slack:true,hub:true},looks:["clinical-flat","glass-lab","3d-science","signal","explainer"].flatMap(l=>["light","dark"].flatMap(v=>["basic","moderate","premium"].map(t=>l+"/"+v+"/"+t))).concat(["signature","elegant","bold","clean"].flatMap(v=>["basic","moderate","premium"].map(t=>"fifth-horseman/"+v+"/"+t))),fonts:["Inter Tight Bold","Avenir Next Heavy","Futura Bold"]});
   const req={format:"full",clips:6,minLength:40,maxLength:65,look:"clinical-flat",variant:"light",tier:"basic"};
   const vid=(id,client,name,status,more)=>put(JOBS_COL+"/"+id,{kind:"video",client,name,status,progress:1,by:"demo@anomalycreativestudio.com",createdAt:t-3*day,request:req,source:{kind:"frameio"},...more});
   const clip=(id,client,video,n,title,status,more)=>{ const one=title.join(" ");
@@ -308,6 +319,8 @@ function demoApi(){
   clip("c4","demo-clinic","v1",4,["Seven Hours","Every Night"],"edit-check",done(1,{kindOf:"velocity"}));
   clip("c5","demo-clinic","v1",5,["How to nap","without ruining tonight"],"review",done(1,{editOk:true}));
   clip("c6","demo-clinic","v1",6,["How to wake up","without the snooze button"],"suggested",{});
+  clip("c9","demo-clinic","v1",7,["How to track sleep","without a wearable"],"skipped",{below:true,range:[20,58],pick:{from:17,to:61},seconds:38});
+  clip("c10","demo-clinic","v1",8,["Why Naps Feel","So Good"],"skipped",{below:true,range:[96,131],pick:{from:93,to:134},seconds:35,kindOf:"velocity"});
   clip("c7","demo-builder","v2",1,["What A Punch List","Really Is"],"approved",done(1,{editOk:true,approvedBy:"demo@anomalycreativestudio.com",approvedAt:t-20*min,output:{name:"What A Punch List Really Is_full edit.mp4",duration:42.0}}));
   clip("c8","demo-builder","v2",2,["Framing Day","Explained"],"delivered",done(2,{editOk:true,approvedBy:"demo@anomalycreativestudio.com",approvedAt:t-50*min,deliveredAt:t-40*min,output:{name:"Framing Day Explained_full edit.mp4",duration:39.5,url:"https://next.frame.io/"}}));
   [5,6,4,7,9,8,8,10].forEach((n,w)=>{ for(let i=0;i<n;i++) put(JOBS_COL+"/old"+w+"_"+i,{kind:"clip",client:i%3?"demo-clinic":"demo-builder",video:"old",title:["Earlier clip"],status:"delivered",deliveredAt:t-(7-w)*7*day-i*3600000-3600000,createdAt:t-(7-w)*7*day-2*day,cost:0.1,seconds:45}); });
@@ -333,7 +346,7 @@ function demoApi(){
           if(d==="list"){ j.status="listed"; j.account="demo"; j.files=/youtu|vimeo/.test((j.folders||[""])[0])?[{id:j.folders[0],name:"Podcast episode 12.mp4",where:"YouTube · 48 min",link:j.folders[0]}]:["Interview A-cam.mov","Founder story.mp4","Office hours Q&A.mp4"].map((name,i)=>({id:"f"+i,name,size:(i+2)*4e8,where:"Demo project / RAW"})); }
           else if(d==="video"){ j.status="done"; j.cost=0.03; j.info={w:1080,h:1920,duration:900};
             if(r.captionOnly){ j.clips=1; j.captionOnly=true; clip("n"+(n++),j.client,next.id,1,[base(j.name),""],"review",{format:"short",editOk:true,ver:1,request:{},titles:[],hook:"",why:"",createdAt:now(),output:{name:base(j.name)+"_captioned.mp4",duration:38}}); }
-            else { j.clips=r.clips||1; for(let i=1;i<=j.clips;i++) clip("n"+(n++),j.client,next.id,i,[["How to start a project","without the delays"],["Fifteen Minutes","That Save Days"],["How to write a brief","without the rework"]][(i-1)%3],"suggested",{createdAt:now()+i,request:r}); } }
+            else { j.clips=r.allGood?7:r.clips||1; for(let i=1;i<=j.clips;i++) clip("n"+(n++),j.client,next.id,i,[["How to start a project","without the delays"],["Fifteen Minutes","That Save Days"],["How to write a brief","without the rework"]][(i-1)%3],"suggested",{createdAt:now()+i,request:r}); } }
           else if(d==="pick") j.status="suggested";
           else if(d==="strip"){ j.status="picked"; j.strippedAt=now(); }
           else if(d==="preview"){ j.status=j.ver?"edit-check":"picked"; j.pv={key:(r.format&&r.format!=="full"?"captioned":"full/"+[r.look,r.variant,r.tier].join("/"))+(r.format!=="full"||j.showTitle?"/t":""),at:now(),seconds:6.4}; }
@@ -429,8 +442,9 @@ const BLANK={
 
 /* ───────── animated look previews ─────────
    Tyler Stienessen's canvas previews from the Edit Desk, unchanged apart from the wrapper: a short loop of a
-   look at a tier, drawn in the client's own accent color, warning color and font. Only Clinical Flat (light
-   and dark) and Glass Lab have one. A canvas says what to draw with data-look, data-tier, data-accent,
+   look at a tier, drawn in the client's own accent color, warning color and font. Clinical Flat (light and
+   dark) and Glass Lab share draw(); 3D Science, Signal and Explainer each have their own function below it,
+   ported from his demo pages (edit-desk-kit/styles/source) at a third of their 1080x1920. A canvas says what to draw with data-look, data-tier, data-accent,
    data-warn and data-font, and startLooks() keeps every one on the page moving. */
 const LOOKANIM=(()=>{
 const TIERS=["basic","moderate","premium"];
@@ -444,8 +458,11 @@ const SCHEMES = {
   'clinical-flat':      { bg: ['#F5F7FB', '#F5F7FB'], ink: '#14213D', obj: A => [A, '#2EC4B6', '#FFB703'], mat: 'flat', dots: 'rgba(20,33,61,.12)' },
   'clinical-flat-dark': { bg: ['#222222', '#222222'], ink: '#FFFFFF', obj: A => ['#FFFFFF', A, '#E6E6E6'], mat: 'flat', dots: 'rgba(255,255,255,.10)' },
   'glass-lab':          { bg: ['#071822', '#0A1B22'], ink: '#FFFFFF', obj: A => [A, '#78C1D4', '#FFFFFF'], mat: 'glass', glow: '#1E4E64' },
+  '3d-science': { draw: science }, 'signal': { draw: signal }, 'explainer': { draw: explainer },   // these draw themselves
+  'fifth-horseman': { draw: horseman },   // hook text; its "tier" is the type pairing
 };
 function draw(ctx, lookId, tier, time, b) {
+  if (SCHEMES[lookId] && SCHEMES[lookId].draw) return SCHEMES[lookId].draw(ctx, tier, time, b);
   const W = 360, H = 640, S = SCHEMES[lookId], A = b.colors.accent || '#8A8A8A', WARN = b.colors.warning;
   const F = fam(b.fonts.animation), CAPF = fam(b.fonts.caption);
   const P = TIERS.indexOf(tier);            // 0 Basic, 1 Moderate, 2 Premium
@@ -580,6 +597,228 @@ function draw(ctx, lookId, tier, time, b) {
   if (P === 2 && S.mat !== 'flat') { const vg = ctx.createRadialGradient(W / 2, H / 2, H * .25, W / 2, H / 2, H * .7); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.55)'); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H); }
   ctx.restore();
 }
+
+// ---- 3D Science, Signal, Explainer: shared bits ----
+const pr = (t, a, d) => clamp((t - a) / d), mix = (a, b, p) => a + (b - a) * p;
+const io = p => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+const MONO = 'ui-monospace,"SF Mono",Menlo,monospace', CAPTION = 'captions stay white here';
+const onCol = c => lum(c) > .45 ? '#141414' : '#FFFFFF';
+const TILES = [['brain', 'BRAIN', .82], ['heart', 'HEART', .74], ['muscle', 'MUSCLE', .9]], CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+function setup(ctx, tier, time, b) {
+  const t = time % 5.2; ctx.save(); ctx.clearRect(0, 0, 360, 640); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  return { P: TIERS.indexOf(tier), t, out: clamp((t - 4.6) / .5), A: b.colors.accent || '#8A8A8A', WARN: b.colors.warning, F: fam(b.fonts.animation), CAPF: fam(b.fonts.caption) };
+}
+function finish(ctx, CAPF, al, band) {   // the sample caption every tile shares: white at 57%, on an ink band when it sits over paper
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = al; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `19px ${CAPF}`;
+  if (band) { const w = ctx.measureText(CAPTION).width + 24; ctx.fillStyle = 'rgba(20,20,20,.85)'; round(ctx, 180 - w / 2, 349, w, 32, 7); ctx.fill(); }
+  ctx.fillStyle = '#FFFFFF'; ctx.shadowColor = 'rgba(0,0,0,.85)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2; ctx.fillText(CAPTION, 180, 365); ctx.restore();
+}
+function fit(ctx, s, px, F, max) { ctx.font = `700 ${px}px ${F}`; const m = ctx.measureText(s).width; if (m > max) ctx.font = `700 ${px * max / m}px ${F}`; }
+function text(ctx, s, x, y, px, F, col, max = 328) { fit(ctx, s, px, F, max); ctx.fillStyle = col; ctx.fillText(s, x, y); }
+function mono(ctx, s, x, y, px, col, sp = px * .16, wt = '') { ctx.font = `${wt}${px}px ${MONO}`; ctx.fillStyle = col; spaced(ctx, s, x, y, sp); }
+function pulse(ctx, x, y, r, col, t, t0, al) { const p = (t - t0) / .8; if (p <= 0 || p >= 1) return; ctx.globalAlpha = al * (1 - p) * .9; ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, r * (.8 + p * .7), 0, 7); ctx.stroke(); }
+function icon(ctx, path, x, y, s, col) { ctx.save(); ctx.translate(x - s / 2, y - s / 2); ctx.scale(s / 100, s / 100); ctx.lineWidth = 7; ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = col; ctx.stroke(path); ctx.restore(); }
+let GEO = null;
+function geo() {   // made once: the stand-in speaker, the tile icons (Tyler's paths) and the point-cloud brain
+  if (GEO) return GEO; let sd = 11; const R = () => (sd = (sd * 9301 + 49297) % 233280) / 233280, pts = [], fold = [];
+  while (pts.length + fold.length < 3300) { const x = R() * 2 - 1, y = R() * 2 - 1;
+    const cer = ((x + .05) ** 2) / .8 + ((y + .1) ** 2) / .42 < 1 && y < .42 - .25 * (x + .05) ** 2, cbl = ((x - .5) ** 2) / .07 + ((y - .42) ** 2) / .035 < 1, stem = Math.abs(x - .22 + (y - .4) * .3) < .07 && y > .3 && y < .85;
+    if (!(cer || cbl || stem)) continue;
+    const f = cer ? Math.abs(Math.sin(9 * Math.atan2(y + .1, x + .05) + 11 * Math.hypot(x + .05, y + .1))) > .86 : cbl && Math.abs(Math.sin(y * 60)) > .8; (f ? fold : pts).push(x, y, R() * 2 - 1); }
+  return GEO = { pts: new Float32Array(pts), fold: new Float32Array(fold),
+    sp: new Path2D('M540 640 c-120 0 -190 100 -190 230 c0 110 60 190 110 230 c-10 40 -20 60 -60 80 c-160 50 -300 120 -330 260 l-20 500 h980 l-20 -500 c-30 -140 -170 -210 -330 -260 c-40 -20 -50 -40 -60 -80 c50 -40 110 -120 110 -230 c0 -130 -70 -230 -190 -230z'),
+    brain: new Path2D('M50 22c-6-9-23-7-25 5-11 2-15 15-8 23-7 8-3 21 8 23 2 11 17 15 25 6M50 22c6-9 23-7 25 5 11 2 15 15 8 23 7 8 3 21-8 23-2 11-17 15-25 6M50 22v57M33 44c6 0 10 4 10 10M67 44c-6 0-10 4-10 10'),
+    heart: new Path2D('M50 82 L19 51 A18 18 0 0 1 50 26 A18 18 0 0 1 81 51 Z'), muscle: new Path2D('M14 40v20M26 30v40M74 30v40M86 40v20M26 50h48'), bolt: new Path2D('M56 10 L26 56 H48 L42 90 L74 42 H52 Z') };
+}
+
+// ---- 3D Science: glass gauge tubes on deep teal, liquid in its meaning color (cyan good; amber then the client's warning for risk, white if none) ----
+function tube(ctx, w, h, lv, col, A, glow) {   // centered on the origin: rim in the accent, fresnel edge, specular streak at upper left
+  const x0 = -w / 2, y0 = -h / 2, r = w / 2, m = w * .08, lh = (h - 2 * m) * lv, ly = h / 2 - m - lh;
+  ctx.save(); ctx.shadowColor = rgba(A, .55); ctx.shadowBlur = glow; ctx.fillStyle = 'rgba(255,255,255,.05)'; round(ctx, x0, y0, w, h, r); ctx.fill(); ctx.shadowBlur = 0;
+  ctx.save(); round(ctx, x0 + m, y0 + m, w - 2 * m, h - 2 * m, r - m); ctx.clip();
+  const g = ctx.createLinearGradient(0, ly, 0, h / 2); g.addColorStop(0, col); g.addColorStop(1, rgba(col, .55)); ctx.fillStyle = g; ctx.fillRect(x0, ly, w, lh + m);
+  ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fillRect(x0, ly, w, 1.5); ctx.restore();
+  ctx.lineWidth = 3; ctx.strokeStyle = rgba(A, .2); round(ctx, x0 + 2, y0 + 2, w - 4, h - 4, r - 2); ctx.stroke();
+  ctx.lineWidth = 1.2; ctx.strokeStyle = rgba(A, .9); round(ctx, x0, y0, w, h, r); ctx.stroke();
+  const sg = ctx.createLinearGradient(x0 + w * .15, 0, x0 + w * .36, 0); sg.addColorStop(0, 'rgba(255,255,255,.4)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = sg; round(ctx, x0 + w * .15, y0 + h * .06, w * .21, h * .7, w * .1); ctx.fill(); ctx.restore();
+}
+function science(ctx, tier, time, b) {
+  const W = 360, H = 640, cx = 180, cy = 200, { P, t, out, A, WARN, F, CAPF } = setup(ctx, tier, time, b), al = 1 - out;
+  const CY = '#6CC6F2', RISK = WARN ? ['#FFB547', WARN] : ['#FFFFFF', '#FFFFFF'], TD = 2.8;   // TD: the drain starts (Moderate+)
+  const lvCol = lv => t < TD || lv > .55 ? CY : RISK[lv > .32 ? 0 : 1], drain = (lv, k) => mix(lv, .2, io(pr(t, TD + k * .1, 1.2)));
+  ctx.fillStyle = '#06161F'; ctx.fillRect(0, 0, W, H);
+  if (P) {   // center glow, faint rings, bokeh drifting up
+    let g = ctx.createRadialGradient(cx, 224, 0, cx, 224, 450); g.addColorStop(0, '#0D2A36'); g.addColorStop(.7, '#06161F'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    g = ctx.createRadialGradient(cx, 213, 0, cx, 213, 190); g.addColorStop(0, rgba('#1D4A5E', .9)); g.addColorStop(1, rgba('#1D4A5E', 0)); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.lineWidth = 1; [100, 143, 187].forEach((r, k) => { ctx.strokeStyle = rgba(A, .16 - k * .035); ctx.beginPath(); ctx.arc(cx, cy, r * (1 + .02 * Math.sin(time * 2 + k)), 0, 7); ctx.stroke(); });
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < (P === 2 ? 34 : 22); i++) { const y = (rand(i + 50) * H - time * (7 + rand(i + 9) * 13)) % H;
+      ctx.fillStyle = rgba(i % 2 ? CY : A, .07 + rand(i + 7) * .12); ctx.beginPath(); ctx.arc(rand(i) * W, y < 0 ? y + H : y, 1.5 + rand(i + 3) * 4, 0, 7); ctx.fill(); }
+    ctx.globalCompositeOperation = 'source-over';
+    const s = 1 + .035 * io(t / 4.6); ctx.translate(cx, cy); ctx.scale(s, s); ctx.translate(-cx, -cy);   // slow push-in
+  }
+  let lvTag = .72;
+  if (P < 2) {   // one tube: filled already at Basic, fills on the number then drains at Moderate
+    const s = backOut(pr(t, .1, .45)), lv = P ? drain(mix(.08, .82, io(pr(t, .5, 1.2))), 0) : .72; lvTag = lv;
+    if (s > 0) { ctx.save(); ctx.translate(cx, cy); ctx.scale(s, s); ctx.globalAlpha = al * clamp(s * 2.5); tube(ctx, 73, 213, lv, lvCol(lv), A, P ? 18 : 6); ctx.restore(); }
+  } else {       // a row of three rises from depth, turns slowly, fills in sequence, then the cascade
+    const th = Math.sin(time * .9) * .5 * easeOut(pr(t, 1, 1));
+    TILES.forEach(([, lab, top], k) => {
+      const kk = easeOut(pr(t, .1 + k * .16, .6)), w = .9 + k * .4, lv = drain(mix(.08, top, io(pr(t, w, .7))), k), x = cx + (k - 1) * 80 * Math.cos(th); if (k === 1) lvTag = lv;
+      if (kk <= 0) return;
+      const s = mix(.55, 1, kk) * (1 + Math.sin(th) * (k - 1) * .12);
+      ctx.save(); ctx.translate(x, cy + (1 - kk) * 170); ctx.rotate((1 - kk) * (k - 1) * .35); ctx.scale(s, s); ctx.globalAlpha = al * clamp(kk * 2); tube(ctx, 50, 200, lv, lvCol(lv), A, 16); ctx.restore();
+      ctx.globalAlpha = al * pr(t, w, .25); mono(ctx, lab, x, 82, 9, CY); pulse(ctx, x, cy, 40, CY, t, w + .5, al);
+    });
+    for (let i = 0; i < 3; i++) pulse(ctx, cx, cy, 110, RISK[i ? 1 : 0], t, TD + .7 + i * .25, al);
+  }
+  if (P) { ctx.globalAlpha = al * pr(t, .5, .3);   // live data tag
+    mono(ctx, t > TD ? (lvTag > .32 ? 'LEVEL ' : 'LOW ') + Math.round(lvTag * 100) : 'OPTIMAL ' + (7 * easeOut(pr(t, P === 2 ? .9 : .5, 1.2))).toFixed(1) + ' H', cx, 329, 10, lvCol(lvTag)); }
+  const sw = P ? pr(t, TD, .25) : 0, k1 = easeOut(pr(t, .15, .4)) * (1 - sw), k2 = P ? easeOut(pr(t, TD + .25, .35)) : 0;   // mono kicker + one sentence-case line, below the captions
+  const title = (k, kick, line) => { if (k <= 0) return; ctx.globalAlpha = al * k; if (P) mono(ctx, kick, cx, 443 + (1 - k) * 7, 10, '#7FA0AE'); text(ctx, line, cx, P ? 470 : 457, P ? 21 : 25, F, '#FFFFFF'); };
+  title(k1, P === 2 ? '02 · SYSTEMS' : '01 · SLEEP', P === 2 ? 'Brain, heart and muscle reset' : 'Seven hours, every night'); title(k2, '03 · CUT SHORT', 'Everything runs low');
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
+  if (P === 2) { const vg = ctx.createRadialGradient(cx, 288, 190, cx, 288, 470); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.6)'); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H); }
+  finish(ctx, CAPF, al, false);
+}
+
+// ---- Signal: solid tiles and bars riding over footage (a code-drawn stand-in speaker, as in the demo) ----
+function card(ctx, x, y, w, h, bg, s, sx, a) {   // leaves the tile's transform on for its contents: the caller restores
+  ctx.save(); ctx.globalAlpha = a; ctx.translate(x, y); ctx.scale(s * sx, s); ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 17; ctx.shadowOffsetY = 8;
+  ctx.fillStyle = bg; round(ctx, -w / 2, -h / 2, w, h, 9); ctx.fill(); ctx.shadowColor = 'transparent';
+}
+function bar(ctx, s, F, t, a, b, bg, fg, al) {   // label bar: clip-wipes in from the left, just above the captions
+  if (t < a || t > b) return; fit(ctx, s, 19, F, 290); const w = ctx.measureText(s).width + 22;
+  ctx.save(); ctx.globalAlpha = al; ctx.beginPath(); ctx.rect(180 - w / 2, 277, w * easeOut(pr(t, a, .28)), 32); ctx.clip(); ctx.fillStyle = bg; ctx.fillRect(180 - w / 2, 277, w, 32); ctx.fillStyle = fg; ctx.fillText(s, 180, 294); ctx.restore();
+}
+/* The Fifth Horseman: the opening words typeset as they are said, the big word behind the speaker. */
+function horseman(ctx, pairing, time, b) {
+  const W = 360, H = 640, A = b.colors.accent || '#8A8A8A', LOOP = 5.2, t = time % LOOP, out = clamp((t - 4.7) / .4);
+  const SER = '"Playfair Display","Bodoni 72",Didot,Georgia,serif', SAN = 'Montserrat,"DM Sans","Avenir Next",sans-serif';
+  const HEL = '"Helvetica Neue","Inter Tight",Inter,Arial,sans-serif';
+  const P = { signature: { big: `italic 700 46px ${HEL}`, small: `italic 300 30px ${HEL}`, up: false }, elegant: { big: `400 62px ${SER}`, small: `italic 700 20px ${SER}`, up: false }, bold: { big: `900 50px ${SAN}`, small: `italic 600 22px ${SER}`, up: true }, clean: { big: `700 48px ${SAN}`, small: `300 18px ${SAN}`, up: true } }[pairing] || {};
+  const z = 1 + .05 * clamp(t / 4.6) + (t > 2.3 && t < 4.6 ? .07 * easeOut((t - 2.3) / .1) : 0);
+  ctx.save(); ctx.clearRect(0, 0, W, H); ctx.translate(W / 2, 230); ctx.scale(z, z); ctx.translate(-W / 2, -230);
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#8FA9BF'); g.addColorStop(.55, '#C9B8A4'); g.addColorStop(1, '#6E6558'); ctx.fillStyle = g; ctx.fillRect(-20, -20, W + 40, H + 40);
+  const who = () => { ctx.fillStyle = '#2B2A30'; ctx.beginPath(); ctx.ellipse(W / 2, 205, 40, 50, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.moveTo(W / 2 - 118, H + 20); ctx.quadraticCurveTo(W / 2 - 120, 285, W / 2 - 30, 262); ctx.lineTo(W / 2 + 30, 262); ctx.quadraticCurveTo(W / 2 + 120, 285, W / 2 + 118, H + 20); ctx.fill(); };
+  const word = (s, font, x, y, col, at) => { const p = easeOut((t - at) / .28); if (p <= 0) return; ctx.font = font; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.globalAlpha = p * (1 - out); ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 10 + 14 * (1 - p); ctx.shadowOffsetY = 2; ctx.fillStyle = col; ctx.fillText(s, x, y + 8 * (1 - p)); ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; ctx.globalAlpha = 1; };
+  const first = t < 2.3, big = first ? 'Everybody' : 'Winter', up = s => P.up ? s.toUpperCase() : s;
+  word(up(big), P.big, W / 2, 196, first ? '#FFFFFF' : A, first ? .25 : 2.75);          // the big word, behind the speaker
+  who();
+  if (first) word('asks me', P.small, W / 2, 228, '#FFFFFF', .8); else { word('what', P.small, W / 2 - 60, 150, '#FFFFFF', 2.4); word('is like', P.small, W / 2 + 40, 226, '#FFFFFF', 3.3); }
+  ctx.restore(); ctx.save(); ctx.globalAlpha = 1 - out; ctx.font = `600 13px ${SAN}`; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillText('then the usual captions', W / 2, H * .72); ctx.restore();
+}
+function signal(ctx, tier, time, b) {
+  const W = 360, H = 640, cx = 180, ty = 121, { P, t, out, A, WARN, F, CAPF } = setup(ctx, tier, time, b), G = geo(), al = 1 - out;
+  const SIG = WARN || '#FFFFFF', INK = '#141414', fgS = lum(SIG) > .2 ? INK : '#FFFFFF';   // no warning color: the strike is white, never an invented red
+  const T0 = P ? 1.95 : .7, DT = P ? .16 : .35, TS = P ? 2.9 : 2.5, TL = TS + .4, TM = TL + .3, TB = P ? TM + .45 : TL + .25;   // tiles, stagger, strike, leave, "?" tile, answer
+  let g = ctx.createRadialGradient(216, 192, 0, 216, 192, 470); g.addColorStop(0, '#6B6660'); g.addColorStop(.45, '#3B3835'); g.addColorStop(1, '#1C1B1A'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  if (P === 2) { const a = t < 1 ? .2 : TB, k = easeOut(pr(t, a, .5)), x = t < 1 ? 1 - pr(t, .85, .15) : al;   // big type behind the speaker: the number, then the answer
+    if (k > 0 && x > 0) { const s = 1 + .04 * pr(t, a, 2.5); ctx.save(); ctx.globalAlpha = k * x; ctx.translate(cx, 213 + (1 - k) * 40); ctx.scale(s, s); ctx.shadowColor = rgba(A, .8); ctx.shadowBlur = 20; text(ctx, t < 1 ? 'SEVEN' : 'LOW', 0, 0, 83, F, '#FFFFFF', 316); ctx.restore(); } }
+  ctx.save(); ctx.translate(0, Math.sin(time * 1.7) * 1.3); ctx.scale(1 / 3, 1 / 3); g = ctx.createRadialGradient(430, 1000, 0, 430, 1000, 950); g.addColorStop(0, '#4A4643'); g.addColorStop(1, '#211F1E');
+  ctx.fillStyle = g; ctx.fill(G.sp); ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,236,210,.35)'; ctx.stroke(G.sp); ctx.restore();
+  g = ctx.createRadialGradient(cx, 288, 190, cx, 288, 470); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.55)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  if (P === 2) {   // block count in the lower band: seven cubes build, then fall away on the strike
+    for (let i = 0; i < 7; i++) { const a = .3 + i * .08, p = backOut(pr(t, a, .3)), q = pr(t, TS + i * .05, .5); if (t < a || q >= 1) continue;
+      ctx.save(); ctx.globalAlpha = al * (1 - q); ctx.translate(65 + i * 35.3, 505 - (1 - p) * 87 + q * q * 150); ctx.rotate(q * (i % 2 ? .8 : -.8));
+      ctx.fillStyle = rgba(A, .55); ctx.beginPath(); ctx.moveTo(15, -15); ctx.lineTo(20, -19); ctx.lineTo(20, 11); ctx.lineTo(15, 15); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.beginPath(); ctx.moveTo(-15, -15); ctx.lineTo(-10, -19); ctx.lineTo(20, -19); ctx.lineTo(15, -15); ctx.fill();
+      ctx.fillStyle = A; ctx.fillRect(-15, -15, 30, 30); ctx.lineWidth = .7; ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.strokeRect(-15, -15, 30, 30); ctx.restore(); }
+    if (t > .9 && t < TS) { ctx.globalAlpha = al; mono(ctx, '7 HOURS · 7 BLOCKS', cx, 540, 10, '#FFFFFF'); }
+  }
+  const lift = pr(t, TL, .3), dim = pr(t, TS + .15, .2);
+  if (lift < 1) {   // count row: one tile per item, then the strike
+    TILES.forEach(([ic, lab], k) => { const p = backOut(pr(t, T0 + k * DT, .38)); if (p <= 0) return;
+      card(ctx, cx + (k - 1) * 78, ty - lift * 27, 70, 75, '#F4F1EC', (.6 + .4 * p) * mix(1, .85, lift), 1, al * clamp(p * 2.5) * (1 - easeOut(lift)));
+      icon(ctx, G[ic], 0, -9, 35, A); mono(ctx, lab, 0, 24, 7.5, INK, 1.2, '700 ');
+      if (dim) { ctx.fillStyle = `rgba(0,0,0,${.55 * dim})`; round(ctx, -35, -37.5, 70, 75, 9); ctx.fill(); } ctx.restore(); });
+    const sk = easeOut(pr(t, TS + .05, .26));
+    if (sk > 0) { ctx.save(); ctx.globalAlpha = al * (1 - lift); ctx.translate(50, ty + 9 - lift * 27); ctx.rotate(-.07); ctx.shadowColor = rgba(SIG, .6); ctx.shadowBlur = 7; ctx.fillStyle = SIG; ctx.fillRect(0, -2.7, 260 * sk, 5.4); ctx.restore(); }
+  }
+  if (P) {
+    const p = backOut(pr(t, TM, .38));   // the "?" tile flips to the answer
+    if (p > 0) { const f = t - TB, sq = f < 0 ? 1 : f < .11 ? 1 - f / .11 : backOut(pr(f, .11, .16)), fg = fgS;
+      card(ctx, cx, ty, 77, 82, SIG, .6 + .4 * p, Math.max(.02, sq), al * clamp(p * 2.5));
+      if (f < .11) text(ctx, '?', 0, 2, 50, F, fg); else { icon(ctx, G.bolt, 0, -8, 37, fg); mono(ctx, 'LOW', 0, 27, 8, fg, 1.3, '700 '); } ctx.restore(); }
+    if (t >= 1 && t < 1.9) {   // chapter card: full accent field, giant ghost numeral, white pill that flips in
+      ctx.globalAlpha = 1; ctx.fillStyle = A; ctx.fillRect(0, 0, W, H); text(ctx, '3', cx, 310, 300, F, 'rgba(0,0,0,.18)');
+      fit(ctx, 'THREE SYSTEMS', 21, F, 250); const w = ctx.measureText('THREE SYSTEMS').width + 32, s = backOut(pr(t, 1.05, .3));
+      if (s > 0) { ctx.save(); ctx.translate(cx, 300); ctx.scale(1, s); ctx.fillStyle = '#FFFFFF'; round(ctx, -w / 2, -19, w, 38, 19); ctx.fill(); ctx.fillStyle = INK; ctx.fillText('THREE SYSTEMS', 0, 1); ctx.restore(); } }
+  }
+  bar(ctx, '7 HOURS OF SLEEP', F, t, .15, P ? 1 : 2, A, onCol(A), al); bar(ctx, 'EVERYTHING RUNS LOW', F, t, TB, 9, P ? '#FFFFFF' : SIG, P ? INK : fgS, al);
+  if (P === 2 && t >= TS && t < TS + .1) { ctx.globalCompositeOperation = 'difference'; ctx.globalAlpha = 1; ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over'; }   // negative flash
+  finish(ctx, CAPF, al, false);
+}
+
+// ---- Explainer: warm paper with a huge headline and a marker ellipse; Premium mixes families (hologram, document, kinetic type) ----
+function explainer(ctx, tier, time, b) {
+  const W = 360, H = 640, cx = 180, { P, t, out, A, WARN, F, CAPF } = setup(ctx, tier, time, b), al = 1 - out, MK = WARN || A, SIG = WARN || '#FFFFFF';   // marks: warning, else accent
+  if (P < 2) {
+    let g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#F2F1EE'); g.addColorStop(1, '#E9E7E2'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    g = ctx.createRadialGradient(50, 30, 0, 50, 30, 330); g.addColorStop(0, 'rgba(255,255,255,.7)'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(0,0,0,.05)'; for (let i = 0; i < 90; i++) ctx.fillRect(rand(i) * W, rand(i + 200) * H, 1, 1);   // grain
+    if (P) {   // slow push, faint technical sketch lines
+      const s = 1 + .05 * io(t / 4.6); ctx.translate(cx, 233); ctx.scale(s, s); ctx.translate(-cx, -233);
+      ctx.save(); ctx.globalAlpha = .35; ctx.strokeStyle = ctx.fillStyle = '#6B6B6B'; ctx.lineWidth = .8; ctx.setLineDash([1.5, 3.5]); ctx.beginPath();
+      [100, 600].forEach(y => { ctx.moveTo(0, y); ctx.lineTo(W, y); }); [47, 313].forEach(x => { ctx.moveTo(x, 0); ctx.lineTo(x, H); }); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.arc(47, 100, 4, 0, 7); ctx.moveTo(317, 600); ctx.arc(313, 600, 4, 0, 7); [[277, 420], [87, 330], [330, 300]].forEach(([x, y]) => { ctx.moveTo(x - 4, y); ctx.lineTo(x + 4, y); ctx.moveTo(x, y - 4); ctx.lineTo(x, y + 4); }); ctx.stroke();
+      ctx.textAlign = 'left'; ctx.font = `7px ${MONO}`; ctx.fillText('XZ / X4', 53, 93); ctx.restore();
+    }
+    const dp = pr(t, .05, .45), p0 = backOut(dp);   // the object drops in on a white sheet, as the renderer draws it when the studio has no prop photo for it
+    if (dp > 0) { const s = mix(1.15, 1, p0); ctx.save(); ctx.globalAlpha = al; ctx.translate(187, 187 - (1 - p0) * 47); ctx.rotate(-.14); ctx.scale(s, s);
+      ctx.shadowColor = `rgba(0,0,0,${P ? .22 : 0})`; ctx.shadowBlur = 18; ctx.shadowOffsetY = 10; ctx.fillStyle = 'rgba(255,255,255,.6)'; round(ctx, -70, -93, 140, 186, 6); ctx.fill(); ctx.shadowColor = 'transparent';
+      ctx.fillStyle = '#FFFFFF'; round(ctx, -70, -93, 140, 186, 6); ctx.fill(); ctx.lineWidth = 9; ctx.lineCap = 'round'; ctx.strokeStyle = A; ctx.beginPath(); ctx.arc(0, 6, 44, 0, 7); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(0, 6); ctx.lineTo(17, 17); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, -38); ctx.lineTo(0, -56); ctx.moveTo(-13, -58); ctx.lineTo(13, -58); ctx.stroke(); ctx.restore(); }
+    const hp = easeOut(pr(t, .5, .35)), HC = lum(A) < .26 ? A : '#1A1A1A';   // accent headline when it reads on paper, else ink over an accent highlighter swatch
+    if (hp > 0) { ctx.globalAlpha = al * hp; ctx.font = `700 58px ${F}`; const hw = measureSpaced(ctx, '7 HOURS', -1.5), x0 = cx - hw / 2 - (1 - hp) * 20, w7 = ctx.measureText('7').width;
+      if (HC !== A) { ctx.fillStyle = A; ctx.fillRect(x0 + w7 + 10, 459, hw - w7 - 8, 20); }
+      ctx.fillStyle = HC; spaced(ctx, '7 HOURS', x0, 457, -1.5, 'left');
+      const mp = io(pr(t, 1, .45));   // marker ellipse draws on around the number
+      if (mp > 0) { ctx.globalAlpha = al; ctx.strokeStyle = MK; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.beginPath();
+        for (let i = 0, n = Math.ceil(44 * mp); i <= n; i++) { const a = -1.9 + i / 44 * 6.9, r = 1 + i / 44 * .12, x = x0 + w7 / 2 + Math.cos(a) * (w7 / 2 + 8) * r, y = 455 + Math.sin(a) * 31 * r; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke(); } }
+    if (P) {   // dictionary block, then a pill tag
+      const d = pr(t, 1.6, .4);
+      if (d > 0) { ctx.globalAlpha = al * d; ctx.textAlign = 'left'; ctx.fillStyle = '#1A1A1A'; ctx.font = `700 12px ${F}`; ctx.fillText('Sleep debt', 40, 510); const bw = ctx.measureText('Sleep debt ').width; ctx.font = `12px ${F}`;
+        ['– the gap between the sleep', 'your body needs and the sleep', 'it actually gets.'].forEach((l, i) => ctx.fillText(l, i ? 40 : 40 + bw, 510 + i * 16)); ctx.textAlign = 'center'; }
+      const pp = backOut(pr(t, 2.6, .38));
+      if (pp > 0) { ctx.save(); ctx.globalAlpha = al * clamp(pp * 2.5); ctx.translate(cx, 576); ctx.scale(.7 + .3 * pp, .7 + .3 * pp); fit(ctx, 'RESET OVERNIGHT', 12, F, 250); const w = ctx.measureText('RESET OVERNIGHT').width + 22;
+        ctx.fillStyle = A; round(ctx, -w / 2, -12, w, 24, 12); ctx.fill(); ctx.fillStyle = onCol(A); ctx.fillText('RESET OVERNIGHT', 0, .5); ctx.restore(); }
+    }
+    return finish(ctx, CAPF, al, true);
+  }
+  if (t < 1.7) {   // A. hologram science: point-cloud brain on deep navy, scanlines, HUD corners, counter
+    const g = ctx.createRadialGradient(cx, 256, 0, cx, 256, 450); g.addColorStop(0, '#0D3354'); g.addColorStop(.7, '#020810'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    const G = geo(), rot = Math.sin(t * .6) * .25, c = Math.cos(rot), s = Math.sin(rot) * .35, lim = (t + .75) / .4 - 1;
+    for (let j = 0; j < 2; j++) { const q = j ? G.fold : G.pts, d = j ? 2 : 1.5; ctx.fillStyle = j ? rgba(A, .95) : 'rgba(159,212,255,.5)';
+      for (let i = 0; i < q.length; i += 3) if (q[i + 1] < lim) ctx.fillRect(cx + (q[i] * c - q[i + 2] * s) * 120, 200 + q[i + 1] * 127, d, d); }
+    ctx.fillStyle = 'rgba(255,255,255,.04)'; for (let y = 0; y < H; y += 3) ctx.fillRect(0, y, W, 1);
+    const k = easeOut(pr(t, .1, .5)), hw = 143 * mix(1.25, 1, k), hh = 127 * mix(1.25, 1, k); ctx.globalAlpha = k; ctx.strokeStyle = rgba(A, .9); ctx.lineWidth = 1.4;
+    CORNERS.forEach(([dx, dy]) => { ctx.beginPath(); ctx.moveTo(cx + dx * hw, 200 + dy * (hh - 15)); ctx.lineTo(cx + dx * hw, 200 + dy * hh); ctx.lineTo(cx + dx * (hw - 15), 200 + dy * hh); ctx.stroke(); });
+    ctx.globalAlpha = 1; ctx.shadowColor = A; ctx.shadowBlur = 7; mono(ctx, 'DEEP REPAIR · ' + (7 * easeOut(pr(t, .1, 1.3))).toFixed(1) + ' H', cx, 447, 12, '#FFFFFF'); ctx.shadowBlur = 0;
+  } else if (t < 3.55) {   // B. documents: a page tilted back with a glowing edge and a highlighter sweep on the key line
+    const g = ctx.createLinearGradient(0, 0, 120, H); g.addColorStop(0, '#20242B'); g.addColorStop(1, '#0E1014'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    const p = easeOut(pr(t, 1.7, .6)), hp = easeOut(pr(t, 2.2, .35)), key = 'Brain, heart and muscle each reset';
+    ctx.save(); ctx.translate(cx, 185 + (1 - p) * 100); ctx.rotate(mix(-.21, -.07, p)); ctx.scale(1, Math.cos(mix(.7, .24, p)));
+    ctx.shadowColor = rgba(A, .5); ctx.shadowBlur = 22; ctx.fillStyle = '#FBFAF7'; round(ctx, -113, -127, 226, 254, 3); ctx.fill(); ctx.shadowBlur = 0; ctx.lineWidth = .8; ctx.strokeStyle = rgba(A, .6); ctx.stroke();
+    ctx.textAlign = 'left'; ctx.font = `6px ${MONO}`; ctx.fillStyle = '#888888'; ctx.fillText('EXAMPLE PAGE', -95, -106);
+    ctx.font = `700 14px ${F}`; ctx.fillStyle = '#111111'; ctx.fillText('What one night of sleep', -95, -86); ctx.fillText('does for the body', -95, -69);
+    ctx.fillStyle = 'rgba(51,51,51,.25)'; [[-44, 190], [-35, 190], [-26, 150], [30, 190], [39, 110]].forEach(([y, w]) => ctx.fillRect(-95, y, w, 3.5));
+    ctx.fillStyle = rgba(MK, .45); ctx.fillRect(-98, -8, io(pr(t, 2.4, .6)) * 196, 16); fit(ctx, key, 10, F, 190); ctx.fillStyle = '#333333'; ctx.fillText(key, -95, 0); ctx.restore();
+    ctx.globalAlpha = hp; text(ctx, 'THREE SYSTEMS', cx - (1 - hp) * 20, 467, 37, F, '#FFFFFF');
+  }
+  if (t >= 1.7 && t < 1.85) { ctx.globalAlpha = 1 - pr(t, 1.7, .15); ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H); }   // white flash between A and B
+  if (t >= 3.3) {   // C. kinetic type: slides over B; one huge word streaks in with speed lines and a color split on the hit
+    const sl = (1 - easeOut(pr(t, 3.3, .25))) * W, p = easeOut(pr(t, 3.35, .35)), sp = (1 - p) * 13 + (t > 4 && t < 4.15 ? 4.7 : .8);
+    ctx.save(); ctx.translate(sl, 0); ctx.globalAlpha = 1; ctx.fillStyle = '#0B0B0D'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = al;
+    ctx.fillStyle = 'rgba(255,255,255,.25)'; for (let i = 0; i < 14; i++) ctx.fillRect(400 - ((t - 3.3) * (533 + i * 30)) % 800, 127 + i * 15.3, 100 + (i * 46) % 167, 1);
+    mono(ctx, 'ENERGY · FOCUS · MOOD', cx, 447, 11, `rgba(187,187,187,${pr(t, 3.8, .3)})`);
+    ctx.translate(cx + (1 - p) * 233, 213); ctx.transform(1, 0, -(1 - p) * .36, 1, 0, 0); fit(ctx, 'LOW', 100, F, 300);
+    ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = rgba(A, .75); ctx.fillText('LOW', sp, 0); ctx.fillStyle = rgba(SIG, .6); ctx.fillText('LOW', -sp, 0); ctx.globalCompositeOperation = 'source-over';
+    ctx.shadowColor = rgba(SIG, .8); ctx.shadowBlur = 20; ctx.fillStyle = t > 4 ? SIG : '#FFFFFF'; ctx.fillText('LOW', 0, 0); ctx.restore();
+  }
+  finish(ctx, CAPF, al, false);
+}
 function lum(hex) { const h = hex.replace('#', ''); const c = [0, 2, 4].map(i => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; }
 function round(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
 function measureSpaced(ctx, s, sp) { return [...s].reduce((w, ch) => w + ctx.measureText(ch).width + sp, -sp); }
@@ -645,11 +884,11 @@ function homeWire(){
 }
 
 /* ───────── ingest ───────── */
-let RUNMSG="", IMSG=["",false], LINK="", FOUND=[], LOCALS=[], FORM={client:localStorage.getItem("codyClient")||"general",clips:3,length:"",shorts:false,notes:""};
+let RUNMSG="", IMSG=["",false], LINK="", FOUND=[], LOCALS=[], FORM={client:localStorage.getItem("codyClient")||"general",clips:0,length:"",shorts:false,notes:""};
 function ingestNewHtml(){
   const list=[...CLIENTS].sort((a,b)=>a.id==="general"?-1:b.id==="general"?1:(a.name||"").localeCompare(b.name||""));
   if(!list.some(c=>c.id===FORM.client)) FORM.client=(list[0]||{}).id||"general";
-  const b=brandOf(FORM.client), len=FORM.length||b.clipLength, n=FOUND.filter(f=>f.on).length+LOCALS.length, up=macUp();
+  const b=brandOf(FORM.client), len=FORM.length||(FORM.clips?b.clipLength:"30-75"), n=FOUND.filter(f=>f.on).length+LOCALS.length, up=macUp();
   return `<div class="cols top"><section class="pn grow1"><div class="ph">Bring footage in</div><div class="pb">
       <button class="drop${HELP||DEMO?"":" off"}" id="iDrop">Drop videos here<br><span class="mu">at the studio Mac</span></button><input type="file" id="iPick" accept="video/mp4,video/quicktime,.mp4,.mov,.m4v" multiple hidden>
       <label class="mu" for="iLink">${HELP||DEMO?"Or paste a link":"Paste a link"}</label><input class="in" id="iLink" value="${esc(LINK)}" placeholder="Paste a video or folder link">
@@ -660,8 +899,8 @@ function ingestNewHtml(){
       <span class="mu">Client</span><div class="chips" id="iClients">${list.map(c=>`<button class="cl${c.id===FORM.client?" on":""}" data-id="${esc(c.id)}">${esc(c.name||c.id)}</button>`).join("")}</div>
       ${FOUND.length||LOCALS.length?`<div class="files">${FOUND.map((f,i)=>`<label><input type="checkbox" data-i="${i}"${f.on?" checked":""}>${th(f,true)}<span>${esc(f.name)}<em>${esc(f.where||"")}</em></span><small>${f.size?Math.round(f.size/1e6)+" MB":""}</small></label>`).join("")}${LOCALS.map(f=>`<label><input type="checkbox" checked disabled>${th(null,true)}<span>${esc(f.file)}<em>Dropped on the studio Mac</em></span></label>`).join("")}</div>`:`<div class="mu">No videos added yet.</div>`}
       <label class="check"><input type="checkbox" id="iShorts"${FORM.shorts?" checked":""}>These are finished shorts. Captions only.</label>
-      ${FORM.shorts?`<div class="mu">Each video skips Clips and Edit, gets ${esc(clientOf(FORM.client).name)}'s captions, and waits on the Caption page for a check.</div>`:`<div class="grid2"><label class="fl"><span class="mu">Clips per video, up to</span><select class="in" id="iClips">${[1,2,3,4,5,6,8,10,12].map(x=>`<option${x==FORM.clips?" selected":""}>${x}</option>`).join("")}</select></label>
-        <label class="fl"><span class="mu">Length of each</span><select class="in" id="iLength">${[["20-40","20 to 40 seconds"],["40-65","45 to 60 seconds"],["60-90","60 to 90 seconds"]].map(([k,t])=>`<option value="${k}"${k===len?" selected":""}>${t}</option>`).join("")}</select></label></div>
+      ${FORM.shorts?`<div class="mu">Each video skips Clips and Edit, gets ${esc(clientOf(FORM.client).name)}'s captions, and waits on the Caption page for a check.</div>`:`<div class="grid2"><label class="fl"><span class="mu">Clips per video, up to</span><select class="in" id="iClips">${[0,1,2,3,4,5,6,8,10,12].map(x=>`<option value="${x}"${x==FORM.clips?" selected":""}>${x||"As many as are good"}</option>`).join("")}</select></label>
+        <label class="fl"><span class="mu">Length of each</span><select class="in" id="iLength">${[["20-40","20 to 40 seconds"],["30-75","30 to 75 seconds"],["40-65","45 to 60 seconds"],["60-90","60 to 90 seconds"]].map(([k,t])=>`<option value="${k}"${k===len?" selected":""}>${t}</option>`).join("")}</select></label></div>
       <label class="fl"><span class="mu">Notes for this batch</span><input class="in" id="iNotes" value="${esc(FORM.notes)}" placeholder="Must include, avoid, a hook to look for"></label>`}
       <div class="row end"><span class="msg">${esc(RUNMSG)}</span><button class="btn go" id="iRun"${n?"":" disabled"}>${n?(FORM.shorts?"Caption ":"Start ")+n+(FORM.shorts?" short":" video")+(n===1?"":"s"):"Start"}</button></div></div></section></div>`;
 }
@@ -670,7 +909,7 @@ function ingestNewWire(){
   $("#iClients").onclick=e=>{ const b=e.target.closest("button"); if(b){ FORM.client=b.dataset.id; FORM.length=""; localStorage.setItem("codyClient",FORM.client); draw(true); } };
   $("#iLink").oninput=e=>{ LINK=e.target.value; };
   $("#iShorts").onchange=e=>{ FORM.shorts=e.target.checked; draw(true); };
-  if($("#iClips")){ $("#iClips").onchange=e=>{ FORM.clips=+e.target.value; }; $("#iLength").onchange=e=>{ FORM.length=e.target.value; }; $("#iNotes").oninput=e=>{ FORM.notes=e.target.value; }; }
+  if($("#iClips")){ $("#iClips").onchange=e=>{ FORM.clips=+e.target.value; draw(true); }; $("#iLength").onchange=e=>{ FORM.length=e.target.value; }; $("#iNotes").oninput=e=>{ FORM.notes=e.target.value; }; }
   const files=$(".files"); if(files) files.onchange=e=>{ const i=e.target.dataset.i; if(i!=null){ FOUND[+i].on=e.target.checked; draw(true); } };
   $("#iFind").onclick=async()=>{ const link=LINK.trim(); if(!/^https?:\/\//.test(link)) return say("Paste a link first.",true);
     say("Looking on the studio Mac…"); LISTING="pending";
@@ -686,8 +925,8 @@ function ingestNewWire(){
   ["dragenter","dragover"].forEach(t=>drop.addEventListener(t,e=>{ e.preventDefault(); drop.classList.add("over"); }));
   drop.addEventListener("dragleave",()=>drop.classList.remove("over"));
   drop.addEventListener("drop",e=>{ e.preventDefault(); drop.classList.remove("over"); take(e.dataTransfer.files); });
-  $("#iRun").onclick=async()=>{ const b=brandOf(FORM.client), [lo,hi]=(FORM.length||b.clipLength).split("-").map(Number);
-    const request=FORM.shorts?{captionOnly:true}:{clips:FORM.clips,minLength:lo,maxLength:hi,look:b.look,variant:b.variant,tier:b.tier,notes:FORM.notes.trim()};
+  $("#iRun").onclick=async()=>{ const b=brandOf(FORM.client), [lo,hi]=(FORM.length||(FORM.clips?b.clipLength:"30-75")).split("-").map(Number);
+    const request=FORM.shorts?{captionOnly:true}:{clips:FORM.clips||12,allGood:!FORM.clips,minLength:lo,maxLength:hi,look:b.look,variant:b.variant,tier:b.tier,notes:FORM.notes.trim()};
     const mk={kind:"video",client:FORM.client,status:"queued",progress:0,by:ME,request}; let k=0, first="";
     for(const f of FOUND.filter(f=>f.on)){ const id=await api.add(JOBS_COL,{...mk,name:f.name,createdAt:now()+(k++),source:f.link?{kind:"link",url:f.link}:{kind:"frameio",account:f.account,fileId:f.id,folder:f.folder||""}}); first=first||id; }
     for(const f of LOCALS){ const id=await api.add(JOBS_COL,{...mk,name:f.file,createdAt:now()+(k++),source:{kind:"local",batch:f.batch,file:f.file}}); first=first||id; }
@@ -754,21 +993,23 @@ function clipsHtml(v,list,c){
   list=list.filter(x=>!isShort(x));
   if(!list.length) return BLANK.clips(v.captionOnly?"This is a finished short. It goes straight to Caption.":v.status==="done"?"No clips were picked from this video.":"Clips show up here once the video has been listened to.");
   if(!list.includes(c)) c=list.find(x=>x.status==="suggested")||list[0];
-  const dur=(v.info&&v.info.duration)||Math.max(60,...list.map(x=>x.range[1])), open=list.filter(x=>x.status==="suggested").length, P=c.pick||{from:c.range[0],to:c.range[1]};
-  const busy=c.status==="queued"||WORKING.includes(c.status);
+  const dur=(v.info&&v.info.duration)||Math.max(60,...list.map(x=>x.range[1])), open=list.filter(x=>x.status==="suggested").length, P=c.pick||{from:c.range[0],to:c.range[1]}, T=trimOf(c), W=vidWords(v,dur);
+  const busy=c.status==="queued"||WORKING.includes(c.status), low=x=>x.below&&x.status==="skipped", row=x=>`<div class="it sel${x.id===c.id?" on":""}" data-clip="${x.id}">${th(x)}<button class="plain" data-a="pick"><b>${esc(titleOf(x))}</b><span class="mu">${clock(x.range[0])} to ${clock(x.range[1])}</span>${gradeOf(x)?`<span class="gr ${gTone(gradeOf(x).total)}">${gradeOf(x).total.toFixed(1)}</span>`:""}<span class="st ${x.status==="suggested"?"need":x.status==="skipped"?"":"ok"}">${x.status==="suggested"?"Approve or skip":x.status==="skipped"?(x.below?"":"Skipped"):pageOf(x)==="clips"?esc(stateLine(x)):"Approved"}</span>${pageOf(x)==="clips"?bar(x):""}</button></div>`;
   return `<section class="pn"><div class="ph row">The long-form video · ${clock(dur)}<span class="spacer"></span>${open>1?`<button class="link" id="cAll">Approve all ${open}</button>`:""}</div><div class="pb"><div class="longbar" role="img" aria-label="The whole video as a bar, with the picked moments marked">${list.map(x=>`<i class="${x.status==="skipped"?"off":""}${x.id===c.id?" on":""}" style="left:${Math.min(98.8,x.range[0]/dur*100).toFixed(2)}%;width:${Math.max(1.2,Math.min(100-x.range[0]/dur*100,(x.range[1]-x.range[0])/dur*100)).toFixed(2)}%">${x.n}</i>`).join("")}</div>
       <div class="ticks mu">${[0,.25,.5,.75,1].map(f=>`<span>${clock(dur*f)}</span>`).join("")}</div></div></section>
-    <div class="cols top"><section class="pn list"><div class="ph">Picked moments</div><div class="pb">${list.map(x=>`<div class="it sel${x.id===c.id?" on":""}" data-clip="${x.id}">${th(x)}<button class="plain" data-a="pick"><b>${esc(titleOf(x))}</b><span class="mu">${clock(x.range[0])} to ${clock(x.range[1])}</span><span class="st ${x.status==="suggested"?"need":x.status==="skipped"?"":"ok"}">${x.status==="suggested"?"Approve or skip":x.status==="skipped"?"Skipped":pageOf(x)==="clips"?esc(stateLine(x)):"Approved"}</span>${pageOf(x)==="clips"?bar(x):""}</button></div>`).join("")}</div></section>
+    <div class="cols top"><section class="pn list"><div class="ph">Picked moments</div><div class="pb">${list.filter(x=>!low(x)).map(row).join("")||`<div class="mu">Nothing reached the bar in this video.</div>`}</div>${list.some(low)?`<div class="ph">Below the bar</div><div class="pb">${list.filter(low).map(row).join("")}</div>`:""}</section>
     <section class="view wide" data-clip="${c.id}">${mon(c,"pick","Clip "+c.n+" · with 3 seconds either side")}
       <div class="row" style="justify-content:center"><button class="btn" data-play="all">Play the clip</button><button class="btn" data-play="start">Play the start</button><button class="btn" data-play="end">Play the end</button></div></section>
     <section class="pn grow2" data-clip="${c.id}"><div class="ph">Clip ${c.n} · why it was picked</div><div class="pb">
-      <div class="chips">${c.kindOf?`<span class="tg">${c.kindOf==="velocity"?"Quotable moment":"Teaches one thing"}</span>`:""}<span class="tg">${clock(c.range[0])} to ${clock(c.range[1])}</span></div>
+      <div class="chips">${c.kindOf?`<span class="tg">${c.kindOf==="velocity"?"Quotable moment":"Teaches one thing"}</span>`:""}<span class="tg">${clock(c.range[0])} to ${clock(c.range[1])}</span><span class="tg" id="cLen">${(T.b-T.a).toFixed(1)} seconds</span></div>
+      ${gradeHtml(c)}
       ${c.hook?`<div class="quote">“${esc(c.hook)}”</div>`:""}<div class="mu big">${esc(c.why||"")}</div>
-      <div class="grid2"><label class="fl"><span class="mu">Start (seconds into the long-form)</span><span class="row nowrap"><button class="btn sm" data-nudge="cA" data-by="-0.5" aria-label="Start half a second earlier">−</button><input class="in" id="cA" type="number" step="0.1" value="${c.range[0]}"><button class="btn sm" data-nudge="cA" data-by="0.5" aria-label="Start half a second later">+</button></span></label>
-        <label class="fl"><span class="mu">End</span><span class="row nowrap"><button class="btn sm" data-nudge="cB" data-by="-0.5" aria-label="End half a second earlier">−</button><input class="in" id="cB" type="number" step="0.1" value="${c.range[1]}"><button class="btn sm" data-nudge="cB" data-by="0.5" aria-label="End half a second later">+</button></span></label></div>
+      ${trimHtml(c,W,T,busy||c.status==="skipped")}
+      <div class="grid2"><label class="fl"><span class="mu">Start (seconds into the long-form)</span><span class="row nowrap"><button class="btn sm" data-nudge="cA" data-by="-0.5" aria-label="Start half a second earlier">−</button><input class="in" id="cA" type="number" step="0.1" value="${T.a}"><button class="btn sm" data-nudge="cA" data-by="0.5" aria-label="Start half a second later">+</button></span></label>
+        <label class="fl"><span class="mu">End</span><span class="row nowrap"><button class="btn sm" data-nudge="cB" data-by="-0.5" aria-label="End half a second earlier">−</button><input class="in" id="cB" type="number" step="0.1" value="${T.b}"><button class="btn sm" data-nudge="cB" data-by="0.5" aria-label="End half a second later">+</button></span></label></div>
       <div class="mu">The player holds ${clock(P.from)} to ${clock(P.to)}. Move a time further than that and save it to get a new copy to watch.</div>
       ${c.status==="failed"?`<div class="msg err">${esc(c.error||"")}</div>`:""}
-      <div class="row end">${failBtn(c)}${c.status==="skipped"?`<button class="btn" data-a="unskip">Bring it back</button>`:busy?"":`<button class="btn" data-a="skip">Skip this clip</button><button class="btn" data-a="savecut" id="cSave" disabled>${c.status==="suggested"?"Save the new times":"Save and cut it again"}</button>`}${c.status==="suggested"?`<button class="btn go" data-a="approveclip">Approve clip</button>`:""}</div>
+      <div class="row end">${failBtn(c)}${c.status==="skipped"?`<button class="btn${c.below?" go":""}" data-a="unskip">${c.below?"Rescue this clip":"Bring it back"}</button>`:busy?"":`<button class="btn" data-a="skip">Skip this clip</button><button class="btn" data-a="savecut" id="cSave" disabled>${c.status==="suggested"?"Save the new times":"Save and cut it again"}</button>`}${c.status==="suggested"?`<button class="btn go" data-a="approveclip">Approve clip</button>`:""}</div>
       ${!busy&&pageOf(c)!=="clips"?`<div class="mu">Approved. Changing its times cuts it again and sends it back to the start of Edit.</div>`:""}</div></section></div>`;
 }
 function clipTimes(){ const a=+$("#cA").value, b=+$("#cB").value; return b>a?{range:[+a.toFixed(2),+b.toFixed(2)],seconds:+(b-a).toFixed(1)}:{}; }
@@ -776,14 +1017,49 @@ function clipsWire(v,list,c){
   list=list.filter(x=>!isShort(x)); if(!list.length) return; if(!list.includes(c)) c=list.find(x=>x.status==="suggested")||list[0];
   const vid=$("#pane video"), P=c.pick||{from:c.range[0]}, A=()=>(+$("#cA").value||c.range[0])-P.from, B=()=>(+$("#cB").value||c.range[1])-P.from; let stop=0;
   if(vid){ vid.addEventListener("loadedmetadata",()=>{ vid.currentTime=Math.max(0,A()); });
-    vid.addEventListener("timeupdate",()=>{ if(stop&&vid.currentTime>=stop){ vid.pause(); stop=0; } }); }
+    vid.addEventListener("timeupdate",()=>{ if(stop&&vid.currentTime>=stop){ vid.pause(); stop=0; } if(trim) trim.now(vid.currentTime+P.from); }); }
   $("#pane").querySelectorAll("[data-play]").forEach(b=>b.onclick=()=>{ if(!vid) return; const k=b.dataset.play, a=Math.max(0,A()), e=B();
     vid.currentTime=k==="end"?Math.max(a,e-3):a; stop=k==="start"?Math.min(e,a+3):e; vid.play().catch(()=>{}); });
-  const dirty=()=>{ const s=$("#cSave"); if(s) s.disabled=+$("#cA").value===c.range[0]&&+$("#cB").value===c.range[1]; };
-  $("#cA").oninput=$("#cB").oninput=dirty;
-  $("#pane").querySelectorAll("[data-nudge]").forEach(b=>b.onclick=()=>{ const i=$("#"+b.dataset.nudge); i.value=Math.max(0,+(+i.value+ +b.dataset.by).toFixed(2)); dirty(); });
+  const T=trimOf(c), dirty=()=>{ const s=$("#cSave"), a=+$("#cA").value, b=+$("#cB").value; if(s) s.disabled=a===c.range[0]&&b===c.range[1]; if($("#cLen")&&b>a) $("#cLen").textContent=(b-a).toFixed(1)+" seconds"; };
+  const trim=trimWire(c,(VW[v.id]||{}).words,T,dirty,t=>{ if(!vid||t<P.from||t>(P.to||1e9)) return; stop=0; vid.currentTime=Math.max(0,t-P.from); vid.play().catch(()=>{}); });
+  const typed=()=>{ const a=+$("#cA").value, b=+$("#cB").value; if(a>=0) T.a=a; if(b>0) T.b=b; if(trim) trim.typed(); dirty(); };
+  $("#cA").oninput=$("#cB").oninput=typed; dirty();
+  $("#pane").querySelectorAll("[data-nudge]").forEach(b=>b.onclick=()=>{ const i=$("#"+b.dataset.nudge); i.value=Math.max(0,+(+i.value+ +b.dataset.by).toFixed(2)); typed(); });
   if($("#cAll")) $("#cAll").onclick=()=>list.filter(x=>x.status==="suggested").forEach(x=>upd(x.id,{status:"queued",todo:"strip",progress:0}));
 }
+/* Grades: how the picker scored the moment, out of 10. */
+const GPARTS=[["opening","Hook"],["payoff","Payoff"],["alone","Stands alone"],["idea","One idea"],["feeling","Feeling"]], gTone=v=>v>=8?"hi":v>=7?"":v>=6?"mid":"lo";
+function gradeOf(c){ if(c.score&&c.score.total!=null) return c.score; if(!DEMO||c.format==="short") return null; const n=c.n||1, s={opening:6+n%4,payoff:7+(n+1)%3,alone:8+n%2,idea:6+(n+2)%4,feeling:5+n%5}; if(c.below){ s.opening=5; s.alone=6; } s.total=+((s.opening+s.payoff+s.alone+Math.max(s.idea,s.feeling))/4).toFixed(1); return s; }
+function gradeHtml(c){ const s=gradeOf(c); return s?`<div class="rate"><span class="total ${gTone(s.total)}">${s.total.toFixed(1)}</span>${GPARTS.map(([k,l])=>`<span class="part ${gTone(s[k])}"><em>${l}</em>${s[k]??"–"}</span>`).join("")}</div>`:""; }
+/* The words around the clip, with a marker to drag at each end. A marker always sits between two words, which is where the cut can go. */
+let VW={}, TRIM={};
+function trimOf(c){ const k=c.range.join(); if(!TRIM[c.id]||TRIM[c.id].k!==k) TRIM[c.id]={k,a:c.range[0],b:c.range[1]}; return TRIM[c.id]; }
+function vidWords(v,dur){ const k=v.id; if(VW[k]) return VW[k].words; VW[k]={words:null};
+  const again=()=>{ if(ROUTE.view!=="clips"||CUR!==k) return; LASTKEY=""; draw(); if(LASTKEY==="") setTimeout(again,1500); };
+  api.get(JOBS_COL+"/"+k+"/data/words").then(w=>{ let ws=(w&&w.words)||[];
+    if(DEMO&&!ws.length){ const say="Most people think sleep is the first thing to cut. It is not. Your melatonin drops, and everything runs low. So protect your seven hours. Here is how I do it. I stop screens an hour before bed. I keep the room cold and dark. And I wake up at the same time every day.".split(" "); let t=0.4; for(let i=0;t<dur;i++){ const x=say[i%say.length]; ws.push({w:x,s:+t.toFixed(2),e:+(t+0.3).toFixed(2)}); t+=/[.!?]$/.test(x)?0.9:0.36; } }
+    VW[k].words=ws.map(x=>({w:x.w,s:+x.s,e:+x.e})); }).catch(()=>{ VW[k].words=[]; }).then(again);
+  return null; }
+function trimHtml(c,W,T,locked){ if(!W) return `<div class="trim mu">Loading the words</div>`; if(!W.length) return "";
+  let lo=W.findIndex(w=>w.e>Math.min(T.a,c.range[0])-12), hi=-1; W.forEach((w,i)=>{ if(w.s<Math.max(T.b,c.range[1])+12) hi=i; }); if(lo<0||hi<lo) return "";
+  return `${locked?"":`<div class="mu">Drag a marker to move the start or the end. Click a word to play from it.</div>`}<div class="trim${locked?" locked":""}" id="cTrim">${W.slice(lo,hi+1).map((w,k)=>`<span class="tw" data-i="${lo+k}">${esc(w.w)}</span>`).join(" ")}<button class="hd a" id="hA" role="slider" aria-label="Start of the clip. The arrow keys move it one word."></button><button class="hd b" id="hB" role="slider" aria-label="End of the clip. The arrow keys move it one word."></button></div>`; }
+function trimWire(c,W,T,dirty,play){ const box=$("#cTrim"); if(!box||!W||!W.length) return null;
+  const sp=[...box.querySelectorAll(".tw")], lo=+sp[0].dataset.i, hi=lo+sp.length-1, hA=$("#hA"), hB=$("#hB"), locked=box.classList.contains("locked"); let iA=lo, iB=hi, was=null; const mid=(x,a,b)=>Math.max(a,Math.min(b,x));
+  const fromT=()=>{ let a=W.findIndex(w=>w.s>=T.a-0.01), b=-1; W.forEach((w,i)=>{ if((w.s+w.e)/2<=T.b) b=i; }); iA=mid(a<0?hi:a,lo,hi); iB=mid(b,iA,hi); };
+  const place=()=>{ if(!box.isConnected) return; const r=box.getBoundingClientRect(), x0=r.left+box.clientLeft, y0=r.top+box.clientTop;
+    sp.forEach((s,k)=>s.classList.toggle("kept",lo+k>=iA&&lo+k<=iB));
+    const a=sp[iA-lo].getBoundingClientRect(), b=sp[iB-lo].getBoundingClientRect();
+    hA.style.cssText=`left:${a.left-x0-3}px;top:${a.top-y0-2}px;height:${a.height+4}px`; hB.style.cssText=`left:${b.right-x0+3}px;top:${b.top-y0-2}px;height:${b.height+4}px`;
+    hA.setAttribute("aria-valuetext","Starts on "+W[iA].w); hB.setAttribute("aria-valuetext","Ends on "+W[iB].w); };
+  const near=(x,y,k)=>{ let best=0, d=1e12; sp.forEach((s,n)=>{ const q=s.getBoundingClientRect(), v=(y<q.top?q.top-y:y>q.bottom?y-q.bottom:0)*1000+Math.abs(x-(k==="a"?q.left:q.right)); if(v<d){ d=v; best=n; } }); return lo+best; };
+  const set=(k,i)=>{ if(k==="a"){ i=mid(i,lo,iB); if(i===iA) return; iA=i; T.a=+W[i].s.toFixed(2); $("#cA").value=T.a; } else { i=mid(i,iA,hi); if(i===iB) return; iB=i; T.b=+W[i].e.toFixed(2); $("#cB").value=T.b; } place(); dirty(); };
+  fromT(); place(); new ResizeObserver(place).observe(box); if(document.fonts&&document.fonts.ready) document.fonts.ready.then(place);
+  if(!locked) [["a",hA],["b",hB]].forEach(([k,h])=>{
+    h.onpointerdown=e=>{ e.preventDefault(); h.focus(); h.setPointerCapture(e.pointerId); h.classList.add("drag"); h.onpointermove=m=>set(k,near(m.clientX,m.clientY,k)); };
+    h.onpointerup=h.onpointercancel=()=>{ h.onpointermove=null; h.classList.remove("drag"); };
+    h.onkeydown=e=>{ const d=e.key==="ArrowLeft"?-1:e.key==="ArrowRight"?1:0; if(d){ e.preventDefault(); set(k,(k==="a"?iA:iB)+d); } }; });
+  box.onclick=e=>{ const s=e.target.closest(".tw"); if(s) play(W[+s.dataset.i].s); };
+  return { typed(){ fromT(); place(); }, now(t){ const n=sp.find((s,k)=>W[lo+k].s<=t&&t<W[lo+k].e+0.12)||null; if(n!==was){ if(was) was.classList.remove("now"); if(n) n.classList.add("now"); was=n; } } }; }
 const two=t=>{ const w=String(t||"").trim().split(/\s+/); if(w.length<2) return [w[0]||"",""]; let best=1,d=1e9; for(let k=1;k<w.length;k++){ const x=Math.abs(w.slice(0,k).join(" ").length-w.slice(k).join(" ").length); if(x<d){ d=x; best=k; } } return [w.slice(0,best).join(" "),w.slice(best).join(" ")]; };
 
 /* ───────── edit: set up (clip type, look, render), then review (comments, versions, approve) ───────── */
@@ -799,7 +1075,7 @@ function draftOf(c){ const b=brandOf(c.client), r=c.request||{};
   return DR[c.id]||(DR[c.id]={format:r.format||(c.format&&c.ver?c.format:"")||b.defaultFormat||"full",look:r.look||b.look,variant:r.variant||b.variant,tier:r.tier||b.tier,amt:r.graphics||"",title:titleOf(c),showTitle:!!c.showTitle}); }
 const builtD=d=>d.format!=="full"||canBuild(d.look,d.variant,d.tier);
 const keyOfD=d=>(d.format!=="full"?"captioned":"full/"+[d.look,d.variant,d.tier].join("/"))+(d.format!=="full"||d.showTitle?"/t":"");
-const lookOfD=d=>d.format!=="full"?"Title and captions":lookName(d.look)+" · "+(d.variant==="dark"?"Dark":"Light")+" · "+(TIERS.find(t=>t[0]===d.tier)||TIERS[0])[1];
+const lookOfD=d=>d.format!=="full"?"Title and captions":d.look===HOOK_LOOK?lookName(d.look)+" · "+(variantsOf(d.look).find(o=>o[0]===d.variant)||variantsOf(d.look)[0])[1]:lookName(d.look)+(d.look==="clinical-flat"?" · "+(d.variant==="dark"?"Dark":"Light"):"")+" · "+(TIERS.find(t=>t[0]===d.tier)||TIERS[0])[1];
 const fieldsOfD=(c,d)=>({request:{...(c.request||{}),format:d.format,look:d.look,variant:d.variant,tier:d.tier,graphics:d.amt},title:two(d.title.trim().split(/\s+/).slice(0,10).join(" ")||titleOf(c)),showTitle:d.format!=="full"||d.showTitle});
 const editLive=list=>list.filter(x=>!isShort(x)&&!["suggested","skipped"].includes(x.status)&&!(x.status==="queued"&&x.todo==="pick")&&!(x.status==="failed"&&x.failedAt==="pick"));
 const canRender=x=>["picked","edit-check","failed"].includes(x.status);
@@ -819,14 +1095,14 @@ function editHtml(v,list,c){
     const pvBusy=c.status==="previewing"||(c.status==="queued"&&c.todo==="preview"), hasPv=c.pv&&c.pv.key===keyOfD(d);
     const pvMon=pvBusy?`<div class="mon"><span class="lb">Preview · ${esc(lookOfD(d))}</span><div class="vw"><div class="vn">${esc(stateLine(c))}</div></div></div>`
       :hasPv?mon(c,"pv","Preview · "+lookOfD(d),"Opening seconds of this clip")
-      :d.format==="full"&&hasAnim(d.look,d.variant)?`<div class="mon"><span class="lb">Preview · ${esc(lookOfD(d))}</span><div class="vw"><span class="vtag">${esc(clientOf(c.client).name)}'s colors</span>${lookCanvas(d.look,d.variant,d.tier,b)}</div></div>`
+      :d.format==="full"&&hasAnim(d.look,d.variant)?`<div class="mon"><span class="lb">Preview · ${esc(lookOfD(d))}</span><div class="vw"><span class="vtag">${esc(clientOf(c.client).name)}'s colors</span>${lookCanvas(d.look,d.variant,d.look===HOOK_LOOK?d.variant:d.tier,b)}</div></div>`
       :d.format==="full"?`<div class="mon"><span class="lb">Preview · ${esc(lookOfD(d))}</span><div class="vw"><span class="vtag">Example of this look</span><video class="stylepv" src="${esc(exampleOf(d.look,d.variant,d.tier))}" muted loop autoplay playsinline preload="metadata" aria-label="Example of ${esc(lookOfD(d))}"></video></div></div>`
       :`<div class="mon"><span class="lb">Preview · title and captions</span><div class="vw bars"><span class="vtag">How a caption clip is laid out</span><div class="bt1">${esc(d.title)}</div><div class="bt2">captions sit <b>here</b></div></div></div>`;
     centre=`<div class="mons">${c.status==="stripping"||(c.status==="queued"&&c.todo==="strip")?`<div class="mon"><span class="lb">Source · stripped clip</span><div class="vw"><div class="vn">${esc(stateLine(c))}</div></div></div>`:mon(c,"strip","Source · stripped clip")}${pvMon}</div>${timeline(c)}`;
     const opts=(c.titles&&c.titles.length?c.titles:[titleOf(c)]), est=ticked.reduce((a,x)=>a+(draftOf(x).format==="full"?150:45),0), bad=ticked.filter(x=>!builtD(draftOf(x)));
     insp=`<div class="ph">Edit this clip</div><div class="pb" data-clip="${c.id}">
       ${d.format==="full"?`<label class="fl"><span class="lb">Look</span><select class="in" id="eLook">${LOOKS.map(l=>`<option value="${l[0]}"${l[0]===d.look?" selected":""}>${l[1]}${canBuild(l[0],d.variant,"basic")?" · about 2 min a clip":" · not built yet"}</option>`).join("")}</select></label>
-      <div class="grid2"><label class="fl"><span class="lb">Light or dark</span><select class="in" id="eVar">${[["light","Light"],["dark","Dark"]].map(o=>`<option value="${o[0]}"${o[0]===d.variant?" selected":""}>${o[1]}</option>`).join("")}</select></label><label class="fl"><span class="lb">3D graphics tier</span><select class="in" id="eTier">${TIERS.map(t=>`<option value="${t[0]}"${t[0]===d.tier?" selected":""}>${t[1]}</option>`).join("")}</select></label></div>
+      <div class="grid2"><label class="fl"><span class="lb">${d.look===HOOK_LOOK?"Type pairing":"Light or dark"}</span><select class="in" id="eVar"${d.look==="clinical-flat"||d.look===HOOK_LOOK?"":" disabled"}>${variantsOf(d.look).map(o=>`<option value="${o[0]}"${o[0]===d.variant?" selected":""}>${o[1]}</option>`).join("")}</select></label><label class="fl"><span class="lb">3D graphics tier</span><select class="in" id="eTier"${d.look===HOOK_LOOK?" disabled":""}>${TIERS.map(t=>`<option value="${t[0]}"${t[0]===d.tier?" selected":""}>${t[1]}</option>`).join("")}</select></label></div>
       <label class="fl"><span class="lb">Graphics</span><select class="in" id="eAmt">${[["","Usual amount"],["5 or fewer","Only a few"],["as many as fit","As many as fit"]].map(o=>`<option value="${o[0]}"${o[0]===d.amt?" selected":""}>${o[1]}</option>`).join("")}</select></label>
       ${c.suggest&&c.suggest!==d.look?`<span class="tip">${esc(lookName(c.suggest))} would suit this clip${c.suggestWhy?", "+esc(c.suggestWhy):""}</span>`:""}
       ${builtD(d)?"":`<div class="msg err">${esc(lookOfD(d))} is not built on the studio Mac yet. The example shows what it will look like.</div>`}`:`<div class="mu">${esc(clientOf(c.client).name)} is set to caption clips: the clip sits between black bars, with the title on top and captions underneath. Change that in Client settings.</div>`}
@@ -866,7 +1142,7 @@ function editWire(v,list,c){
   if(mode==="setup"){
     $("#eAll").onchange=e=>{ live.filter(canRender).forEach(x=>e.target.checked?tk.add(x.id):tk.delete(x.id)); draw(true); };
     $("#pane").querySelectorAll("[data-tick]").forEach(i=>i.onchange=()=>{ i.checked?tk.add(i.dataset.tick):tk.delete(i.dataset.tick); draw(true); });
-    [["eLook","look"],["eVar","variant"],["eTier","tier"],["eAmt","amt"]].forEach(([id,k])=>{ if($("#"+id)) $("#"+id).onchange=e=>{ d[k]=e.target.value; draw(true); }; });
+    [["eLook","look"],["eVar","variant"],["eTier","tier"],["eAmt","amt"]].forEach(([id,k])=>{ if($("#"+id)) $("#"+id).onchange=e=>{ d[k]=e.target.value; if(k==="look"&&!variantsOf(d.look).some(o=>o[0]===d.variant)) d.variant=variantsOf(d.look)[0][0]; draw(true); }; });
     if($("#eTitleSel")) $("#eTitleSel").onchange=e=>{ if(e.target.value){ d.title=e.target.value; draw(true); } };
     $("#eTitle").oninput=e=>{ d.title=e.target.value; }; $("#eShow").onchange=e=>{ d.showTitle=e.target.checked; draw(true); };
     $("#ePv").onclick=()=>upd(c.id,{...fieldsOfD(c,d),status:"queued",todo:"preview",progress:0,error:""});
@@ -974,7 +1250,7 @@ function clientsHtml(){
     <div class="grow3 stack"><div class="row"><h2>${esc(c.name)}</h2><span class="mu">${esc(c.about||"")}</span><span class="spacer"></span><span class="msg" id="bMsg"></span><button class="btn go" id="bSave">Save</button></div>
       <div class="cols"><section class="pn grow1"><div class="ph">Brand for titles and graphics</div><div class="pb"><div class="grid3">${col("bAccent","Accent",b.accent)}${col("bWarn","Warning",b.warning||"none")}${col("bBg","Background",b.background)}</div><div class="grid2">${col("bT1","Title line 1",b.title1)}${col("bT2","Title line 2",b.title2)}</div>
           <div class="grid2"><label class="fl"><span class="mu">Title font</span><input class="in" id="bTF" list="bFonts" value="${esc(b.titleFont)}"></label><label class="fl"><span class="mu">Font inside graphics</span><input class="in" id="bAF" list="bFonts" value="${esc(b.animationFont)}"></label></div><datalist id="bFonts">${fonts.map(x=>`<option>${esc(x)}</option>`).join("")}</datalist>
-          <div class="grid3"><label class="fl"><span class="mu">Usual style</span>${sel("bLook",LOOKS,b.look)}</label><label class="fl"><span class="mu">Light or dark</span>${sel("bVar",[["light","Light"],["dark","Dark"]],b.variant)}</label><label class="fl"><span class="mu">Usual tier</span>${sel("bTier",TIERS,b.tier)}</label></div>
+          <div class="grid3"><label class="fl"><span class="mu">Usual style</span>${sel("bLook",LOOKS,b.look)}</label><label class="fl"><span class="mu" id="bVarLb">${b.look===HOOK_LOOK?"Type pairing":"Light or dark"}</span>${sel("bVar",variantsOf(b.look),b.variant)}</label><label class="fl"><span class="mu">Usual tier</span>${sel("bTier",TIERS,b.tier)}</label></div>
           <div id="bLooks">${looksRow(b)}</div></div></section>
         <section class="pn grow1"><div class="ph">Caption look</div><div class="pb"><div class="sample">protect your <b style="color:${esc(((L.highlight||{}).color)||"#F7C531")}">seven</b> hours</div>
           <div class="chips"><span class="tg">${esc(L.font||"Avenir Next Heavy")}</span><span class="tg">${L.wordsPerLine||3} words a line</span><span class="tg">${L.position||70}% down</span></div>
@@ -987,10 +1263,11 @@ function clientsHtml(){
           <div class="mu line">These settings will move to the Client Branding app under Planning. Cody will read them from there.</div></div></section></div></div></div>`;
 }
 /* the usual look at each tier: Tyler's animated previews in this client's colors, or his example clips where a look has none */
-function looksRow(b){ return `<div class="looksrow">${TIERS.map(t=>`<figure>${hasAnim(b.look,b.variant)?lookCanvas(b.look,b.variant,t[0],b):`<video class="stylepv" src="${esc(exampleOf(b.look,b.variant,t[0]))}" muted loop autoplay playsinline preload="metadata"></video>`}<figcaption>${t[1]}${canBuild(b.look,b.variant,t[0])?"":" · not built yet"}</figcaption></figure>`).join("")}</div><span class="mu">${hasAnim(b.look,b.variant)?"Drawn in this client's colors and font. They follow the color boxes above as you change them.":"An example in sample colors. This look has no preview in the client's own colors yet."}</span>`; }
+function looksRow(b){ if(b.look===HOOK_LOOK) return `<div class="looksrow">${variantsOf(b.look).map(o=>`<figure>${lookCanvas(b.look,b.variant,o[0],b)}<figcaption>${o[1]}</figcaption></figure>`).join("")}</div>`;
+  return `<div class="looksrow">${TIERS.map(t=>`<figure>${hasAnim(b.look,b.variant)?lookCanvas(b.look,b.variant,t[0],b):`<video class="stylepv" src="${esc(exampleOf(b.look,b.variant,t[0]))}" muted loop autoplay playsinline preload="metadata"></video>`}<figcaption>${t[1]}${canBuild(b.look,b.variant,t[0])?"":" · not built yet"}</figcaption></figure>`).join("")}</div><span class="mu">${hasAnim(b.look,b.variant)?"Drawn in this client's colors and font. They follow the color boxes above as you change them.":"An example in sample colors. This look has no preview in the client's own colors yet."}</span>`; }
 function clientsWire(){
   const relook=()=>{ const v=id=>$("#"+id).value.trim(); $("#bLooks").innerHTML=looksRow({look:v("bLook"),variant:v("bVar"),accent:v("bAccent"),warning:v("bWarn"),animationFont:v("bAF")}); startLooks(); };
-  ["bLook","bVar"].forEach(id=>{ $("#"+id).onchange=relook; }); ["bAccent","bWarn","bAF"].forEach(id=>{ $("#"+id).addEventListener("input",relook); });
+  $("#bLook").onchange=()=>{ const vs=variantsOf($("#bLook").value), cur=$("#bVar").value; $("#bVar").innerHTML=vs.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join(""); $("#bVar").value=vs.some(o=>o[0]===cur)?cur:vs[0][0]; $("#bVarLb").textContent=$("#bLook").value===HOOK_LOOK?"Type pairing":"Light or dark"; relook(); }; $("#bVar").onchange=relook; ["bAccent","bWarn","bAF"].forEach(id=>{ $("#"+id).addEventListener("input",relook); });
   $("#pane").querySelectorAll("[data-cs]").forEach(b=>b.onclick=()=>{ CSEL=b.dataset.cs; draw(true); });
   ["bAccent","bWarn","bT1","bT2","bBg"].forEach(id=>{ $("#"+id+"c").oninput=e=>{ $("#"+id).value=e.target.value.toUpperCase(); relook(); }; });
   $("#bSave").onclick=async()=>{ const v=id=>$("#"+id).value.trim(), m=$("#bMsg"); const rAll=v("rAll");
