@@ -66,7 +66,7 @@ from engine import correct, layout, looks, render, transcribe   # noqa: E402
 import brain                       # noqa: E402
 
 shared.sc.APP = "auto-editor"
-VERSION = "3.1.1"
+VERSION = "3.1.3"
 SAFE_WIDTH = 72        # percent of the frame width inside the Instagram Reel safe sides
 CAPTION_BAND = 71.5    # percent down the frame: the middle of the caption band the graphics are laid out around
 PORT = int(os.environ.get("AUTOEDIT_PORT", "8772"))
@@ -207,6 +207,8 @@ class Runner:
                     log("requeued after restart: %s" % j.get("name"))
         except Exception as e:  # noqa
             log("could not check for interrupted jobs: %s" % e)
+        self.shelf_lock, self.busy_video = threading.Lock(), None
+        threading.Thread(target=self.shelf_watch, daemon=True).start()
         idle = 0
         while True:
             try:
@@ -261,8 +263,33 @@ class Runner:
         except Exception as e:  # noqa
             log("queue not saved: %s" % e)
 
+    def shelf_safely(self, jid):
+        """Carry out one archive, restore or delete, once. The line and the side watcher both come through here."""
+        with self.shelf_lock:
+            job = self.db.get("%s/%s" % (JOBS, jid)) or {}
+            if job.get("kind") != "video" or job.get("todo") not in SHELF or job.get("status") != "queued":
+                return                                           # already done by the other one
+            try:
+                self.job_shelf(jid, job, job["todo"])
+            except Exception as e:  # noqa
+                log("FAILED %s %s:\n%s" % (job.get("todo"), job.get("name"), traceback.format_exc()))
+                self.jset(jid, status="failed", error=plain_error(e), progress=0, failedAt=job.get("todo"), todo="")
+
+    def shelf_watch(self):
+        """Archive, restore and delete do not wait for the job in hand: this looks for them every few seconds and does
+        them at once. The one video left alone is the one being worked on right now."""
+        while True:
+            time.sleep(3 if self.mode == "local" else 6)
+            try:
+                for jid, job in self.db.query(JOBS, "status", "queued"):
+                    if job.get("kind") == "video" and job.get("todo") in SHELF and jid != self.busy_video:
+                        self.shelf_safely(jid)
+            except Exception as e:  # noqa: the watcher never dies
+                log("shelf watch: %s" % plain_error(e))
+
     def run_job(self, jid, job):
         kind, todo = job.get("kind") or "video", job.get("todo")
+        self.busy_video = job.get("video") or jid
         if self.what(job) in ("video", "edit", "render"):
             self.served[job.get("client") or "general"] = time.time()
         self.current, self.state = job.get("name") or jid, "working"
@@ -270,7 +297,8 @@ class Runner:
         log("start %s (%s %s)" % (job.get("name"), kind, todo or ""))
         try:
             if kind == "video" and todo in SHELF:
-                self.job_shelf(jid, job, todo)
+                self.busy_video = None
+                self.shelf_safely(jid)
             elif kind == "list":
                 self.job_list(jid, job)
             elif kind == "video":
@@ -293,9 +321,9 @@ class Runner:
         except Exception as e:  # noqa: this one failed; the next still runs
             log("FAILED %s:\n%s" % (job.get("name"), traceback.format_exc()))
             self.jset(jid, status="failed", error=plain_error(e), progress=0, failedAt=todo or kind)
-        self.current, self.state = None, "idle"
+        self.current, self.state, self.busy_video = None, "idle", None
         try:
-            if kind == "clip" or kind == "video":
+            if (kind == "clip" or kind == "video") and todo not in SHELF:
                 self.video_note(job.get("video") or jid, self.what(job))
         except Exception as e:  # noqa: a Slack problem never fails a clip
             log("note not sent: %s" % e)
