@@ -147,10 +147,12 @@ button.it{width:100%} .ell{overflow:hidden;text-overflow:ellipsis;white-space:no
 .vw .stylepv{width:100%;height:100%;aspect-ratio:auto;border-radius:0;object-fit:cover}
 .vw.bars .bt1,.vw.bars .bt2{position:absolute;left:0;right:0;height:22%;background:#000;display:grid;place-items:center;text-align:center;padding:0 10%;font:700 13px var(--head)} .vw.bars{background:linear-gradient(170deg,#3a4441,#151918)} .vw.bars .bt1{top:0} .vw.bars .bt2{bottom:0;font:800 13px var(--sans)} .vw.bars b{color:#F7C531}
 .cm{padding:9px 11px;border-radius:8px;border:1px solid var(--line);background:#f7f9f8} .cm .mu{display:block}
-details.gfx{border:1px solid var(--line);border-radius:9px;padding:0 11px} details.gfx summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer} details.gfx[open]{padding-bottom:11px} details.gfx .it{margin-bottom:8px}
+details.attic>summary{cursor:pointer;list-style:none} details.attic>summary::after{content:' ▸';color:var(--mu,#7a8580)} details.attic[open]>summary::after{content:' ▾'} details.attic .it .th.wide{width:92px;flex:none} details.gfx{border:1px solid var(--line);border-radius:9px;padding:0 11px} details.gfx summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer} details.gfx[open]{padding-bottom:11px} details.gfx .it{margin-bottom:8px}
 .vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;flex-direction:initial}
 .vcard{display:flex;flex-direction:column;gap:3px;align-items:flex-start;text-align:left;padding:9px;border-radius:10px;border:1px solid var(--line);background:#f7f9f8;min-width:0} .vcard.on{border-color:var(--sage-800);background:var(--soft)} .vcard .th.wide{width:100%;height:auto;aspect-ratio:16/9} .vcard b{overflow-wrap:anywhere}
 .files .th.wide{width:64px;height:36px}
+.fth{width:104px;height:64px;border-radius:7px;flex:none;display:block;background:#161a19 center/contain no-repeat} .fth.none{background:#e9eeeb;position:relative} .fth.none::after{content:'';position:absolute;left:50%;top:50%;margin:-9px 0 0 -6px;border-style:solid;border-width:9px 0 9px 15px;border-color:transparent transparent transparent #a9b5b0}
+.th.pic.tall{background-color:#161a19;background-size:contain;background-repeat:no-repeat}
 .head .spacer{flex:1}
 .e3 .pb .fl{flex:none} .e3 .pb{gap:10px} .mon .lb{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .st.ok{color:var(--done)}
@@ -209,7 +211,7 @@ details.gfx{border:1px solid var(--line);border-radius:9px;padding:0 11px} detai
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="3.1.0";
+const APP_VERSION="3.1.1";
 const P=new URLSearchParams(location.search);
 const ON_LOCALHOST=location.hostname==="localhost"||location.hostname==="127.0.0.1";
 const HELPER=ON_LOCALHOST&&location.port==="8772"?location.origin:"http://localhost:8772";     // the runner on the studio Mac
@@ -287,6 +289,10 @@ async function hubApi(){
   };
 }
 
+/* a made-up frame for the demo: a sky, a floor and a figure, wide or upright */
+const demoPic=(w,h,col)=>{ const c=document.createElement("canvas"); c.width=w*16; c.height=h*16; const x=c.getContext("2d"); x.fillStyle=col; x.fillRect(0,0,c.width,c.height); x.fillStyle="rgba(0,0,0,.28)"; x.fillRect(0,c.height*.68,c.width,c.height); x.fillStyle="#1d2024"; x.beginPath(); x.arc(c.width/2,c.height*.42,c.width*.07+6,0,7); x.fill(); x.fillRect(c.width/2-c.width*.11-8,c.height*.5,c.width*.22+16,c.height*.5); return c.toDataURL("image/jpeg",.7); };
+/* a made-up frame for the demo: a sky, a floor and a figure, wide or upright */
+const demoPic=(w,h,col)=>{ const c=document.createElement("canvas"); c.width=w*16; c.height=h*16; const x=c.getContext("2d"); x.fillStyle=col; x.fillRect(0,0,c.width,c.height); x.fillStyle="rgba(0,0,0,.28)"; x.fillRect(0,c.height*.68,c.width,c.height); x.fillStyle="#1d2024"; x.beginPath(); x.arc(c.width/2,c.height*.42,c.width*.07+6,0,7); x.fill(); x.fillRect(c.width/2-c.width*.11-8,c.height*.5,c.width*.22+16,c.height*.5); return c.toDataURL("image/jpeg",.7); };
 /* ───────── demo: made-up records and a pretend studio Mac ───────── */
 function demoApi(){
   const t=now(), D={}, min=60000, day=86400000;
@@ -343,7 +349,7 @@ function demoApi(){
       else { j._steps.shift(); j.progress=0;
         if(j._steps.length) j.status=j._steps[0];
         else { delete j._steps; j.progress=1; const d=j._do, r=j.request||{}; j.updatedAt=now();
-          if(d==="list"){ j.status="listed"; j.account="demo"; j.files=/youtu|vimeo/.test((j.folders||[""])[0])?[{id:j.folders[0],name:"Podcast episode 12.mp4",where:"YouTube · 48 min",link:j.folders[0]}]:["Interview A-cam.mov","Founder story.mp4","Office hours Q&A.mp4"].map((name,i)=>({id:"f"+i,name,size:(i+2)*4e8,where:"Demo project / RAW"})); }
+          if(d==="list"){ j.status="listed"; j.account="demo"; j.files=/youtu|vimeo/.test((j.folders||[""])[0])?[{id:j.folders[0],name:"Podcast episode 12.mp4",where:"YouTube · 48 min",link:j.folders[0],thumb:demoPic(16,9,"#4b6a8a")}]:["Interview A-cam.mov","Founder story.mp4","Office hours Q&A.mp4"].map((name,i)=>({id:"f"+i,name,size:(i+2)*4e8,where:"Demo project / RAW",...(i<2?{thumb:demoPic(i?9:16,i?16:9,i?"#7a5a48":"#52705c"),tall:!!i}:{})})); }
           else if(d==="video"){ j.status="done"; j.cost=0.03; j.info={w:1080,h:1920,duration:900};
             if(r.captionOnly){ j.clips=1; j.captionOnly=true; clip("n"+(n++),j.client,next.id,1,[base(j.name),""],"review",{format:"short",editOk:true,ver:1,request:{},titles:[],hook:"",why:"",createdAt:now(),output:{name:base(j.name)+"_captioned.mp4",duration:38}}); }
             else { j.clips=r.allGood?7:r.clips||1; for(let i=1;i<=j.clips;i++) clip("n"+(n++),j.client,next.id,i,[["How to start a project","without the delays"],["Fifteen Minutes","That Save Days"],["How to write a brief","without the rework"]][(i-1)%3],"suggested",{createdAt:now()+i,request:r}); } }
@@ -382,8 +388,22 @@ function pageOf(j){ const s=j.status;
   if(s==="review") return "caption";
   if(s==="approved"||s==="delivered"||s==="sending") return "deliver";
   return todoPage(j,s==="failed"?j.failedAt:j.todo); }
-const clips=()=>JOBS.filter(j=>j.kind==="clip");
-const videos=()=>JOBS.filter(j=>j.kind==="video").sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+const clips=()=>JOBS.filter(j=>j.kind==="clip"&&!j.archived);
+const videos=()=>JOBS.filter(j=>j.kind==="video"&&!j.archived).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+/* Archive, restore, delete: the page asks and the studio Mac does it, so the clips, the small copies and the work files go together. */
+const shelved=()=>JOBS.filter(j=>j.kind==="video"&&j.archived).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
+const kidsOf=v=>JOBS.filter(j=>j.kind==="clip"&&j.video===v);
+const verAtLeast=(v,min)=>{ const a=String(v||"0").split(".").map(Number), b=min.split(".").map(Number); for(let i=0;i<3;i++){ if((a[i]||0)!==(b[i]||0)) return (a[i]||0)>(b[i]||0); } return true; };
+const shelfOk=()=>DEMO||(RUNNER&&verAtLeast(RUNNER.version,"3.1.1"));
+const shelfBusy=v=>!["queued","failed","done"].includes(v.status)||!!v.todo||kidsOf(v.id).some(c=>c.status==="queued"||WORKING.includes(c.status));
+async function shelf(v,what){
+  const n=kidsOf(v.id).length, clipsTxt=n?" and its "+n+" clip"+(n===1?"":"s"):"";
+  if(what==="delete"&&!confirm("Delete "+base(v.name)+clipsTxt+" from Cody and the studio Mac?\n\nFinished videos already exported, and anything sent to Frame.io, are kept. This cannot be undone.")) return;
+  if(DEMO){ if(what==="delete"){ for(const c of kidsOf(v.id)) await api.del(JOBS_COL+"/"+c.id); await api.del(JOBS_COL+"/"+v.id); }
+    else { for(const c of kidsOf(v.id)) await upd(c.id,{archived:what==="archive"}); await upd(v.id,{archived:what==="archive"}); } }
+  else await upd(v.id,{status:"queued",todo:what,progress:0,request:{...(v.request||{}),was:v.todo?"done":v.status}});
+  if(what!=="restore"&&CUR===v.id) setCur(""); if(what==="archive") ATTIC=true; go({view:"ingest"});
+}
 const clipsOf=v=>clips().filter(c=>c.video===v).sort((a,b)=>(a.n||0)-(b.n||0));
 const titleOf=j=>((j.title||[]).filter(Boolean).join(" ")||base(j.name)||"Clip");
 const upd=(id,data)=>api.set(JOBS_COL+"/"+id,{...data,updatedAt:now()},true).catch(e=>top(e.message));
@@ -417,7 +437,10 @@ function vsrc(c,which){ if(DEMO||!c) return ""; const C=c.copies||{}, O=c.output
   return which==="strip"?C.src||"":which==="final"?C["v"+(c.ver||1)]||O.preview||"":C[which]||""; }
 function mon(c,which,label,tag,note){ const s=vsrc(c,which);
   return `<div class="mon"><span class="lb">${esc(label)}</span><div class="vw"${!s&&c&&c.thumb?` style="background-image:url(${c.thumb});background-size:cover;background-position:center"`:""}>${tag?`<span class="vtag">${esc(tag)}</span>`:""}${s?`<video src="${esc(s)}" controls playsinline preload="metadata" data-mon="${which}"></video>`:`<div class="vn">${esc(note||(DEMO?"Demo: no real video":"Watch this one at the studio Mac"))}</div>`}</div></div>`; }
-const th=(j,wide)=>`<span class="th${wide?" wide":""}"${j&&j.thumb?` style="background-image:url(${j.thumb})"`:""}></span>`;
+const tallOf=j=>!!j&&(j.tall||(j.info&&j.info.h>j.info.w));   // an upright video: show the whole frame, not a slice of it
+const th=(j,wide)=>`<span class="th${wide?" wide":""}${j&&j.thumb?(tallOf(j)?" pic tall":" pic"):""}"${j&&j.thumb?` style="background-image:url(${j.thumb})"`:""}></span>`;
+/* a found video, before it is started: its own picture, whole, whether it is upright or wide */
+const fth=f=>`<i class="fth${f&&f.thumb?"":" none"}"${f&&f.thumb?` style="background-image:url(${f.thumb})"`:""} aria-hidden="true"></i>`;
 const typeName=f=>f==="short"?"Finished short":f==="full"?"Full edit":"Caption clip";
 const clipList=(list,sel)=>list.map(c=>`<div class="it sel${c.id===sel?" on":""}" data-clip="${c.id}">${th(c)}<button class="plain" data-a="pick"><b>${esc(titleOf(c))}</b><span class="st ${stateCls(c)}">${esc(stateLine(c))}</span>${bar(c)}</button></div>`).join("");
 const failBtn=j=>j&&j.status==="failed"?`<button class="btn" data-a="retry">Try again</button>`:"";
@@ -897,7 +920,7 @@ function ingestNewHtml(){
       <div class="mu">The studio Mac fetches the video. Nothing downloads to your computer.</div></div></section>
     <section class="pn grow2"><div class="ph">This batch</div><div class="pb">
       <span class="mu">Client</span><div class="chips" id="iClients">${list.map(c=>`<button class="cl${c.id===FORM.client?" on":""}" data-id="${esc(c.id)}">${esc(c.name||c.id)}</button>`).join("")}</div>
-      ${FOUND.length||LOCALS.length?`<div class="files">${FOUND.map((f,i)=>`<label><input type="checkbox" data-i="${i}"${f.on?" checked":""}>${th(f,true)}<span>${esc(f.name)}<em>${esc(f.where||"")}</em></span><small>${f.size?Math.round(f.size/1e6)+" MB":""}</small></label>`).join("")}${LOCALS.map(f=>`<label><input type="checkbox" checked disabled>${th(null,true)}<span>${esc(f.file)}<em>Dropped on the studio Mac</em></span></label>`).join("")}</div>`:`<div class="mu">No videos added yet.</div>`}
+      ${FOUND.length||LOCALS.length?`<div class="files">${FOUND.map((f,i)=>`<label><input type="checkbox" data-i="${i}"${f.on?" checked":""}>${fth(f)}<span>${esc(f.name)}<em>${esc(f.where||"")}</em></span><small>${f.size?Math.round(f.size/1e6)+" MB":""}</small></label>`).join("")}${LOCALS.map(f=>`<label><input type="checkbox" checked disabled>${fth(null)}<span>${esc(f.file)}<em>Dropped on the studio Mac</em></span></label>`).join("")}</div>`:`<div class="mu">No videos added yet.</div>`}
       <label class="check"><input type="checkbox" id="iShorts"${FORM.shorts?" checked":""}>These are finished shorts. Captions only.</label>
       ${FORM.shorts?`<div class="mu">Each video skips Clips and Edit, gets ${esc(clientOf(FORM.client).name)}'s captions, and waits on the Caption page for a check.</div>`:`<div class="grid2"><label class="fl"><span class="mu">Clips per video, up to</span><select class="in" id="iClips">${[0,1,2,3,4,5,6,8,10,12].map(x=>`<option value="${x}"${x==FORM.clips?" selected":""}>${x||"As many as are good"}</option>`).join("")}</select></label>
         <label class="fl"><span class="mu">Length of each</span><select class="in" id="iLength">${[["20-40","20 to 40 seconds"],["30-75","30 to 75 seconds"],["40-65","45 to 60 seconds"],["60-90","60 to 90 seconds"]].map(([k,t])=>`<option value="${k}"${k===len?" selected":""}>${t}</option>`).join("")}</select></label></div>
@@ -928,7 +951,7 @@ function ingestNewWire(){
   $("#iRun").onclick=async()=>{ const b=brandOf(FORM.client), [lo,hi]=(FORM.length||(FORM.clips?b.clipLength:"30-75")).split("-").map(Number);
     const request=FORM.shorts?{captionOnly:true}:{clips:FORM.clips||12,allGood:!FORM.clips,minLength:lo,maxLength:hi,look:b.look,variant:b.variant,tier:b.tier,notes:FORM.notes.trim()};
     const mk={kind:"video",client:FORM.client,status:"queued",progress:0,by:ME,request}; let k=0, first="";
-    for(const f of FOUND.filter(f=>f.on)){ const id=await api.add(JOBS_COL,{...mk,name:f.name,createdAt:now()+(k++),source:f.link?{kind:"link",url:f.link}:{kind:"frameio",account:f.account,fileId:f.id,folder:f.folder||""}}); first=first||id; }
+    for(const f of FOUND.filter(f=>f.on)){ const id=await api.add(JOBS_COL,{...mk,name:f.name,createdAt:now()+(k++),...(f.thumb?{thumb:f.thumb,tall:!!f.tall}:{}),source:f.link?{kind:"link",url:f.link}:{kind:"frameio",account:f.account,fileId:f.id,folder:f.folder||""}}); first=first||id; }
     for(const f of LOCALS){ const id=await api.add(JOBS_COL,{...mk,name:f.file,createdAt:now()+(k++),source:{kind:"local",batch:f.batch,file:f.file}}); first=first||id; }
     FOUND=[]; LOCALS=[]; LINK=""; RUNMSG=k+(FORM.shorts?" short":" video")+(k===1?"":"s")+" in line. You can close this page.";
     if(first) setCur(first); draw(true); };
@@ -960,26 +983,30 @@ function calHtml(v){
     <div class="cgrid chead">${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(d=>`<span>${d}</span>`).join("")}</div><div class="cgrid">${cells.join("")}</div>${dayList}
     ${none.length?`<div class="mu">No due date: </div><div class="chips">${none.slice(0,20).map(chip).join("")}</div>`:""}<div class="mu">Open pipeline tasks by due date. Click a task to link it to this video.</div></div>`;
 }
+let ATTIC=false;   // whether the Archived list is open
 function ingestHtml(v){
   const vs=videos(), t=v&&v.pipelineTask;
   const grid=vs.length?`<section class="pn"><div class="ph">Already in Cody</div><div class="pb vgrid">${vs.slice(0,24).map(x=>`<button class="vcard${v&&x.id===v.id?" on":""}" data-hv="${x.id}">${th(x,true)}<b>${esc(base(x.name))}</b><span class="mu">${esc(clientOf(x.client).name)}${x.info?" · "+clock(x.info.duration):""}</span><span class="st ${stateCls(x)}">${esc(x.status==="done"?(x.captionOnly?"Finished short":sumOf(x).split(" · ")[0]):stateLine(x))}</span>${bar(x)}</button>`).join("")}</div></section>`:"";
-  if(!v) return ingestNewHtml()+grid;
-  return ingestNewHtml()+grid+`<div class="cols top"><section class="pn grow2"><div class="ph">${esc(base(v.name))}</div><div class="pb">
+  const old=shelved(), can=shelfOk();
+  const attic=old.length?`<details class="pn attic"${ATTIC?" open":""}><summary class="ph">Archived · ${old.length}</summary><div class="pb">${old.slice(0,60).map(x=>`<div class="it">${th(x,true)}<span class="grow">${esc(base(x.name))}<span class="mu">${esc(clientOf(x.client).name)}${x.info?" · "+clock(x.info.duration):""} · ${kidsOf(x.id).length} clip${kidsOf(x.id).length===1?"":"s"}${x.todo?" · working on it":""}</span></span><button class="btn" data-shelf="restore" data-id="${x.id}"${can&&!x.todo?"":" disabled"}>Restore</button><button class="btn danger" data-shelf="delete" data-id="${x.id}"${can&&!x.todo?"":" disabled"}>Delete</button></div>`).join("")}</div></details>`:"";
+  if(!v) return ingestNewHtml()+grid+attic;
+  return ingestNewHtml()+grid+attic+`<div class="cols top"><section class="pn grow2"><div class="ph">${esc(base(v.name))}</div><div class="pb">
       <div class="it">${th(v,true)}<span class="grow">${esc(v.name)}<span class="mu">${esc({frameio:"From Frame.io",link:"From a link",local:"Dropped on the studio Mac"}[(v.source||{}).kind]||"")}${v.info?" · "+clock(v.info.duration)+" · "+v.info.w+" by "+v.info.h:""}</span></span>${pill(v)}</div>${bar(v)}
       ${v.status==="failed"?`<div class="msg err">${esc(v.error||"")}</div><div class="row end"><button class="btn" id="vRetry">Try again</button></div>`:""}
       <div class="it"><span class="tg">Client</span><span class="grow">${esc(clientOf(v.client).name)}<span class="mu">Sets the caption look, the terms and the brand colors</span></span><a class="btn" href="#clients">Client settings</a></div>
       <div class="it"><span class="tg">Pipeline</span><span class="grow">${t?esc(t.label):"Not linked to a pipeline task"}<span class="mu">Read only. Cody never changes the pipeline.</span></span>${t?`<a class="btn" href="${PIPELINE_URL}" target="_blank" rel="noopener">Open the pipeline</a>`:""}<button class="btn" id="vTask" aria-expanded="${CAL.open}">${CAL.open?"Close the calendar":t?"Change":"Link a task"}</button></div>
       ${CAL.open?calHtml(v):""}
       ${v.slackNote?`<div class="it"><span class="tg">Slack</span><span class="grow">${esc(v.slackStatus||"")}</span></div>`:""}
-      <div class="row end">${["queued","failed","done"].includes(v.status)?`<button class="btn danger" id="vRemove">Remove this video</button>`:""}</div></div></section>
+      <div class="row end">${can?"":`<span class="mu">Archive and delete need the studio Mac on Cody 3.1.1 or later.</span>`}${can&&shelfBusy(v)?`<span class="mu">${v.todo?"The studio Mac is on it.":"Wait until this video and its clips have finished working."}</span>`:""}<button class="btn" data-shelf="archive" data-id="${v.id}"${can&&!shelfBusy(v)?"":" disabled"}>Archive</button><button class="btn danger" data-shelf="delete" data-id="${v.id}"${can&&!shelfBusy(v)?"":" disabled"}>Delete</button></div></div></section>
     <section class="pn grow1"><div class="ph">What it heard</div><div class="pb">${v.status==="done"?`<div class="mu">${(v.changes||[]).length} word${(v.changes||[]).length===1?"":"s"} fixed</div>${(v.changes||[]).slice(0,8).map(c=>`<div class="it"><span class="grow">${esc(c.fixed)}<span class="mu">heard “${esc(c.heard)}”</span></span><span class="mu">${clock(c.at||0)}</span></div>`).join("")}${(v.flags||[]).slice(0,4).map(f=>`<div class="it"><span class="tg need">Listen</span><span class="grow">${esc(f.heard)}<span class="mu">${esc(f.note)}</span></span></div>`).join("")}${v.note?`<div class="mu">${esc(v.note)}</div>`:""}`:`<div class="mu">${esc(stateLine(v))}</div>`}</div></section></div>`;
 }
 function ingestWire(v){
   ingestNewWire();
   $("#pane").querySelectorAll("[data-hv]").forEach(b=>b.onclick=()=>{ setCur(b.dataset.hv); go({view:"ingest"}); });
+  $("#pane").querySelectorAll("[data-shelf]").forEach(b=>b.onclick=()=>{ const x=JOBS.find(j=>j.id===b.dataset.id); if(x) shelf(x,b.dataset.shelf); });
+  const at=$("#pane").querySelector("details.attic"); if(at) at.ontoggle=()=>{ ATTIC=at.open; };
   if(!v) return;
   if($("#vRetry")) $("#vRetry").onclick=()=>upd(v.id,{status:"queued",error:"",progress:0});
-  if($("#vRemove")) $("#vRemove").onclick=()=>{ if(confirm("Remove "+v.name+" from Cody? Clips already made from it are kept.")){ api.del(JOBS_COL+"/"+v.id); setCur(""); go({view:"ingest"}); } };
   $("#vTask").onclick=async()=>{ CAL.open=!CAL.open; CAL.day=""; draw(true);
     if(CAL.open&&TASKS===null){ try{ TASKS=(await api.tasks()).filter(x=>!x.delivered); }catch(e){ TASKS="The pipeline could not be read ("+(e.code||e.message)+")."; } draw(true); } };
   $("#pane").querySelectorAll("[data-cal]").forEach(b=>b.onclick=()=>{ const k=b.dataset.cal, d=new Date(); if(k==="today"){ CAL.y=d.getFullYear(); CAL.m=d.getMonth(); } else { const x=new Date(CAL.y,CAL.m+(k==="next"?1:-1),1); CAL.y=x.getFullYear(); CAL.m=x.getMonth(); } CAL.day=""; draw(true); });

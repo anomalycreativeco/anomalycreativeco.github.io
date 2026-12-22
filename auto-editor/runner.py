@@ -66,7 +66,7 @@ from engine import correct, layout, looks, render, transcribe   # noqa: E402
 import brain                       # noqa: E402
 
 shared.sc.APP = "auto-editor"
-VERSION = "3.1.0"
+VERSION = "3.1.1"
 SAFE_WIDTH = 72        # percent of the frame width inside the Instagram Reel safe sides
 CAPTION_BAND = 71.5    # percent down the frame: the middle of the caption band the graphics are laid out around
 PORT = int(os.environ.get("AUTOEDIT_PORT", "8772"))
@@ -81,9 +81,10 @@ PRICE_IN, PRICE_OUT = 4.0 / 1e6, 20.0 / 1e6     # Claude Opus 5.5, dollars per t
 KEEP_DAYS = 7
 JOBS, CLIENTS, BRANDS, SETTINGS, FEEDBACK = "autoEditJobs", "captionClients", "autoEditClients", "autoEditSettings", "autoEditFeedback"
 HUB_PAGE = "https://anomalycreativeco.github.io/cody.html"
-ABOUT_SECONDS = {"video": 90, "edit": 150, "render": 90, "caption": 30, "send": 20, "link": 20, "list": 10, "pick": 10, "strip": 25, "preview": 60}      # rough, for the line's wait times
+ABOUT_SECONDS = {"video": 90, "edit": 150, "render": 90, "caption": 30, "send": 20, "link": 20, "list": 10, "pick": 10, "strip": 25, "preview": 60, "archive": 5, "restore": 5, "delete": 10}      # rough, for the line's wait times
 WORKING = ("fetching", "listening", "fixing", "picking", "writing", "rendering", "captioning", "sending", "listing", "stripping", "previewing")
-QUICK = ("list", "send", "link", "caption", "pick", "strip", "preview")      # short jobs that go ahead of the long ones
+SHELF = ("archive", "restore", "delete")      # asked for on Ingest: put a video and its clips away, bring them back, or remove them for good
+QUICK = SHELF + ("list", "send", "link", "caption", "pick", "strip", "preview")      # short jobs that go ahead of the long ones
 DEFAULT_BRAND = {"accent": "#3A86FF", "warning": "#F2994A", "title1": "#FFFFFF", "title2": "#3A86FF", "background": "#000000",
                  "titleFont": "Inter Tight Bold", "animationFont": "Inter Tight Bold", "look": "clinical-flat",
                  "variant": "light", "tier": "basic", "titleOn": False, "favor": "", "avoid": "", "titleStyle": "howto",
@@ -210,7 +211,7 @@ class Runner:
         while True:
             try:
                 self.heartbeat()
-                jobs = self.db.query(JOBS, "status", "queued")
+                jobs = [j for j in self.db.query(JOBS, "status", "queued") if not j[1].get("archived") or j[1].get("todo") in SHELF]      # archived work waits
                 if not jobs:
                     idle += 1
                     if idle % 300 == 1:
@@ -227,6 +228,8 @@ class Runner:
                 time.sleep(10)
 
     def what(self, job):
+        if job.get("kind") == "video" and job.get("todo") in SHELF:
+            return job["todo"]
         return job.get("todo") or "edit" if job.get("kind") == "clip" else job.get("kind") or "video"
 
     def in_order(self, jobs):
@@ -266,7 +269,9 @@ class Runner:
         self.heartbeat(force=True)
         log("start %s (%s %s)" % (job.get("name"), kind, todo or ""))
         try:
-            if kind == "list":
+            if kind == "video" and todo in SHELF:
+                self.job_shelf(jid, job, todo)
+            elif kind == "list":
                 self.job_list(jid, job)
             elif kind == "video":
                 self.job_video(jid, job)
@@ -295,6 +300,43 @@ class Runner:
         except Exception as e:  # noqa: a Slack problem never fails a clip
             log("note not sent: %s" % e)
         self.heartbeat(force=True)
+
+    # ---------------------------------------------------------- archive, restore, delete
+    def job_shelf(self, jid, job, todo):
+        """Archive hides a long-form video and its clips from every page and keeps everything. Restore brings
+        them back. Delete removes the records, the small copies in the hub's storage and this Mac's source and
+        work files. Finished videos in the finished folder, and anything already sent to Frame.io, are kept."""
+        req = dict(job.get("request") or {})
+        was = req.pop("was", None) or "done"
+        kids = self.db.query(JOBS, "video", jid)
+        if todo != "delete":
+            for cid, c in kids:
+                self.db.update("%s/%s" % (JOBS, cid), {"archived": todo == "archive", "updatedAt": ST.now_ms()})
+            self.jset(jid, status=was, todo="", archived=todo == "archive", request=req)
+            log("%s %s and %d clips" % ("archived" if todo == "archive" else "restored", job.get("name"), len(kids)))
+            return
+        def gone(path):
+            if os.path.isdir(path) and os.path.realpath(path).startswith(os.path.realpath(WORK) + os.sep):      # only ever inside the work folder
+                shutil.rmtree(path, ignore_errors=True)
+        for cid, c in kids:
+            for key in (c.get("copies") or {}):
+                self.drop_copy(cid, key)
+            for sub in ("spec", "storyboard", "words"):
+                try:
+                    self.db.delete("%s/%s/data/%s" % (JOBS, cid, sub))
+                except Exception:  # noqa: not every clip has every part
+                    pass
+            self.db.delete("%s/%s" % (JOBS, cid))
+            gone(os.path.join(WORK, "work", safe(cid)))
+        for sub in ("words", "spec", "storyboard"):
+            try:
+                self.db.delete("%s/%s/data/%s" % (JOBS, jid, sub))
+            except Exception:  # noqa
+                pass
+        self.db.delete("%s/%s" % (JOBS, jid))
+        gone(os.path.join(WORK, "source", safe(jid)))
+        gone(os.path.join(WORK, "work", safe(jid)))
+        log("deleted %s and %d clips" % (job.get("name"), len(kids)))
 
     # ---------------------------------------------------------- the Slack note
     # Three moments only, once each per long-form video and batch: the clips are picked, the approved
@@ -415,7 +457,7 @@ class Runner:
                     raise RuntimeError("Vimeo now asks for a sign-in before it hands a video over, so Cody cannot fetch Vimeo links yet. Download the video and drop the file in instead.")
                 raise RuntimeError("That %s video could not be opened. If it is private or needs a password, download it and drop the file in instead." % kind)
             meta = json.loads(r.stdout)
-            return None, [{"id": link, "name": safe(meta.get("title") or kind + " video")[:90] + ".mp4", "size": meta.get("filesize_approx"),
+            return None, [{"id": link, "name": safe(meta.get("title") or kind + " video")[:90] + ".mp4", "size": meta.get("filesize_approx"), "_pic": meta.get("thumbnail"),
                            "where": "%s · %d min" % (kind, round((meta.get("duration") or 0) / 60)), "link": link}]
         raise RuntimeError("Cody takes links from Frame.io, f.io, YouTube and Vimeo. This one is from somewhere else.")
 
@@ -429,7 +471,35 @@ class Runner:
                 if f["id"] not in seen:
                     seen.add(f["id"])
                     files.append(f)
+        self.found_pics(files[:400], account)
         self.jset(jid, status="listed", files=files[:400], account=account)
+
+    def found_pics(self, files, account, most=60):
+        """A small picture of each found video, so the list on Ingest shows what each one is. Frame.io and YouTube
+        each already have one. Only the first sixty get one: the list is stored as one record, which has a size limit."""
+        from concurrent.futures import ThreadPoolExecutor
+        from PIL import Image
+        def one(f):
+            url = f.pop("_pic", None)
+            try:
+                if not url and account and not f.get("link"):
+                    d = shared._wrap(shared.sc.fio, "GET", "/accounts/%s/files/%s?include=media_links.thumbnail" % (account, f["id"])).get("data") or {}
+                    link = (d.get("media_links") or {}).get("thumbnail") or {}
+                    url = link.get("url") or link.get("download_url")
+                if not url:
+                    return
+                with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=30) as r:
+                    im = Image.open(io.BytesIO(r.read())).convert("RGB")
+                im.thumbnail((176, 176))
+                buf = io.BytesIO()
+                im.save(buf, "JPEG", quality=58)
+                f["thumb"], f["tall"] = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode(), im.height > im.width
+            except Exception as e:  # noqa: a list without a picture is still a list
+                log("no picture for %s: %s" % (f.get("name"), plain_error(e)))
+        with ThreadPoolExecutor(6) as ex:
+            list(ex.map(one, files[:most]))
+        for f in files:
+            f.pop("_pic", None)
 
     # ---------------------------------------------------------- 1. ingest: one raw video
     def source_file(self, jid, job):
