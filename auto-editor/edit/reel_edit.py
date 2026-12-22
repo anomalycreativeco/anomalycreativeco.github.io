@@ -349,7 +349,12 @@ def render(spec_path):
         fc.append(f'[0:v]trim={a:.4f}:{b:.4f},setpts=PTS-STARTPTS[v{i}]')
         fc.append(f'[0:a]atrim={a:.4f}:{b:.4f},asetpts=PTS-STARTPTS,afade=t=in:d=0.01,afade=t=out:st={max(0, b - a - 0.01):.4f}:d=0.01[a{i}]')
     fc.append(''.join(f'[v{i}][a{i}]' for i in range(len(ranges))) + f'concat=n={len(ranges)}:v=1:a=1[vc][ac]')
-    fc.append(f'[vc]fps={FPS},{frame_filter(info, fmt, bg, spec.get("focus_x", 0.5))},setsar=1,format=yuv420p[vf]')
+    if spec.get('bars'):       # AUTO EDITOR: Black Bars. The footage sits in a band across the middle, whatever shape it came in
+        import bars as bars_
+        framing = bars_.filter_for(info, spec.get('focus_x', 0.5))
+    else:
+        framing = frame_filter(info, fmt, bg, spec.get('focus_x', 0.5))
+    fc.append(f'[vc]fps={FPS},{framing},setsar=1,format=yuv420p[vf]')
     cut = os.path.join(tmp, 'cut.mov')
     run([ff, '-v', 'error', '-y', '-i', spec['source'], '-filter_complex', ';'.join(fc), '-map', '[vf]', '-map', '[ac]',
          '-c:v', 'h264_videotoolbox', '-b:v', '45M', '-profile:v', 'high', '-c:a', 'pcm_s16le', '-ar', '48000', cut])
@@ -369,6 +374,9 @@ def render(spec_path):
         if not ok: print('  no speaker cut-out, so the hook text sits above the speaker instead of behind')
         hk_.render(fr, md if ok else None, hk, brand, hd)
         inputs += ['-framerate', str(FPS), '-i', os.path.join(hd, '%04d.png')]; chain.append(f'[{last}][1:v]overlay=0:0:eof_action=pass[h0]'); last = 'h0'
+    elif spec.get('bars'):     # AUTO EDITOR: the title stays in the top bar from the first frame to the last
+        tp = os.path.join(tmp, 'title.png'); bars_.title_png(spec['bars'], tp)
+        inputs += ['-loop', '1', '-t', f'{dur:.3f}', '-i', tp]; chain.append(f'[{last}][1:v]overlay=0:0[t0]'); last = 't0'
     elif spec.get('title'):      # AUTO EDITOR: a Full Edit may carry the on-screen title too, at the top of the safe area, clear of its graphics
         tp = os.path.join(tmp, 'title.png')
         if fmt != 'captioned':

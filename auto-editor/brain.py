@@ -446,3 +446,36 @@ def write_hook(words, brand, client_name, api_key, comments=None, previous=None)
                  "\n\nThe last version:\n%s" % ("\n- ".join(comments[:20]), json.dumps(previous or {})[:4000]))
     data, usage = _ask(api_key, HOOK_SYSTEM, user, HOOK_SCHEMA)
     return clean_hook(data.get("stacks"), first) or fallback_hook(first), usage
+
+
+# ----------------------------------------------------------------------------- Black Bars: the title in the top bar
+BARS_SYSTEM = """You write the title that sits above a short talking-head video for its whole length. The video plays in a band across the middle of a black frame and the title is typed in the black above it, in a light typeface with one phrase in bold.
+
+You get the clip's working title, if it has one, and what the speaker says.
+
+1. text: the title, 5 to 11 words, sentence case, no full stop, no quotation marks, no emoji, no hashtags. If a working title is given and it is a fair description of the clip, use it word for word. Otherwise write one in the studio's usual shape: "How to [the result the viewer wants] without [the cost or mistake they fear]", or a plain first-person line when the clip is a story ("I gave AI 24 weeks to make me stage-ready"). Only promise what the speaker actually says. No invented numbers, names or claims.
+2. bold: the one phrase inside text, copied exactly, that a person scrolling past must catch: 2 to 5 words in a row. It is the result ("support injury healing", "build resilience") or the surprising part ("without tobacco's cancer risk"), never just "How to"."""
+BARS_SCHEMA = {"type": "object", "properties": {"text": _S, "bold": _S}, "required": ["text", "bold"], "additionalProperties": False}
+
+
+def clean_bar_title(raw, fallback=""):
+    text = " ".join(str((raw or {}).get("text") or "").replace('"', "").split()).rstrip(".") or " ".join((fallback or "").split())
+    bold = " ".join(str((raw or {}).get("bold") or "").split())
+    if not text:
+        return None
+    if bold.lower() not in text.lower() or len(bold.split()) > 6:
+        bold = ""
+    return {"text": " ".join(text.split()[:14]), "bold": bold}
+
+
+def write_bar_title(title, words, client_name, api_key, comments=None, previous=None):
+    """title: the clip's working title as one line (may be empty). Returns ({"text", "bold"}, usage)."""
+    plain = clean_bar_title({"text": title}) or {"text": " ".join(w["w"] for w in words[:8]), "bold": ""}
+    if not api_key:
+        return plain, None
+    user = "Client: %s\n\nWorking title: %s\n\nWhat the speaker says:\n%s" % (client_name, title or "(none)", " ".join(w["w"] for w in words)[:6000])
+    if comments:
+        user += ("\n\nA person on the team watched the last version and left the comments below. If a comment is about the title, do exactly what it asks; otherwise keep the last title as it was.\n- %s"
+                 "\n\nThe last title:\n%s" % ("\n- ".join(comments[:20]), json.dumps(previous or {})[:1000]))
+    data, usage = _ask(api_key, BARS_SYSTEM, user, BARS_SCHEMA, effort="low", max_tokens=2000)
+    return clean_bar_title(data, title) or plain, usage
