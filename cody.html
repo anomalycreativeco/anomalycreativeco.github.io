@@ -211,7 +211,7 @@ details.attic>summary{cursor:pointer;list-style:none} details.attic>summary::aft
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="3.1.5";
+const APP_VERSION="3.1.6";
 const P=new URLSearchParams(location.search);
 const ON_LOCALHOST=location.hostname==="localhost"||location.hostname==="127.0.0.1";
 const HELPER=ON_LOCALHOST&&location.port==="8772"?location.origin:"http://localhost:8772";     // the runner on the studio Mac
@@ -1306,7 +1306,7 @@ function clientsHtml(){
           <div class="mu">Kept inside the Instagram caption band and safe sides in every edit. The look itself is changed in the Captioning Bot, so there is one copy.</div><a class="btn" href="captions.html">Open the Captioning Bot</a></div></section></div>
       <div class="cols"><section class="pn grow1"><div class="ph">Hook and structure rules</div><div class="pb"><label class="fl"><span class="mu">For every client</span><textarea class="in" id="rAll" rows="3" placeholder="Rules every clip should follow, on top of the built-in clip and title rules">${esc((RULES||{}).hooks||"")}</textarea></label><label class="fl"><span class="mu">Only for ${esc(c.name)}</span><textarea class="in" id="bHooks" rows="3" placeholder="Hook or structure rules that apply to this client alone">${esc(b.hooks||"")}</textarea></label><label class="fl"><span class="mu">Topics to favor</span><textarea class="in" id="bFavor" rows="3">${esc(b.favor)}</textarea></label><label class="fl"><span class="mu">Topics to pass on</span><textarea class="in" id="bAvoid" rows="2">${esc(b.avoid)}</textarea></label>
           <div class="grid2"><label class="fl"><span class="mu">Title style</span>${sel("bTS",[["howto","How to X without Y, 3 of every 4 clips"],["free","Whatever fits the clip"]],b.titleStyle)}</label><label class="fl"><span class="mu">Title on screen in Full Edits</span>${sel("bTO",[["0","Off unless switched on"],["1","On for every clip"]],b.titleOn?"1":"0")}</label></div></div></section>
-        <section class="pn grow1"><div class="ph">Defaults and folders</div><div class="pb"><div class="grid2"><label class="fl"><span class="mu">Usually make</span>${sel("bFmt",[["full","Full edits"],["captioned","Caption clips"]],b.defaultFormat)}</label><label class="fl"><span class="mu">Clip length</span>${sel("bLen",[["20-40","20 to 40 seconds"],["40-65","45 to 60 seconds"],["60-90","60 to 90 seconds"]],b.clipLength)}</label></div>
+        <section class="pn grow1"><div class="ph">Defaults and folders</div><div class="pb"><div class="grid2"><label class="fl"><span class="mu">Usually make</span>${sel("bFmt",[["full","Full edits"],["captioned","Caption clips"]],b.defaultFormat)}</label><label class="fl"><span class="mu">Clip length</span>${sel("bLen",[["40-65","45 to 60 seconds"],["60-90","60 to 90 seconds"]],b.clipLength)}</label></div>
           <div class="it"><span class="tg">Raw from</span><span class="grow ell">${esc(f.source||"Not set")}</span></div><div class="it"><span class="tg">Finals to</span><span class="grow ell">${esc(f.output||"Not set")}</span></div>
           <div class="mu">Words this client uses: ${esc((c.terms||[]).slice(0,12).join(", ")||"none yet")}. Folders and words are also kept in the Captioning Bot.</div>
           <div class="mu line">These settings will move to the Client Branding app under Planning. Cody will read them from there.</div></div></section></div></div></div>`;
