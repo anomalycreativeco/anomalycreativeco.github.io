@@ -180,6 +180,7 @@ textarea{resize:vertical;min-height:112px;line-height:1.5}
 #toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);background:#2a1512;border:1px solid var(--red);color:#f3c9bf;border-radius:12px;padding:10px 16px;max-width:min(560px,92vw);opacity:0;pointer-events:none;transition:.2s;z-index:40;font-size:13px}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 .chip .t small{display:block}
+.spark{width:15px;height:15px;fill:currentColor;vertical-align:-2.5px;margin-right:6px}
 .chip .fi{flex:none;font-size:13px;line-height:1}
 .fire{font-size:19px;line-height:1;padding:8px 14px;filter:grayscale(1);opacity:.6}
 .fire:hover{opacity:1}
@@ -194,7 +195,7 @@ textarea{resize:vertical;min-height:112px;line-height:1.5}
 <script>
 "use strict";
 (function(){
-const VERSION="1.2.0";
+const VERSION="1.2.1";
 const Q=new URLSearchParams(location.search);
 const LOCAL=["localhost","127.0.0.1"].includes(location.hostname);
 const DEMO=LOCAL&&Q.has("demo");
@@ -679,6 +680,7 @@ function wireVideo(p){
     el.src=v.url;S.vid={id:p.id,el};mount(el);
   }).catch(e=>{if(!asClient()) say("No video preview: "+e.message);});
 }
+const AI_LABEL='<svg class="spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2.5l2 5.5 5.5 2-5.5 2-2 5.5-2-5.5-5.5-2 5.5-2z"/><path d="M18.5 13.5l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z"/></svg>Rewrite caption with AI';
 function noteHTML(n,team){
   const when=new Date(n.at), w=MONTHS[when.getMonth()].slice(0,3)+" "+when.getDate();
   return '<label class="note'+(n.done?" done":"")+'">'+(team?'<input type="checkbox" data-done="'+n.id+'"'+(n.done?" checked":"")+'>':"")+'<span><div class="by">'+esc(n.who||"")+" · "+w+(n.kind==="email"?"<em>Email</em>":"")+(n.from==="client"&&team?"<em>From client</em>":"")+(!team&&n.done?"<em>Done</em>":"")+'</div><div class="tx">'+esc(n.text)+'</div></span></label>';
@@ -711,7 +713,7 @@ function sheet(){
     r+='<div class="f"><span class="lbl">Caption</span><textarea data-f="caption">'+esc(p.caption)+'</textarea></div>';
     if(S.sug&&S.sug.id===p.id) r+='<div class="sug"><span class="lbl" style="margin:0">Suggested rewrite</span><div class="tx">'+esc(S.sug.text)+'</div><div class="acts"><button class="btn sm pri" data-sug="yes">Use this caption</button><button class="btn sm" data-sug="no">Discard</button><span class="msg">Using it checks off the open notes.</span></div></div>';
     r+='<div class="f"><span class="lbl">Revisions and emails</span><div class="notes">'+(p.notes.map(n=>noteHTML(n,true)).join("")||'<span class="msg">No revision notes yet.</span>')+'</div></div>';
-    r+='<div class="f"><textarea id="newNote" style="min-height:70px" placeholder="Add a revision note or paste the client’s email"></textarea><div class="acts"><button class="btn sm" data-note="note">Add note</button><button class="btn sm" data-note="email">Add as email</button><span class="sp" style="flex:1"></span><button class="btn sm pri" data-ai'+(p.notes.some(n=>!n.done)?"":" disabled style=\"opacity:.4\"")+'>Rewrite caption with AI</button></div><span class="msg" id="aiMsg"></span></div>';
+    r+='<div class="f"><textarea id="newNote" style="min-height:70px" placeholder="Add a revision note or paste the client’s email"></textarea><div class="acts"><button class="btn sm" data-note="note">Add note</button><button class="btn sm" data-note="email">Add as email</button><span class="sp" style="flex:1"></span><button class="btn sm pri" data-ai'+(p.notes.some(n=>!n.done)?"":" disabled style=\"opacity:.4\"")+'>'+AI_LABEL+'</button></div><span class="msg" id="aiMsg"></span></div>';
     r+='<div class="f"><span class="lbl">Team note, never shown to the client</span><input type="text" data-f="teamNote" value="'+esc(p.teamNote)+'"></div>';
     r+='<div class="acts">'+(p.status==="approved"?'<button class="btn sm" data-status="review">Undo approval</button>':p.visible?'<button class="btn sm" data-status="approved">Mark approved</button>':"")+'<span class="sp" style="flex:1"></span><button class="btn sm quiet warn" data-del>Delete post</button></div>';
   }else{
@@ -769,7 +771,7 @@ document.addEventListener("click",e=>{
     const abbr=($("cAbbr").value.trim()||name.replace(/[^A-Za-z0-9]/g,"").slice(0,6)).toUpperCase();
     const id=c.id||(name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,30)+"-"+Math.random().toString(36).slice(2,6));
     b.disabled=true;
-    API.saveClient({id,name,abbr,handle:$("cHandle").value.trim().replace(/^@/,""),days:c.days.slice().sort(),emails,login:!!c.login}).then(()=>{closeAll();render();}).catch(er=>{b.disabled=false;fail("Could not save the client")(er);});
+    API.saveClient({id,name,abbr,handle:$("cHandle").value.trim().replace(/^@/,""),days:c.days.slice().sort(),emails,login:!!c.login}).then(()=>{if(S.editing===c){closeAll();render();}}).catch(er=>{b.disabled=false;fail("Could not save the client")(er);});
   }
   else if("close" in d){closeAll();}
   else if("full" in d){S.full=true;sheet();}
@@ -806,7 +808,7 @@ document.addEventListener("click",e=>{
   }
   else if("ai" in d){
     b.textContent="Rewriting…";b.disabled=true;
-    API.rewrite(p).then(t=>{S.sug={id:p.id,text:t};sheet();}).catch(er=>{b.textContent="Rewrite caption with AI";b.disabled=false;const m=$("aiMsg");if(m)m.textContent=er.message;});
+    API.rewrite(p).then(t=>{S.sug={id:p.id,text:t};sheet();}).catch(er=>{b.innerHTML=AI_LABEL;b.disabled=false;const m=$("aiMsg");if(m)m.textContent=er.message;});
   }
   else if("sug" in d){
     const s=S.sug;S.sug=null;
