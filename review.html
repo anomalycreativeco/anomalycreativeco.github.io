@@ -29,6 +29,7 @@ header{grid-column:1/-1;display:flex;align-items:center;gap:14px;padding:14px 22
 .mark{width:34px;height:34px;border-radius:50%;background:#92ABA7;display:grid;place-items:center;flex:none}
 .mark img{width:19px;height:19px;object-fit:contain}
 .who{color:var(--muted);font-size:13px}
+.who select{width:auto;padding:6px 10px;font-size:13px}
 .sp{flex:1}
 .btn{border:1px solid var(--line);border-radius:999px;padding:8px 15px;color:var(--ink);background:var(--card-2);font-weight:500;white-space:nowrap}
 .btn:hover{border-color:var(--sage)}
@@ -153,6 +154,7 @@ textarea{resize:vertical;min-height:112px;line-height:1.5}
   .app{grid-template-columns:1fr;grid-template-rows:auto auto auto 1fr;height:auto;min-height:100%}
   header{padding:12px 14px;gap:10px}
   .who{display:none}
+  .who:has(select){display:block}
   .demo{padding:7px 14px}
   .rail{border-right:0;border-bottom:1px solid var(--line);padding:12px 14px;display:flex;gap:8px;overflow-x:auto}
   .rail h2,.key{display:none}
@@ -198,7 +200,7 @@ textarea{resize:vertical;min-height:112px;line-height:1.5}
 <script>
 "use strict";
 (function(){
-const VERSION="1.3.1";
+const VERSION="1.4.0";
 const Q=new URLSearchParams(location.search);
 const LOCAL=["localhost","127.0.0.1"].includes(location.hostname);
 const DEMO=LOCAL&&Q.has("demo");
@@ -235,6 +237,10 @@ const post=id=>DB.posts.find(p=>p.id===id);
 const asClient=()=>S.view==="client"||!!S.present;       /* show only what a client may see */
 const lens=()=>S.view==="client"?S.me:S.present;
 const shown=id=>S.shown[id]!==false;
+const mineOn=()=>DB.clients.filter(c=>c.login);
+const ALL="*";                                           /* a person on several clients sees them together */
+const multi=()=>S.view==="client"&&S.me===ALL;
+const sees=p=>S.view==="client"?(S.me===ALL?mineOn().some(c=>c.id===p.client):p.client===S.me):p.client===S.present;
 
 /* ---------- Frame.io import through the hub's shared connection (studio sign-in only) ---------- */
 async function bridge(path,opt){
@@ -369,13 +375,13 @@ function demoApi(){
   save();
   const VID={};
   return {
-    who:()=>asClient()?client(lens()).name:"Anomaly team",
+    who:()=>asClient()&&client(lens())?client(lens()).name:"Anomaly team",
     month(){}, open(){}, close(){},
     async addPost(np){np.id=uid();np.notes=[];np.teamNote="";DB.posts.push(np);save();return np.id;},
     async patch(p,o){Object.assign(p,o);save();},
     async setPics(p,o){Object.assign(p,{img:o.img,imgs:o.imgs,format:o.format,fileId:o.fileId});save();},
     async del(p){DB.posts=DB.posts.filter(x=>x.id!==p.id);save();},
-    async addNote(p,kind,text){const cl=asClient();p.notes.push({id:uid(),from:cl?"client":"team",who:this.who(),kind,text,done:false,at:Date.now()});if(p.visible)p.status="changes";save();},
+    async addNote(p,kind,text){const cl=asClient();p.notes.push({id:uid(),from:cl?"client":"team",who:cl?client(p.client).name:"Anomaly team",kind,text,done:false,at:Date.now()});if(p.visible)p.status="changes";save();},
     async done(p,n,v){n.done=v;if(p.visible&&p.status==="changes"&&p.notes.every(x=>x.done))p.status="review";save();},
     async allDone(p){p.notes.forEach(n=>n.done=true);if(p.visible)p.status="review";save();},
     async saveClient(c){const i=DB.clients.findIndex(x=>x.id===c.id);if(i<0)DB.clients.push(c);else DB.clients[i]=c;save();},
@@ -457,7 +463,8 @@ function liveApi(){
         const on=DB.clients.filter(c=>c.login);
         if(!DB.clients.length){S.gate="none";render();return;}
         if(!on.length){S.gate="paused";render();return;}
-        if(!on.some(c=>c.id===S.me)) S.me=on[0].id;
+        if(on.length>1){if(S.me!==ALL&&!on.some(c=>c.id===S.me)) S.me=ALL;}
+        else S.me=on[0].id;
         S.gate="";render();
         if(Q.has("check")&&!checked){checked=true;setTimeout(()=>runCheck().catch(fail("The check could not run")),1500);}
       },e=>{S.gate="none";S.gateMsg=e.code||e.message;render();}));
@@ -526,7 +533,7 @@ function liveApi(){
     },
     async addNote(p,kind,text){
       if(team) await fs.addDoc(col("reviewPosts",p.id,"team"),{from:"team",who:api.who(),kind,text,done:false,at:Date.now()});
-      else await fs.addDoc(col("reviewPosts",p.id,"notes"),{from:"client",who:api.who(),email,kind:"note",text,done:false,at:fs.serverTimestamp()});
+      else await fs.addDoc(col("reviewPosts",p.id,"notes"),{from:"client",who:(client(p.client)||{}).name||email,email,kind:"note",text,done:false,at:fs.serverTimestamp()});
       if(p.visible&&p.status!=="changes") await api.patch(p,{status:"changes"});
     },
     async done(p,n,v){
@@ -617,7 +624,7 @@ async function emailLink(addr){
 /* ---------- calendar ---------- */
 function thumb(p){if(p.img) return "background:#111 url(&quot;"+esc(p.img)+"&quot;) center/cover";const h=hueOf(p.id+p.title);return "background:linear-gradient(135deg,hsl("+h+" 46% 44%),hsl("+((h+48)%360)+" 52% 22%))";}
 function postsOn(ds){
-  return DB.posts.filter(p=>p.date===ds&&(asClient()?(p.client===lens()&&p.visible):shown(p.client))).sort((a,b)=>a.client<b.client?-1:1);
+  return DB.posts.filter(p=>p.date===ds&&(asClient()?(sees(p)&&p.visible):shown(p.client))).sort((a,b)=>a.client<b.client?-1:1);
 }
 function openSlots(ds){
   if(asClient()||ds<TODAY) return [];
@@ -626,7 +633,7 @@ function openSlots(ds){
 }
 function chip(p,big){
   const c=client(p.client)||{abbr:"?"}, hid=!p.visible;
-  return '<button class="chip'+(hid?" hid":"")+'" data-open="'+p.id+'" title="'+esc(hid?STATUS.hidden:STATUS[p.status])+'"><span class="th" style="'+thumb(p)+'"></span><span class="t">'+(asClient()?"":"<b>"+esc(c.abbr)+"</b>")+'<span class="tt">'+esc(p.title)+'</span>'+(big?'<small style="color:var(--muted)">'+esc(FORMAT[p.format]||"")+" · "+esc(hid?STATUS.hidden:STATUS[p.status])+"</small>":"")+'</span>'+(p.fire?'<span class="fi" title="The client loves this one">\uD83D\uDD25</span>':"")+'<span class="dot '+(hid?"":p.status)+'"></span></button>';
+  return '<button class="chip'+(hid?" hid":"")+'" data-open="'+p.id+'" title="'+esc(hid?STATUS.hidden:STATUS[p.status])+'"><span class="th" style="'+thumb(p)+'"></span><span class="t">'+(asClient()&&!multi()?"":"<b>"+esc(c.abbr)+"</b>")+'<span class="tt">'+esc(p.title)+'</span>'+(big?'<small style="color:var(--muted)">'+esc(FORMAT[p.format]||"")+" · "+esc(hid?STATUS.hidden:STATUS[p.status])+"</small>":"")+'</span>'+(p.fire?'<span class="fi" title="The client loves this one">\uD83D\uDD25</span>':"")+'<span class="dot '+(hid?"":p.status)+'"></span></button>';
 }
 function slot(c,ds){return '<button class="chip open" data-add="'+ds+'" data-client="'+c.id+'"><span>'+esc(c.abbr)+' open day</span><span>+</span></button>';}
 
@@ -648,14 +655,14 @@ function render(){
   const cv=S.view==="client", me=client(lens()||"")||{name:""};
   const y=S.month.getFullYear(), m=S.month.getMonth();
   let h='<div class="app'+(asClient()?" solo":"")+'">';
-  h+='<header><span class="mark"><img src="logomark-white.png" alt=""></span><h1>Client Post Review</h1><span class="who">'+esc(cv?me.name:"Anomaly team")+'</span><span class="sp"></span>'+(asClient()?"":'<button class="btn pri" data-add="'+TODAY+'"'+(DB.clients.length?"":" disabled style=\"opacity:.4\"")+'>Add post</button>')+themeBtn()+(!DEMO&&!IN_HUB?'<button class="btn sm quiet" data-signout>Sign out</button>':"")+'</header>';
-  if(DEMO) h+='<div class="demo">Demo with made-up clients. Look at it as <button data-view="team" class="'+(cv?"":"on")+'">the team</button>'+DB.clients.filter(c=>c.login).map(c=>'<button data-view="client" data-c="'+c.id+'" class="'+(cv&&S.me===c.id?"on":"")+'">'+esc(c.name)+'</button>').join("")+'<span class="sp" style="flex:1"></span><button data-signin>'+(USER?"Frame.io test: "+esc(USER.email)+". Switch account":"Sign in to test Frame.io")+'</button><button data-reset>Start over</button></div>';
+  h+='<header><span class="mark"><img src="logomark-white.png" alt=""></span><h1>Client Post Review</h1><span class="who">'+(cv&&(DEMO?S.demoMulti:mineOn().length>1)?'<select data-me aria-label="Choose a calendar"><option value="*"'+(S.me===ALL?" selected":"")+'>All my calendars</option>'+mineOn().map(c=>'<option value="'+esc(c.id)+'"'+(c.id===S.me?" selected":"")+'>'+esc(c.name)+'</option>').join("")+'</select>':esc(cv?me.name:"Anomaly team"))+'</span><span class="sp"></span>'+(asClient()?"":'<button class="btn pri" data-add="'+TODAY+'"'+(DB.clients.length?"":" disabled style=\"opacity:.4\"")+'>Add post</button>')+themeBtn()+(!DEMO&&!IN_HUB?'<button class="btn sm quiet" data-signout>Sign out</button>':"")+'</header>';
+  if(DEMO) h+='<div class="demo">Demo with made-up clients. Look at it as <button data-view="team" class="'+(cv?"":"on")+'">the team</button>'+DB.clients.filter(c=>c.login).map(c=>'<button data-view="client" data-c="'+c.id+'" class="'+(cv&&!S.demoMulti&&S.me===c.id?"on":"")+'">'+esc(c.name)+'</button>').join("")+'<button data-view="client" data-c="*" class="'+(cv&&S.demoMulti?"on":"")+'">one person on both</button><span class="sp" style="flex:1"></span><button data-signin>'+(USER?"Frame.io test: "+esc(USER.email)+". Switch account":"Sign in to test Frame.io")+'</button><button data-reset>Start over</button></div>';
   else h+='<div class="demo" style="display:none"></div>';
   if(!asClient()){
     h+='<aside class="rail"><h2>Clients on screen</h2>';
     DB.clients.forEach(c=>{
       const need=DB.posts.filter(p=>p.client===c.id&&p.visible&&p.status==="changes").length;
-      h+='<div class="cl'+(shown(c.id)?"":" off")+'"><div class="top"><button class="sw'+(shown(c.id)?" on":"")+'" data-show="'+c.id+'" aria-label="Show '+esc(c.name)+'"></button>'+(c.logo?'<span class="lg" style="'+logoCss(c)+'"></span>':"")+'<span class="nm">'+esc(c.name)+'</span>'+(need?'<span class="ct">'+need+' to fix</span>':"")+'</div><div class="row"><button data-login="'+c.id+'">Client login is '+(c.login?"on":"off")+'</button><span class="sp"></span><button class="btn sm quiet" data-edit="'+c.id+'">Edit</button></div><button class="btn sm pv" data-present="'+c.id+'">'+EYE+'Preview as this client</button></div>';
+      h+='<div class="cl'+(shown(c.id)?"":" off")+'"><div class="top"><button class="sw'+(shown(c.id)?" on":"")+'" data-show="'+c.id+'" aria-label="Show '+esc(c.name)+'"></button>'+(c.logo?'<span class="lg" style="'+logoCss(c)+'"></span>':"")+'<span class="nm">'+esc(c.name)+'</span>'+(need?'<span class="ct">'+need+' to fix</span>':"")+'</div><div class="row"><button data-login="'+c.id+'">Client access is '+(c.login?"on":"off")+'</button><span class="sp"></span><button class="btn sm quiet" data-edit="'+c.id+'">Edit</button></div><button class="btn sm pv" data-present="'+c.id+'">'+EYE+'Preview as this client</button></div>';
     });
     h+='<button class="btn sm addc" data-edit="">Add a client</button>';
     h+='<div class="key"><span><i class="dot review"></i>Waiting on client</span><span><i class="dot changes"></i>Changes requested</span><span><i class="dot approved"></i>Approved</span><span><i class="gh"></i>Only the team sees this</span></div></aside>';
@@ -734,13 +741,13 @@ function sheet(){
   if(S.adding){if(sheetFor!=="add"){sheetFor="add";ov.className="ov show";ov.innerHTML=addForm();}return;}
   if(S.editing){if(sheetFor!=="edit"){sheetFor="edit";ov.className="ov show";ov.innerHTML=clientForm();}return;}
   const p=S.open&&post(S.open);
-  if(!p||(asClient()&&(!p.visible||p.client!==lens()))){ov.className="ov";ov.innerHTML="";if(S.open){API.close();}S.open=null;S.vid=null;sheetFor="";return;}
+  if(!p||(asClient()&&(!p.visible||!sees(p)))){ov.className="ov";ov.innerHTML="";if(S.open){API.close();}S.open=null;S.vid=null;sheetFor="";return;}
   const kept=sheetFor===p.id?keepFields():{};sheetFor=p.id;
   const c=client(p.client)||{name:""}, team=!asClient();
-  let r='<div class="hd"><span class="ti">'+esc(team?c.name:p.title)+'<br><small style="color:var(--muted);font-weight:400;font-size:13px">'+nice(p.date)+" · "+esc(FORMAT[p.format]||"")+'</small></span><span class="st"><i class="dot '+(p.visible?p.status:"")+'"></i>'+esc(p.visible?STATUS[p.status]:STATUS.hidden)+'</span>'+(team&&p.fire?'<span class="st" title="The client loves this one">\uD83D\uDD25</span>':"")+'<button class="x" data-close aria-label="Close">&#10005;</button></div>';
+  let r='<div class="hd"><span class="ti">'+esc(team?c.name:p.title)+'<br><small style="color:var(--muted);font-weight:400;font-size:13px">'+(multi()?esc(c.name)+" · ":"")+nice(p.date)+" · "+esc(FORMAT[p.format]||"")+'</small></span><span class="st"><i class="dot '+(p.visible?p.status:"")+'"></i>'+esc(p.visible?STATUS[p.status]:STATUS.hidden)+'</span>'+(team&&p.fire?'<span class="st" title="The client loves this one">\uD83D\uDD25</span>':"")+'<button class="x" data-close aria-label="Close">&#10005;</button></div>';
   const fireBtn='<button class="btn fire'+(p.fire?" on":"")+'" data-fire aria-pressed="'+(p.fire?"true":"false")+'" aria-label="Love it" title="Love it">\uD83D\uDD25</button>';
   if(team){
-    r+='<label class="tog"><button class="sw'+(p.visible?" on":"")+'" data-vis></button><span>Client can see this post<small>'+(p.visible?(c.login?"Turn off to pull it back.":"It will show once this client's login is turned on."):"Right now only the team sees it.")+'</small></span></label>';
+    r+='<label class="tog"><button class="sw'+(p.visible?" on":"")+'" data-vis></button><span>Client can see this post<small>'+(p.visible?(c.login?"Turn off to pull it back.":"It will show once this client's access is turned on."):"Right now only the team sees it.")+'</small></span></label>';
     r+='<div class="two"><div class="f"><span class="lbl">Post date</span><input type="date" data-f="date" value="'+esc(p.date)+'"></div><div class="f"><span class="lbl">Type</span><select data-f="format">'+Object.keys(FORMAT).map(k=>'<option value="'+k+'"'+(k===p.format?" selected":"")+'>'+FORMAT[k]+'</option>').join("")+'</select></div></div>';
     r+='<div class="f"><span class="lbl">Title</span><input type="text" data-f="title" value="'+esc(p.title)+'"></div>';
     r+='<div class="f"><span class="lbl">Frame.io link</span><input type="url" data-f="link" value="'+esc(p.link)+'" placeholder="https://next.frame.io/…"><div class="acts"><button class="btn sm" data-fetch>Get picture from Frame.io</button><span class="msg" id="fMsg"></span></div></div>';
@@ -767,7 +774,7 @@ function addForm(){
 }
 function clientForm(){
   const c=S.editing, pl=!!c.pipeline, ro=pl?" disabled":"";
-  return '<div class="sheet one"><div class="right"><div class="hd"><span class="ti">'+(c.isNew?"Add a client":"Edit "+esc(c.name))+'</span><button class="x" data-close aria-label="Close">&#10005;</button></div>'+(pl?'<span class="msg">The name, short code, posting days, handle and logo come from this client’s settings in the Post Pipeline.</span>':"")+'<div class="two"><div class="f"><span class="lbl">Client name</span><input type="text" id="cName" value="'+esc(c.name)+'"'+ro+'></div><div class="f"><span class="lbl">Short code on the calendar</span><input type="text" id="cAbbr" maxlength="8" value="'+esc(c.abbr)+'" placeholder="Up to 8 letters"'+ro+'></div></div><div class="f"><span class="lbl">Instagram handle</span><input type="text" id="cHandle" value="'+esc(c.handle)+'" placeholder="Without the @"'+ro+'></div><div class="f"><span class="lbl">Posting days</span><div class="days">'+DOW.map((d,i)=>'<button class="dy'+((c.days||[]).includes(i)?" on":"")+'" data-day="'+i+'"'+ro+'>'+d+'</button>').join("")+'</div></div><div class="f"><span class="lbl">Emails that can sign in for this client, one per line</span><textarea id="cEmails" style="min-height:84px" placeholder="name@theircompany.com">'+esc((c.emails||[]).join("\n"))+'</textarea></div><div class="acts">'+(!c.isNew&&!pl?'<button class="btn sm quiet warn" data-cdel>Remove client</button>':"")+'<span class="msg" id="cMsg">'+(c.isNew?"Their login starts off. Turn it on when you are ready for them to look.":"")+'</span><span class="sp" style="flex:1"></span><button class="btn pri" data-csave>Save</button></div></div></div>';
+  return '<div class="sheet one"><div class="right"><div class="hd"><span class="ti">'+(c.isNew?"Add a client":"Edit "+esc(c.name))+'</span><button class="x" data-close aria-label="Close">&#10005;</button></div>'+(pl?'<span class="msg">The name, short code, posting days, handle and logo come from this client’s settings in the Post Pipeline.</span>':"")+'<div class="two"><div class="f"><span class="lbl">Client name</span><input type="text" id="cName" value="'+esc(c.name)+'"'+ro+'></div><div class="f"><span class="lbl">Short code on the calendar</span><input type="text" id="cAbbr" maxlength="8" value="'+esc(c.abbr)+'" placeholder="Up to 8 letters"'+ro+'></div></div><div class="f"><span class="lbl">Instagram handle</span><input type="text" id="cHandle" value="'+esc(c.handle)+'" placeholder="Without the @"'+ro+'></div><div class="f"><span class="lbl">Posting days</span><div class="days">'+DOW.map((d,i)=>'<button class="dy'+((c.days||[]).includes(i)?" on":"")+'" data-day="'+i+'"'+ro+'>'+d+'</button>').join("")+'</div></div><div class="f"><span class="lbl">Emails that can sign in for this client, one per line</span><textarea id="cEmails" style="min-height:84px" placeholder="name@theircompany.com">'+esc((c.emails||[]).join("\n"))+'</textarea></div><div class="acts">'+(!c.isNew&&!pl?'<button class="btn sm quiet warn" data-cdel>Remove client</button>':"")+'<span class="msg" id="cMsg">'+(c.isNew?"Their access starts off. Turn it on when you are ready for them to look.":"")+'</span><span class="sp" style="flex:1"></span><button class="btn pri" data-csave>Save</button></div></div></div>';
 }
 function closeAll(){if(S.open)API.close();S.open=null;S.adding=null;S.editing=null;S.sug=null;S.vid=null;sheetFor="";sheet();}
 
@@ -785,11 +792,11 @@ document.addEventListener("click",e=>{
     emailLink(a).then(()=>{m.textContent="Check "+a+" for a sign-in link and open it on this device.";}).catch(er=>{b.disabled=false;m.textContent="The link could not be sent. ("+(er.code||er.message)+")";});
   }
   else if("signout" in d){API.signOut&&API.signOut();}
-  else if("view" in d){S.view=d.view;if(d.c)S.me=d.c;S.present=null;closeAll();render();}
+  else if("view" in d){S.view=d.view;S.demoMulti=d.c===ALL;if(d.c)S.me=d.c;S.present=null;closeAll();render();}
   else if("reset" in d){localStorage.removeItem(KEY);location.search="?demo=1";}
   else if("signin" in d){googleSignIn(true).then(render).catch(er=>toast("Sign-in did not finish: "+(er.code||er.message)));}
   else if("show" in d){S.shown[d.show]=!shown(d.show);render();}
-  else if("login" in d){const c=client(d.login);if(!c.login&&!(c.emails||[]).length){toast("Add a sign-in email for "+c.name+" first, with Edit.");return;}API.saveClient({...c,login:!c.login}).catch(fail("Could not change the login"));}
+  else if("login" in d){const c=client(d.login);if(!c.login&&!(c.emails||[]).length){toast("Add a sign-in email for "+c.name+" first, with Edit.");return;}API.saveClient({...c,login:!c.login}).catch(fail("Could not change the client access"));}
   else if("present" in d){S.present=d.present||null;closeAll();render();}
   else if("mo" in d){S.month=d.mo==="0"?new Date(t0.getFullYear(),t0.getMonth(),1):new Date(S.month.getFullYear(),S.month.getMonth()+(+d.mo),1);render();if(d.mo==="0"){const el=$("ad-"+TODAY);if(el&&el.offsetParent)el.scrollIntoView({block:"start"});}}
   else if("open" in d){closeAll();S.open=d.open;S.full=false;S.slide=0;const q=post(d.open);if(q)API.open(q);sheet();}
@@ -856,6 +863,7 @@ document.addEventListener("click",e=>{
   }
 });
 document.addEventListener("change",e=>{
+  if("me" in e.target.dataset){S.me=e.target.value;closeAll();render();return;}
   const p=S.open&&post(S.open), t=e.target; if(!p) return;
   if(t.dataset.done){const n=p.notes.find(x=>x.id===t.dataset.done);if(n)API.done(p,n,t.checked).catch(fail("Could not save that"));}
   else if(t.dataset.f){const v=t.value;if(t.dataset.f==="date"&&!v)return;if(p[t.dataset.f]===v)return;API.patch(p,{[t.dataset.f]:v}).catch(fail("Could not save that"));}
