@@ -22,7 +22,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:0;padding:0}
 h1{font:500 22px/1 var(--sans);color:var(--ink);margin:0;letter-spacing:-.01em}
 h1 i{font:italic 400 24px/1 var(--serif);color:var(--sage)}
-.app{display:grid;grid-template-columns:268px 1fr;grid-template-rows:auto 1fr;height:100%}
+.app{display:grid;grid-template-columns:340px 1fr;grid-template-rows:auto 1fr;height:100%}
 .app.solo{grid-template-columns:1fr}
 .app.solo .rail{display:none}
 header{grid-column:1/-1;display:flex;align-items:center;gap:14px;padding:14px 22px;border-bottom:1px solid var(--line)}
@@ -156,7 +156,7 @@ textarea{resize:vertical;min-height:112px;line-height:1.5}
   .demo{padding:7px 14px}
   .rail{border-right:0;border-bottom:1px solid var(--line);padding:12px 14px;display:flex;gap:8px;overflow-x:auto}
   .rail h2,.key{display:none}
-  .cl{min-width:280px;margin:0}
+  .cl{min-width:290px;margin:0}
   .addc{width:auto;margin:0;white-space:nowrap;align-self:center}
   main{padding:14px 14px 60px;overflow:visible}
   .grid{display:none}.agenda{display:block}
@@ -180,6 +180,8 @@ textarea{resize:vertical;min-height:112px;line-height:1.5}
 #toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);background:#2a1512;border:1px solid var(--red);color:#f3c9bf;border-radius:12px;padding:10px 16px;max-width:min(560px,92vw);opacity:0;pointer-events:none;transition:.2s;z-index:40;font-size:13px}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 .chip .t small{display:block}
+.eye{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px;margin-right:7px}
+.cl .pv{width:100%;margin-top:9px}
 .spark{width:15px;height:15px;fill:currentColor;vertical-align:-2.5px;margin-right:6px}
 .lg{width:22px;height:22px;border-radius:50%;flex:none;border:1px solid var(--line)}
 .chip .fi{flex:none;font-size:13px;line-height:1}
@@ -196,7 +198,7 @@ textarea{resize:vertical;min-height:112px;line-height:1.5}
 <script>
 "use strict";
 (function(){
-const VERSION="1.3.0";
+const VERSION="1.3.1";
 const Q=new URLSearchParams(location.search);
 const LOCAL=["localhost","127.0.0.1"].includes(location.hostname);
 const DEMO=LOCAL&&Q.has("demo");
@@ -628,6 +630,7 @@ function chip(p,big){
 }
 function slot(c,ds){return '<button class="chip open" data-add="'+ds+'" data-client="'+c.id+'"><span>'+esc(c.abbr)+' open day</span><span>+</span></button>';}
 
+const EYE='<svg class="eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const theme=()=>document.documentElement.getAttribute("data-theme")==="light"?"light":"dark";
 const themeBtn=()=>'<button class="btn sm quiet" data-theme-flip>'+(theme()==="light"?"Dark mode":"Light mode")+'</button>';
 function gateHTML(){
@@ -652,13 +655,13 @@ function render(){
     h+='<aside class="rail"><h2>Clients on screen</h2>';
     DB.clients.forEach(c=>{
       const need=DB.posts.filter(p=>p.client===c.id&&p.visible&&p.status==="changes").length;
-      h+='<div class="cl'+(shown(c.id)?"":" off")+'"><div class="top"><button class="sw'+(shown(c.id)?" on":"")+'" data-show="'+c.id+'" aria-label="Show '+esc(c.name)+'"></button>'+(c.logo?'<span class="lg" style="'+logoCss(c)+'"></span>':"")+'<span class="nm">'+esc(c.name)+'</span>'+(need?'<span class="ct">'+need+' to fix</span>':"")+'</div><div class="row"><button data-login="'+c.id+'">Client login is '+(c.login?"on":"off")+'</button><span class="sp"></span><button class="btn sm quiet" data-edit="'+c.id+'">Edit</button><button class="btn sm" data-present="'+c.id+'">Present</button></div></div>';
+      h+='<div class="cl'+(shown(c.id)?"":" off")+'"><div class="top"><button class="sw'+(shown(c.id)?" on":"")+'" data-show="'+c.id+'" aria-label="Show '+esc(c.name)+'"></button>'+(c.logo?'<span class="lg" style="'+logoCss(c)+'"></span>':"")+'<span class="nm">'+esc(c.name)+'</span>'+(need?'<span class="ct">'+need+' to fix</span>':"")+'</div><div class="row"><button data-login="'+c.id+'">Client login is '+(c.login?"on":"off")+'</button><span class="sp"></span><button class="btn sm quiet" data-edit="'+c.id+'">Edit</button></div><button class="btn sm pv" data-present="'+c.id+'">'+EYE+'Preview as this client</button></div>';
     });
     h+='<button class="btn sm addc" data-edit="">Add a client</button>';
     h+='<div class="key"><span><i class="dot review"></i>Waiting on client</span><span><i class="dot changes"></i>Changes requested</span><span><i class="dot approved"></i>Approved</span><span><i class="gh"></i>Only the team sees this</span></div></aside>';
   }
   h+='<main>';
-  if(S.present&&!cv) h+='<div class="present"><span style="flex:1">Presenting '+esc(me.name)+'. This is exactly what they see.</span><button class="btn sm" data-present="">Stop presenting</button></div>';
+  if(S.present&&!cv) h+='<div class="present"><span style="flex:1">'+EYE+'Previewing as '+esc(me.name)+'. This is exactly what they see.</span><button class="btn sm" data-present="">Back to the team view</button></div>';
   h+='<div class="bar"><button class="nav" data-mo="-1" aria-label="Previous month">&#8249;</button><span class="mo">'+MONTHS[m]+" "+y+'</span><button class="nav" data-mo="1" aria-label="Next month">&#8250;</button><span class="sp"></span><button class="btn sm quiet" data-mo="0">Today</button></div>';
   const first=new Date(y,m,1), start=addDays(first,-first.getDay());
   const weeks=Math.ceil((first.getDay()+new Date(y,m+1,0).getDate())/7);
