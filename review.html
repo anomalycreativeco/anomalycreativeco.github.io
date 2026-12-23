@@ -181,6 +181,7 @@ textarea{resize:vertical;min-height:112px;line-height:1.5}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 .chip .t small{display:block}
 .spark{width:15px;height:15px;fill:currentColor;vertical-align:-2.5px;margin-right:6px}
+.lg{width:22px;height:22px;border-radius:50%;flex:none;border:1px solid var(--line)}
 .chip .fi{flex:none;font-size:13px;line-height:1}
 .fire{font-size:19px;line-height:1;padding:8px 14px;filter:grayscale(1);opacity:.6}
 .fire:hover{opacity:1}
@@ -195,7 +196,7 @@ textarea{resize:vertical;min-height:112px;line-height:1.5}
 <script>
 "use strict";
 (function(){
-const VERSION="1.2.1";
+const VERSION="1.3.0";
 const Q=new URLSearchParams(location.search);
 const LOCAL=["localhost","127.0.0.1"].includes(location.hostname);
 const DEMO=LOCAL&&Q.has("demo");
@@ -376,6 +377,7 @@ function demoApi(){
     async done(p,n,v){n.done=v;if(p.visible&&p.status==="changes"&&p.notes.every(x=>x.done))p.status="review";save();},
     async allDone(p){p.notes.forEach(n=>n.done=true);if(p.visible)p.status="review";save();},
     async saveClient(c){const i=DB.clients.findIndex(x=>x.id===c.id);if(i<0)DB.clients.push(c);else DB.clients[i]=c;save();},
+    async delClient(c){if(DB.posts.some(p=>p.client===c.id)) throw new Error("This client still has posts. Delete those first.");DB.clients=DB.clients.filter(x=>x.id!==c.id);save();},
     async rewrite(p){await new Promise(r=>setTimeout(r,700));return demoRewrite(p);},
     async reel(p){
       const c=VID[p.id]; if(c&&Date.now()-c.at<20*60000) return c;
@@ -405,6 +407,27 @@ async function googleSignIn(switching){
 }
 function liveApi(){
   const {fs,db,mod,auth}=FBA, X={}, VID={};
+  let plClients=null, plDays=null, allClients=null, mirroring=false;
+  const igHandle=v=>String(v||"").trim().replace(/^https?:\/\/(www\.)?instagram\.com\//i,"").replace(/^@/,"").replace(/[\/?#].*$/,"");
+  /* The pipeline is where a client is marked as a post review client. The team view copies the
+     name, short code, posting days, Instagram handle and logo from there, so they are never typed twice. */
+  async function mirror(){
+    if(!team||!plClients||!plDays||!allClients||mirroring) return;
+    mirroring=true;
+    try{
+      for(const P of plClients){
+        const id=P.id, have=allClients.find(c=>c.id===id);
+        if(P.review!==true){
+          if(have&&have.pipeline&&!have.archived){await fs.setDoc(ref("reviewClients",id),{archived:true,login:false},{merge:true});await syncReaders({...have,login:false});}
+          continue;
+        }
+        const want={name:P.name||id,abbr:P.abbr||id,days:(plDays[id]||[]).slice().sort(),handle:igHandle(P.social&&P.social.ig),logo:P.logo||"",pipeline:true,archived:false};
+        if(!have) await fs.setDoc(ref("reviewClients",id),{...want,emails:[],login:false});
+        else if(Object.keys(want).some(k=>JSON.stringify(have[k]===undefined?(k==="archived"?false:""):have[k])!==JSON.stringify(want[k]))) await fs.setDoc(ref("reviewClients",id),want,{merge:true});
+      }
+    }catch(e){fail("Could not copy clients from the pipeline")(e);}
+    finally{mirroring=false;}
+  }
   let checked=false, email="", team=false, unsub=[], unsubMonth=null, unsubOpen=[], monthKey="", raw=[];
   const col=(...p)=>fs.collection(db,...p), ref=(...p)=>fs.doc(db,...p);
   const ms=v=>v&&v.toMillis?v.toMillis():(typeof v==="number"?v:Date.now());
@@ -415,13 +438,15 @@ function liveApi(){
       return {...d,img:d.thumb||"",imgs:x.imgs||[],notes,teamNote:x.teamNote||""};});
     render();
   }
-  function stop(){unsub.forEach(u=>u());unsub=[];if(unsubMonth){unsubMonth();unsubMonth=null;}unsubOpen.forEach(u=>u());unsubOpen=[];monthKey="";raw=[];DB={clients:[],posts:[]};}
+  function stop(){plClients=plDays=allClients=null;unsub.forEach(u=>u());unsub=[];if(unsubMonth){unsubMonth();unsubMonth=null;}unsubOpen.forEach(u=>u());unsubOpen=[];monthKey="";raw=[];DB={clients:[],posts:[]};}
   async function enter(u){
     stop();email=(u.email||"").toLowerCase();team=OWNERS.includes(email);
     if(!team){try{const r=await fs.getDoc(ref("roles",email));const role=r.exists()?r.data().role:"";team=role==="manager"||role==="admin";}catch(e){}}
     if(team){
       S.view="team";S.gate="";
-      unsub.push(fs.onSnapshot(col("reviewClients"),q=>{DB.clients=q.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.name.localeCompare(b.name));render();},fail("Could not load the clients")));
+      unsub.push(fs.onSnapshot(col("reviewClients"),q=>{allClients=q.docs.map(d=>({id:d.id,...d.data()}));DB.clients=allClients.filter(c=>!c.archived).sort((a,b)=>a.name.localeCompare(b.name));render();mirror();},fail("Could not load the clients")));
+      unsub.push(fs.onSnapshot(col("clients"),q=>{plClients=q.docs.map(d=>({id:d.id,...d.data()}));mirror();},()=>{}));
+      unsub.push(fs.onSnapshot(ref("config","schedule"),d=>{plDays={};((d.exists()&&d.data().list)||[]).forEach(x=>{plDays[x.abbr]=x.days||[];});mirror();},()=>{}));
       api.month();sweep().catch(()=>{});
     }else{
       S.view="client";
@@ -514,6 +539,11 @@ function liveApi(){
       const {id,...data}=c;
       await fs.setDoc(ref("reviewClients",id),data,{merge:true});
       await syncReaders(c);
+    },
+    async delClient(c){
+      const q=await fs.getDocs(fs.query(col("reviewPosts"),fs.where("client","==",c.id),fs.limit(1)));
+      if(!q.empty) throw new Error("This client still has posts. Delete those first.");
+      await fs.deleteDoc(ref("reviewClients",c.id));
     },
     async rewrite(p){
       const c=client(p.client)||{};
@@ -622,7 +652,7 @@ function render(){
     h+='<aside class="rail"><h2>Clients on screen</h2>';
     DB.clients.forEach(c=>{
       const need=DB.posts.filter(p=>p.client===c.id&&p.visible&&p.status==="changes").length;
-      h+='<div class="cl'+(shown(c.id)?"":" off")+'"><div class="top"><button class="sw'+(shown(c.id)?" on":"")+'" data-show="'+c.id+'" aria-label="Show '+esc(c.name)+'"></button><span class="nm">'+esc(c.name)+'</span>'+(need?'<span class="ct">'+need+' to fix</span>':"")+'</div><div class="row"><button data-login="'+c.id+'">Client login is '+(c.login?"on":"off")+'</button><span class="sp"></span><button class="btn sm quiet" data-edit="'+c.id+'">Edit</button><button class="btn sm" data-present="'+c.id+'">Present</button></div></div>';
+      h+='<div class="cl'+(shown(c.id)?"":" off")+'"><div class="top"><button class="sw'+(shown(c.id)?" on":"")+'" data-show="'+c.id+'" aria-label="Show '+esc(c.name)+'"></button>'+(c.logo?'<span class="lg" style="'+logoCss(c)+'"></span>':"")+'<span class="nm">'+esc(c.name)+'</span>'+(need?'<span class="ct">'+need+' to fix</span>':"")+'</div><div class="row"><button data-login="'+c.id+'">Client login is '+(c.login?"on":"off")+'</button><span class="sp"></span><button class="btn sm quiet" data-edit="'+c.id+'">Edit</button><button class="btn sm" data-present="'+c.id+'">Present</button></div></div>';
     });
     h+='<button class="btn sm addc" data-edit="">Add a client</button>';
     h+='<div class="key"><span><i class="dot review"></i>Waiting on client</span><span><i class="dot changes"></i>Changes requested</span><span><i class="dot approved"></i>Approved</span><span><i class="gh"></i>Only the team sees this</span></div></aside>';
@@ -651,10 +681,11 @@ function slides(p){
   if(p.format==="carousel"&&!p.img){const h=hueOf(p.id+p.title);return [0,1,2,3,4].map(i=>"background:linear-gradient(135deg,hsl("+((h+i*34)%360)+" 46% 44%),hsl("+((h+48+i*34)%360)+" 52% 22%))");}
   return [thumb(p)];
 }
+const logoCss=c=>c&&c.logo?'background:#fff url(&quot;'+esc(c.logo)+'&quot;) center/cover':"";
 function igCard(p){
   const c=client(p.client)||{handle:""}, cap=p.caption||"", long=cap.length>125&&!S.full, sl=slides(p), many=sl.length>1, real=!!(p.img||(p.imgs&&p.imgs.length));
   const media=sl.map((st,i)=>'<div class="sl" style="'+st+'">'+(p.format==="reel"?'<span class="play"><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z"/></svg></span>':"")+(real?"":'<span class="ttl">'+esc(i?"Slide "+(i+1):p.title)+'</span>')+'</div>').join("");
-  return '<div class="ig"><div class="u"><span class="av"><i style="'+thumb(p)+'"></i></span>'+esc(c.handle||c.name||"")+'</div><div class="m"><div class="trk" id="trk">'+media+'</div><span class="tag" id="igTag">'+(many?"1/"+sl.length:esc(FORMAT[p.format]||""))+'</span>'+(many?'<button class="ar l" data-sl="-1" aria-label="Previous slide">&#8249;</button><button class="ar r" data-sl="1" aria-label="Next slide">&#8250;</button>':"")+'</div><div class="a"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"/></svg><svg viewBox="0 0 24 24"><path d="M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.2A8 8 0 1 1 20 11.5z"/></svg><svg viewBox="0 0 24 24"><path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/></svg><span class="sp dots" id="igDots">'+(many?sl.map((_,i)=>'<i class="'+(i?"":"on")+'"></i>').join(""):"")+'</span><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg></div><div class="c"><b>'+esc(c.handle||c.name||"")+'</b> '+esc(long?cap.slice(0,125).trimEnd()+"… ":cap)+(long?'<span class="more" data-full>more</span>':"")+'</div></div>';
+  return '<div class="ig"><div class="u"><span class="av"><i style="'+(logoCss(c)||thumb(p))+'"></i></span>'+esc(c.handle||c.name||"")+'</div><div class="m"><div class="trk" id="trk">'+media+'</div><span class="tag" id="igTag">'+(many?"1/"+sl.length:esc(FORMAT[p.format]||""))+'</span>'+(many?'<button class="ar l" data-sl="-1" aria-label="Previous slide">&#8249;</button><button class="ar r" data-sl="1" aria-label="Next slide">&#8250;</button>':"")+'</div><div class="a"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"/></svg><svg viewBox="0 0 24 24"><path d="M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.2A8 8 0 1 1 20 11.5z"/></svg><svg viewBox="0 0 24 24"><path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/></svg><span class="sp dots" id="igDots">'+(many?sl.map((_,i)=>'<i class="'+(i?"":"on")+'"></i>').join(""):"")+'</span><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg></div><div class="c"><b>'+esc(c.handle||c.name||"")+'</b> '+esc(long?cap.slice(0,125).trimEnd()+"… ":cap)+(long?'<span class="more" data-full>more</span>':"")+'</div></div>';
 }
 function wireSlides(){
   const t=$("trk"); if(!t) return;
@@ -732,8 +763,8 @@ function addForm(){
   return '<div class="sheet one"><div class="right"><div class="hd"><span class="ti">Add a post</span><button class="x" data-close aria-label="Close">&#10005;</button></div><div class="two"><div class="f"><span class="lbl">Client</span><select id="aClient">'+DB.clients.map(c=>'<option value="'+c.id+'"'+(c.id===a.client?" selected":"")+'>'+esc(c.name)+'</option>').join("")+'</select></div><div class="f"><span class="lbl">Post date</span><input type="date" id="aDate" value="'+a.date+'"></div></div><div class="f"><span class="lbl">Frame.io link</span><input type="url" id="aLink" placeholder="Link to the video, or to a carousel folder"><div class="acts"><button class="btn sm" data-afetch>Get from Frame.io</button><span class="msg" id="aFio"></span></div></div><div class="two"><div class="f"><span class="lbl">Title</span><input type="text" id="aTitle" placeholder="Short name for the calendar"></div><div class="f"><span class="lbl">Type</span><select id="aFormat">'+Object.keys(FORMAT).map(k=>'<option value="'+k+'">'+FORMAT[k]+'</option>').join("")+'</select></div></div><div class="f"><span class="lbl">Caption</span><textarea id="aCaption"></textarea></div><div class="acts"><span class="msg" id="aMsg">New posts start hidden from the client.</span><span class="sp" style="flex:1"></span><button class="btn pri" data-create>Add post</button></div></div></div>';
 }
 function clientForm(){
-  const c=S.editing;
-  return '<div class="sheet one"><div class="right"><div class="hd"><span class="ti">'+(c.isNew?"Add a client":"Edit "+esc(c.name))+'</span><button class="x" data-close aria-label="Close">&#10005;</button></div><div class="two"><div class="f"><span class="lbl">Client name</span><input type="text" id="cName" value="'+esc(c.name)+'"></div><div class="f"><span class="lbl">Short code on the calendar</span><input type="text" id="cAbbr" maxlength="8" value="'+esc(c.abbr)+'" placeholder="Up to 8 letters"></div></div><div class="f"><span class="lbl">Instagram handle</span><input type="text" id="cHandle" value="'+esc(c.handle)+'" placeholder="Without the @"></div><div class="f"><span class="lbl">Posting days</span><div class="days">'+DOW.map((d,i)=>'<button class="dy'+((c.days||[]).includes(i)?" on":"")+'" data-day="'+i+'">'+d+'</button>').join("")+'</div></div><div class="f"><span class="lbl">Emails that can sign in for this client, one per line</span><textarea id="cEmails" style="min-height:84px" placeholder="name@theircompany.com">'+esc((c.emails||[]).join("\n"))+'</textarea></div><div class="acts"><span class="msg" id="cMsg">'+(c.isNew?"Their login starts off. Turn it on when you are ready for them to look.":"")+'</span><span class="sp" style="flex:1"></span><button class="btn pri" data-csave>Save</button></div></div></div>';
+  const c=S.editing, pl=!!c.pipeline, ro=pl?" disabled":"";
+  return '<div class="sheet one"><div class="right"><div class="hd"><span class="ti">'+(c.isNew?"Add a client":"Edit "+esc(c.name))+'</span><button class="x" data-close aria-label="Close">&#10005;</button></div>'+(pl?'<span class="msg">The name, short code, posting days, handle and logo come from this client’s settings in the Post Pipeline.</span>':"")+'<div class="two"><div class="f"><span class="lbl">Client name</span><input type="text" id="cName" value="'+esc(c.name)+'"'+ro+'></div><div class="f"><span class="lbl">Short code on the calendar</span><input type="text" id="cAbbr" maxlength="8" value="'+esc(c.abbr)+'" placeholder="Up to 8 letters"'+ro+'></div></div><div class="f"><span class="lbl">Instagram handle</span><input type="text" id="cHandle" value="'+esc(c.handle)+'" placeholder="Without the @"'+ro+'></div><div class="f"><span class="lbl">Posting days</span><div class="days">'+DOW.map((d,i)=>'<button class="dy'+((c.days||[]).includes(i)?" on":"")+'" data-day="'+i+'"'+ro+'>'+d+'</button>').join("")+'</div></div><div class="f"><span class="lbl">Emails that can sign in for this client, one per line</span><textarea id="cEmails" style="min-height:84px" placeholder="name@theircompany.com">'+esc((c.emails||[]).join("\n"))+'</textarea></div><div class="acts">'+(!c.isNew&&!pl?'<button class="btn sm quiet warn" data-cdel>Remove client</button>':"")+'<span class="msg" id="cMsg">'+(c.isNew?"Their login starts off. Turn it on when you are ready for them to look.":"")+'</span><span class="sp" style="flex:1"></span><button class="btn pri" data-csave>Save</button></div></div></div>';
 }
 function closeAll(){if(S.open)API.close();S.open=null;S.adding=null;S.editing=null;S.sug=null;S.vid=null;sheetFor="";sheet();}
 
@@ -755,13 +786,18 @@ document.addEventListener("click",e=>{
   else if("reset" in d){localStorage.removeItem(KEY);location.search="?demo=1";}
   else if("signin" in d){googleSignIn(true).then(render).catch(er=>toast("Sign-in did not finish: "+(er.code||er.message)));}
   else if("show" in d){S.shown[d.show]=!shown(d.show);render();}
-  else if("login" in d){const c=client(d.login);API.saveClient({...c,login:!c.login}).catch(fail("Could not change the login"));}
+  else if("login" in d){const c=client(d.login);if(!c.login&&!(c.emails||[]).length){toast("Add a sign-in email for "+c.name+" first, with Edit.");return;}API.saveClient({...c,login:!c.login}).catch(fail("Could not change the login"));}
   else if("present" in d){S.present=d.present||null;closeAll();render();}
   else if("mo" in d){S.month=d.mo==="0"?new Date(t0.getFullYear(),t0.getMonth(),1):new Date(S.month.getFullYear(),S.month.getMonth()+(+d.mo),1);render();if(d.mo==="0"){const el=$("ad-"+TODAY);if(el&&el.offsetParent)el.scrollIntoView({block:"start"});}}
   else if("open" in d){closeAll();S.open=d.open;S.full=false;S.slide=0;const q=post(d.open);if(q)API.open(q);sheet();}
   else if("add" in d){closeAll();S.adding={date:d.add,client:d.client||(DB.clients.find(c=>shown(c.id))||DB.clients[0]).id,img:"",imgs:[],fileId:""};sheet();}
   else if("edit" in d){closeAll();const c=client(d.edit);S.editing=c?{...c,days:[...(c.days||[])]}:{isNew:true,id:"",name:"",abbr:"",handle:"",days:[1,3,5],emails:[],login:false};sheet();}
-  else if("day" in d){const i=+d.day,ds=S.editing.days;const k=ds.indexOf(i);if(k<0)ds.push(i);else ds.splice(k,1);b.classList.toggle("on");}
+  else if("day" in d){if(S.editing.pipeline)return;const i=+d.day,ds=S.editing.days;const k=ds.indexOf(i);if(k<0)ds.push(i);else ds.splice(k,1);b.classList.toggle("on");}
+  else if("cdel" in d){
+    const c=S.editing;if(!confirm("Remove "+c.name+" from Client Post Review?")) return;
+    b.disabled=true;
+    API.delClient(c).then(()=>{closeAll();render();}).catch(er=>{b.disabled=false;const m=$("cMsg");if(m)m.textContent=er.message||er.code;});
+  }
   else if("csave" in d){
     const c=S.editing, name=$("cName").value.trim(), m=$("cMsg");
     const emails=[...new Set($("cEmails").value.split(/[\s,;]+/).map(x=>x.trim().toLowerCase()).filter(Boolean))];
@@ -771,7 +807,7 @@ document.addEventListener("click",e=>{
     const abbr=($("cAbbr").value.trim()||name.replace(/[^A-Za-z0-9]/g,"").slice(0,6)).toUpperCase();
     const id=c.id||(name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,30)+"-"+Math.random().toString(36).slice(2,6));
     b.disabled=true;
-    API.saveClient({id,name,abbr,handle:$("cHandle").value.trim().replace(/^@/,""),days:c.days.slice().sort(),emails,login:!!c.login}).then(()=>{if(S.editing===c){closeAll();render();}}).catch(er=>{b.disabled=false;fail("Could not save the client")(er);});
+    API.saveClient(c.pipeline?{...c,emails}:{id,name,abbr,handle:$("cHandle").value.trim().replace(/^@/,""),days:c.days.slice().sort(),emails,login:!!c.login}).then(()=>{if(S.editing===c){closeAll();render();}}).catch(er=>{b.disabled=false;fail("Could not save the client")(er);});
   }
   else if("close" in d){closeAll();}
   else if("full" in d){S.full=true;sheet();}
