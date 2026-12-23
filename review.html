@@ -9,10 +9,15 @@
 <style>
 @font-face{font-family:"Creato";src:url("fonts/CreatoDisplay-Regular.otf");font-weight:400;font-display:swap}
 @font-face{font-family:"Creato";src:url("fonts/CreatoDisplay-Medium.otf");font-weight:500;font-display:swap}
-:root{--ground:#000;--ink:#fff;--body:#B5C6C2;--muted:#8FA7A1;--faint:#71857F;--sage:#91ABA5;--sage-deep:#3C554F;--red:#D0684E;--amber:#C9984A;--green:#6FCF97;--line:rgba(255,255,255,.09);--card:#0B0E0D;--card-2:#141817;--sans:"Creato",system-ui,-apple-system,"Helvetica Neue",sans-serif;--serif:"Playfair Display",Georgia,serif}
+:root{--ground:#000;--ink:#fff;--body:#B5C6C2;--muted:#8FA7A1;--faint:#71857F;--sage:#91ABA5;--sage-deep:#3C554F;--red:#D0684E;--amber:#C9984A;--green:#6FCF97;--line:rgba(255,255,255,.09);--card:#0B0E0D;--card-2:#141817;--sheet:#0c0f0e;--on-sage:#06110e;--sw:#2a302e;--knob:#8b9693;--tint:#10201c;--out:rgba(255,255,255,.015);--glow:rgba(145,171,165,.13);--veil:rgba(0,0,0,.72);--sans:"Creato",system-ui,-apple-system,"Helvetica Neue",sans-serif;--serif:"Playfair Display",Georgia,serif}
+[data-theme=light]{--ground:#F3F5F4;--ink:#0B0E0D;--body:#33403D;--muted:#5C6C68;--faint:#84938E;--sage:#4F7A70;--sage-deep:#C6D8D3;--red:#BF4E37;--amber:#A8741C;--green:#278A57;--line:rgba(11,14,13,.12);--card:#FFFFFF;--card-2:#EEF2F0;--sheet:#FAFBFA;--on-sage:#FFFFFF;--sw:#CBD3D0;--knob:#FFFFFF;--tint:#E3EEEA;--out:rgba(11,14,13,.03);--glow:rgba(79,122,112,.14);--veil:rgba(20,26,24,.45)}
+[data-theme=light] .sw.on::after{background:#fff}
+[data-theme=light] .sw.on{background:var(--sage)}
+[data-theme=light] .dy.on{color:#0B0E0D}
+[data-theme=light] #toast{background:#FBE9E5;color:#7A2A1B}
 *{box-sizing:border-box}
 html,body,#root{margin:0;height:100%}
-body{background:radial-gradient(900px 500px at 0 0,rgba(145,171,165,.13),transparent 60%),var(--ground);color:var(--body);font:400 14px/1.45 var(--sans);-webkit-font-smoothing:antialiased}
+body{background:radial-gradient(900px 500px at 0 0,var(--glow),transparent 60%),var(--ground);color:var(--body);font:400 14px/1.45 var(--sans);-webkit-font-smoothing:antialiased}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:0;padding:0}
 h1{font:500 22px/1 var(--sans);color:var(--ink);margin:0;letter-spacing:-.01em}
@@ -27,7 +32,7 @@ header{grid-column:1/-1;display:flex;align-items:center;gap:14px;padding:14px 22
 .sp{flex:1}
 .btn{border:1px solid var(--line);border-radius:999px;padding:8px 15px;color:var(--ink);background:var(--card-2);font-weight:500;white-space:nowrap}
 .btn:hover{border-color:var(--sage)}
-.btn.pri{background:var(--sage);border-color:var(--sage);color:#06110e}
+.btn.pri{background:var(--sage);border-color:var(--sage);color:var(--on-sage)}
 .btn.sm{padding:5px 11px;font-size:12.5px}
 .btn.quiet{background:none;color:var(--muted)}
 .btn.warn{color:var(--red)}
@@ -43,8 +48,9 @@ header{grid-column:1/-1;display:flex;align-items:center;gap:14px;padding:14px 22
 .cl .ct{font-size:12px;color:var(--amber)}
 .cl .row{display:flex;align-items:center;gap:8px;margin-top:9px;font-size:12.5px;color:var(--muted)}
 .cl .row .sp{flex:1}
-.sw{position:relative;width:34px;height:20px;border-radius:999px;background:#2a302e;flex:none;transition:background .15s}
-.sw::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#8b9693;transition:transform .15s,background .15s}
+.cl .row>button:first-child{white-space:nowrap}
+.sw{position:relative;width:34px;height:20px;border-radius:999px;background:var(--sw);flex:none;transition:background .15s}
+.sw::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:var(--knob);transition:transform .15s,background .15s}
 .sw.on{background:var(--sage-deep)}
 .sw.on::after{transform:translateX(14px);background:var(--sage)}
 .dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--faint)}
@@ -57,15 +63,15 @@ main{overflow:auto;padding:18px 22px 40px;min-width:0}
 .bar .mo{font:500 18px/1 var(--sans);color:var(--ink);min-width:150px}
 .nav{width:32px;height:32px;border-radius:50%;border:1px solid var(--line);color:var(--ink)}
 .nav:hover{border-color:var(--sage)}
-.present{background:#10201c;border:1px solid var(--sage-deep);border-radius:12px;padding:10px 14px;margin-bottom:14px;display:flex;gap:12px;align-items:center;color:var(--ink)}
+.present{background:var(--tint);border:1px solid var(--sage-deep);border-radius:12px;padding:10px 14px;margin-bottom:14px;display:flex;gap:12px;align-items:center;color:var(--ink)}
 .grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--card)}
 .dow{padding:9px 10px;font:500 11px/1 var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--faint);border-bottom:1px solid var(--line)}
 .day{min-height:128px;padding:7px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:5px}
 .day:nth-child(7n){border-right:0}
-.day.out{background:rgba(255,255,255,.015)}
+.day.out{background:var(--out)}
 .day.out .n{opacity:.35}
 .day .n{font-size:12px;color:var(--muted);padding:1px 3px}
-.day.today .n{color:#06110e;background:var(--sage);border-radius:999px;align-self:flex-start;padding:1px 8px;font-weight:500}
+.day.today .n{color:var(--on-sage);background:var(--sage);border-radius:999px;align-self:flex-start;padding:1px 8px;font-weight:500}
 .chip{position:relative;display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:var(--card-2);border:1px solid var(--line);border-radius:9px;padding:4px 7px 4px 4px;min-width:0}
 .chip:hover{border-color:var(--sage)}
 .chip .th{width:28px;height:28px;border-radius:6px;flex:none}
@@ -89,9 +95,9 @@ main{overflow:auto;padding:18px 22px 40px;min-width:0}
 .ad .chip .th{width:40px;height:40px;border-radius:8px}
 .ad .chip .t{font-size:14px;white-space:normal}
 .empty{padding:40px 10px;text-align:center;color:var(--muted)}
-.ov{position:fixed;inset:0;background:rgba(0,0,0,.72);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:24px;z-index:20}
+.ov{position:fixed;inset:0;background:var(--veil);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:24px;z-index:20}
 .ov.show{display:flex}
-.sheet{background:#0c0f0e;border:1px solid var(--line);border-radius:20px;width:min(980px,100%);max-height:100%;overflow:auto;display:grid;grid-template-columns:372px 1fr}
+.sheet{background:var(--sheet);border:1px solid var(--line);border-radius:20px;width:min(980px,100%);max-height:100%;overflow:auto;display:grid;grid-template-columns:372px 1fr}
 .sheet.one{width:min(520px,100%);grid-template-columns:1fr}
 .left{padding:22px;border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:12px}
 .right{padding:22px;display:flex;flex-direction:column;gap:16px;min-width:0}
@@ -139,7 +145,7 @@ textarea{resize:vertical;min-height:112px;line-height:1.5}
 .note .by{font-size:12px;color:var(--muted);margin-bottom:2px}
 .note .by em{font-style:normal;border:1px solid var(--line);border-radius:999px;padding:0 7px;margin-left:6px}
 .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.sug{border:1px solid var(--sage-deep);background:#0f1b18;border-radius:12px;padding:12px;display:grid;gap:10px}
+.sug{border:1px solid var(--sage-deep);background:var(--tint);border-radius:12px;padding:12px;display:grid;gap:10px}
 .sug .tx{color:var(--ink);white-space:pre-wrap}
 .msg{font-size:12.5px;color:var(--muted)}
 .gate{height:100%;display:grid;place-items:center;text-align:center;padding:30px}
@@ -150,7 +156,8 @@ textarea{resize:vertical;min-height:112px;line-height:1.5}
   .demo{padding:7px 14px}
   .rail{border-right:0;border-bottom:1px solid var(--line);padding:12px 14px;display:flex;gap:8px;overflow-x:auto}
   .rail h2,.key{display:none}
-  .cl{min-width:216px;margin:0}
+  .cl{min-width:280px;margin:0}
+  .addc{width:auto;margin:0;white-space:nowrap;align-self:center}
   main{padding:14px 14px 60px;overflow:visible}
   .grid{display:none}.agenda{display:block}
   .bar .mo{min-width:0;flex:1}
@@ -173,16 +180,21 @@ textarea{resize:vertical;min-height:112px;line-height:1.5}
 #toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);background:#2a1512;border:1px solid var(--red);color:#f3c9bf;border-radius:12px;padding:10px 16px;max-width:min(560px,92vw);opacity:0;pointer-events:none;transition:.2s;z-index:40;font-size:13px}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 .chip .t small{display:block}
+.chip .fi{flex:none;font-size:13px;line-height:1}
+.fire{font-size:19px;line-height:1;padding:8px 14px;filter:grayscale(1);opacity:.6}
+.fire:hover{opacity:1}
+.fire.on{filter:none;opacity:1;border-color:var(--red);background:rgba(208,104,78,.16)}
 </style>
 </head>
 <body>
+<script>(function(){var t=null;try{t=localStorage.getItem("hub-theme");}catch(e){}if(t!=="light"&&t!=="dark")t=window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";document.documentElement.setAttribute("data-theme",t);})();</script>
 <div id="root"></div>
 <div class="ov" id="ov"></div>
 <div id="toast" role="status"></div>
 <script>
 "use strict";
 (function(){
-const VERSION="1.0.2";
+const VERSION="1.2.0";
 const Q=new URLSearchParams(location.search);
 const LOCAL=["localhost","127.0.0.1"].includes(location.hostname);
 const DEMO=LOCAL&&Q.has("demo");
@@ -581,14 +593,16 @@ function openSlots(ds){
 }
 function chip(p,big){
   const c=client(p.client)||{abbr:"?"}, hid=!p.visible;
-  return '<button class="chip'+(hid?" hid":"")+'" data-open="'+p.id+'" title="'+esc(hid?STATUS.hidden:STATUS[p.status])+'"><span class="th" style="'+thumb(p)+'"></span><span class="t">'+(asClient()?"":"<b>"+esc(c.abbr)+"</b>")+'<span class="tt">'+esc(p.title)+'</span>'+(big?'<small style="color:var(--muted)">'+esc(FORMAT[p.format]||"")+" · "+esc(hid?STATUS.hidden:STATUS[p.status])+"</small>":"")+'</span><span class="dot '+(hid?"":p.status)+'"></span></button>';
+  return '<button class="chip'+(hid?" hid":"")+'" data-open="'+p.id+'" title="'+esc(hid?STATUS.hidden:STATUS[p.status])+'"><span class="th" style="'+thumb(p)+'"></span><span class="t">'+(asClient()?"":"<b>"+esc(c.abbr)+"</b>")+'<span class="tt">'+esc(p.title)+'</span>'+(big?'<small style="color:var(--muted)">'+esc(FORMAT[p.format]||"")+" · "+esc(hid?STATUS.hidden:STATUS[p.status])+"</small>":"")+'</span>'+(p.fire?'<span class="fi" title="The client loves this one">\uD83D\uDD25</span>':"")+'<span class="dot '+(hid?"":p.status)+'"></span></button>';
 }
 function slot(c,ds){return '<button class="chip open" data-add="'+ds+'" data-client="'+c.id+'"><span>'+esc(c.abbr)+' open day</span><span>+</span></button>';}
 
+const theme=()=>document.documentElement.getAttribute("data-theme")==="light"?"light":"dark";
+const themeBtn=()=>'<button class="btn sm quiet" data-theme-flip>'+(theme()==="light"?"Dark mode":"Light mode")+'</button>';
 function gateHTML(){
   const head='<div class="gate"><div class="gcard"><span class="mark" style="margin:0 auto 14px"><img src="logomark-white.png" alt=""></span><h1>Client Post Review</h1>';
   if(S.gate==="loading") return head+'<p class="msg">Loading…</p></div></div>';
-  if(S.gate==="signin") return head+'<p class="msg">Sign in to see your content calendar.</p><button class="btn pri wide" data-google>Continue with Google</button><p class="msg">or</p><input type="text" id="gEmail" inputmode="email" autocomplete="email" placeholder="Your email address"><button class="btn wide" data-elink>Email me a sign-in link</button><p class="msg" id="gMsg">'+esc(S.gateMsg)+'</p></div></div>';
+  if(S.gate==="signin") return head+'<p class="msg">Sign in to see your content calendar.</p><button class="btn pri wide" data-google>Continue with Google</button><p class="msg">or</p><input type="text" id="gEmail" inputmode="email" autocomplete="email" placeholder="Your email address"><button class="btn wide" data-elink>Email me a sign-in link</button><p class="msg" id="gMsg">'+esc(S.gateMsg)+'</p>'+themeBtn()+'</div></div>';
   const em=USER?esc(USER.email):"";
   const why=S.gate==="paused"?"Your calendar is not open for review right now.":"There is no calendar for "+em+" yet. Ask your contact at Anomaly to add this email address.";
   return head+'<p class="msg">'+why+'</p>'+(S.gateMsg?'<p class="msg">'+esc(S.gateMsg)+'</p>':"")+'<button class="btn wide" data-signout>Sign out</button></div></div>';
@@ -600,7 +614,7 @@ function render(){
   const cv=S.view==="client", me=client(lens()||"")||{name:""};
   const y=S.month.getFullYear(), m=S.month.getMonth();
   let h='<div class="app'+(asClient()?" solo":"")+'">';
-  h+='<header><span class="mark"><img src="logomark-white.png" alt=""></span><h1>Client Post Review</h1><span class="who">'+esc(cv?me.name:"Anomaly team")+'</span><span class="sp"></span>'+(asClient()?"":'<button class="btn pri" data-add="'+TODAY+'"'+(DB.clients.length?"":" disabled style=\"opacity:.4\"")+'>Add post</button>')+(!DEMO&&!IN_HUB?'<button class="btn sm quiet" data-signout>Sign out</button>':"")+'</header>';
+  h+='<header><span class="mark"><img src="logomark-white.png" alt=""></span><h1>Client Post Review</h1><span class="who">'+esc(cv?me.name:"Anomaly team")+'</span><span class="sp"></span>'+(asClient()?"":'<button class="btn pri" data-add="'+TODAY+'"'+(DB.clients.length?"":" disabled style=\"opacity:.4\"")+'>Add post</button>')+themeBtn()+(!DEMO&&!IN_HUB?'<button class="btn sm quiet" data-signout>Sign out</button>':"")+'</header>';
   if(DEMO) h+='<div class="demo">Demo with made-up clients. Look at it as <button data-view="team" class="'+(cv?"":"on")+'">the team</button>'+DB.clients.filter(c=>c.login).map(c=>'<button data-view="client" data-c="'+c.id+'" class="'+(cv&&S.me===c.id?"on":"")+'">'+esc(c.name)+'</button>').join("")+'<span class="sp" style="flex:1"></span><button data-signin>'+(USER?"Frame.io test: "+esc(USER.email)+". Switch account":"Sign in to test Frame.io")+'</button><button data-reset>Start over</button></div>';
   else h+='<div class="demo" style="display:none"></div>';
   if(!asClient()){
@@ -687,7 +701,8 @@ function sheet(){
   if(!p||(asClient()&&(!p.visible||p.client!==lens()))){ov.className="ov";ov.innerHTML="";if(S.open){API.close();}S.open=null;S.vid=null;sheetFor="";return;}
   const kept=sheetFor===p.id?keepFields():{};sheetFor=p.id;
   const c=client(p.client)||{name:""}, team=!asClient();
-  let r='<div class="hd"><span class="ti">'+esc(team?c.name:p.title)+'<br><small style="color:var(--muted);font-weight:400;font-size:13px">'+nice(p.date)+" · "+esc(FORMAT[p.format]||"")+'</small></span><span class="st"><i class="dot '+(p.visible?p.status:"")+'"></i>'+esc(p.visible?STATUS[p.status]:STATUS.hidden)+'</span><button class="x" data-close aria-label="Close">&#10005;</button></div>';
+  let r='<div class="hd"><span class="ti">'+esc(team?c.name:p.title)+'<br><small style="color:var(--muted);font-weight:400;font-size:13px">'+nice(p.date)+" · "+esc(FORMAT[p.format]||"")+'</small></span><span class="st"><i class="dot '+(p.visible?p.status:"")+'"></i>'+esc(p.visible?STATUS[p.status]:STATUS.hidden)+'</span>'+(team&&p.fire?'<span class="st" title="The client loves this one">\uD83D\uDD25</span>':"")+'<button class="x" data-close aria-label="Close">&#10005;</button></div>';
+  const fireBtn='<button class="btn fire'+(p.fire?" on":"")+'" data-fire aria-pressed="'+(p.fire?"true":"false")+'" aria-label="Love it" title="Love it">\uD83D\uDD25</button>';
   if(team){
     r+='<label class="tog"><button class="sw'+(p.visible?" on":"")+'" data-vis></button><span>Client can see this post<small>'+(p.visible?(c.login?"Turn off to pull it back.":"It will show once this client's login is turned on."):"Right now only the team sees it.")+'</small></span></label>';
     r+='<div class="two"><div class="f"><span class="lbl">Post date</span><input type="date" data-f="date" value="'+esc(p.date)+'"></div><div class="f"><span class="lbl">Type</span><select data-f="format">'+Object.keys(FORMAT).map(k=>'<option value="'+k+'"'+(k===p.format?" selected":"")+'>'+FORMAT[k]+'</option>').join("")+'</select></div></div>';
@@ -700,8 +715,8 @@ function sheet(){
     r+='<div class="f"><span class="lbl">Team note, never shown to the client</span><input type="text" data-f="teamNote" value="'+esc(p.teamNote)+'"></div>';
     r+='<div class="acts">'+(p.status==="approved"?'<button class="btn sm" data-status="review">Undo approval</button>':p.visible?'<button class="btn sm" data-status="approved">Mark approved</button>':"")+'<span class="sp" style="flex:1"></span><button class="btn sm quiet warn" data-del>Delete post</button></div>';
   }else{
-    if(p.status==="approved") r+='<div class="acts"><span class="msg">You approved this post.</span><button class="btn sm" data-status="review">Undo</button></div>';
-    else r+='<div class="acts"><button class="btn pri" data-status="approved">Approve this post</button></div>';
+    if(p.status==="approved") r+='<div class="acts"><span class="msg">You approved this post.</span><button class="btn sm" data-status="review">Undo</button><span class="sp" style="flex:1"></span>'+fireBtn+'</div>';
+    else r+='<div class="acts"><button class="btn pri" data-status="approved">Approve this post</button><span class="sp" style="flex:1"></span>'+fireBtn+'</div>';
     r+='<div class="f"><span class="lbl">Ask for a change</span><textarea id="newNote" style="min-height:84px" maxlength="4000" placeholder="Tell us what to change"></textarea><div class="acts"><button class="btn sm" data-note="note">Send to Anomaly</button></div></div>';
     const mine=p.notes.filter(n=>n.from==="client");
     if(mine.length) r+='<div class="f"><span class="lbl">Your requests</span><div class="notes">'+mine.map(n=>noteHTML(n,false)).join("")+'</div></div>';
@@ -725,7 +740,8 @@ document.addEventListener("click",e=>{
   const b=e.target.closest("button,[data-full]");
   if(!b){if(e.target===$("ov")) closeAll();return;}
   const d=b.dataset, p=S.open&&post(S.open);
-  if("google" in d){googleSignIn(false).catch(er=>{const m=$("gMsg");if(m)m.textContent="Sign-in did not finish. ("+(er.code||er.message)+")";});}
+  if("themeFlip" in d){const t=theme()==="light"?"dark":"light";document.documentElement.setAttribute("data-theme",t);try{localStorage.setItem("hub-theme",t);}catch(er){}b.textContent=t==="light"?"Dark mode":"Light mode";}
+  else if("google" in d){googleSignIn(false).catch(er=>{const m=$("gMsg");if(m)m.textContent="Sign-in did not finish. ("+(er.code||er.message)+")";});}
   else if("elink" in d){
     const a=($("gEmail").value||"").trim().toLowerCase(), m=$("gMsg");
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a)){m.textContent="Type your email address first.";return;}
@@ -780,6 +796,7 @@ document.addEventListener("click",e=>{
     fioImport((p.link||"").trim(),say).then(async o=>{if(!o.imgs.length&&!o.fileId)return;const t=$("fMsg").textContent;S.slide=0;S.vid=null;await API.setPics(p,o);say(t);}).catch(er=>say(er.message)).finally(()=>{b.disabled=false;});
   }
   else if("vis" in d){const v=!p.visible;API.patch(p,{visible:v,status:v?(p.status==="hidden"?"review":p.status):"hidden"}).catch(fail("Could not change who sees this post"));}
+  else if("fire" in d){API.patch(p,{fire:!p.fire}).catch(fail("Could not save that"));}
   else if("status" in d){API.patch(p,{status:d.status}).catch(fail("Could not save that"));}
   else if("del" in d){if(confirm("Delete this post from the calendar?")){const q=p;closeAll();API.del(q).catch(fail("Could not delete the post"));}}
   else if("note" in d){
