@@ -7,7 +7,7 @@
     picked: null, jobs: [], polling: null,
   };
 
-  const APP_VERSION = "1.24";
+  const APP_VERSION = "1.25";
   // theme: the hub passes ?theme=light|dark when it embeds the page; standalone it follows the system unless toggled
   const THEMES = ["auto", "light", "dark"], THEME_LABEL = { auto: "◐", light: "☀", dark: "☾" }, THEME_TITLE = { auto: "Theme: follows the system", light: "Theme: light", dark: "Theme: dark" };
   const params = new URLSearchParams(location.search);
@@ -24,12 +24,23 @@
     if (e.data.theme === "dark" || e.data.theme === "light") applyTheme(e.data.theme);
     if (typeof e.data.studioToken === "string" && HUB_PAGES.includes(e.origin) && !enrolling && state.cfg && !state.cfg.studio_connected) {
       enrolling = true;
-      try { const d = await api("POST", "/api/studio/enroll", { idToken: e.data.studioToken }); state.cfg = d.config; await loadConfig(); }
+      try { const d = await api("POST", "/api/studio/enroll", { idToken: e.data.studioToken }); state.cfg = d.config; await loadConfig(); await loadJobs(); }
       catch (err) { banner("Couldn't connect this Mac to the studio's Frame.io and Slack: " + esc(err.message)); }
       enrolling = false;
     }
   });
-  const askHubForSignIn = () => { if (window.parent !== window) window.parent.postMessage({ mlsStudio: "sign-in?" }, "*"); };
+  const inHub = window.parent !== window;
+  const askHubForSignIn = () => { if (inHub) window.parent.postMessage({ mlsStudio: "sign-in?" }, "*"); };
+  // The team's jobs: the Studio Hub page around this one reads every Mac's jobs and passes them in.
+  window.addEventListener("message", (e) => { if (e.data && e.data.teamJobs && HUB_PAGES.includes(e.origin)) { state.team = e.data.teamJobs; renderTeam(); } });
+  // A Mac that is not connected posts no Slack note, so say so where it cannot be missed.
+  function connectNote() {
+    const c = state.cfg, el = $("connect-note");
+    if (!c || c.studio_connected || c.dry_run) { el.innerHTML = ""; return; }
+    el.innerHTML = `<div class="err"><b>This Mac isn't connected to the studio's Slack yet, so no delivery notes are being posted.</b> ` + (inHub
+      ? "Make sure you are signed in to the Studio Hub, then reload this page. If this message stays, tell Daniel."
+      : `Open MLS Studio inside the Studio Hub once and it connects itself: <a href="${esc(c.hub_page)}" target="_blank" rel="noopener">open it in the Studio Hub ↗</a>`) + "</div>";
+  }
   applyTheme(theme);
   $("btn-theme").onclick = () => { theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]; try { localStorage.setItem("mls.theme", theme); } catch (e) {} applyTheme(theme); };
   async function api(method, path, body) {
@@ -77,7 +88,8 @@
     if (c.version !== APP_VERSION) { banner("<b>Restart needed.</b> This page is newer than the server behind it. In the terminal press Ctrl-C, run the start command again, then reload this page.", "flag"); return; }
     const ahReady = c.dry_run || (c.autohdr_client_id && c.secrets.autohdr_client_secret);
     const fioReady = c.dry_run || c.studio_connected || (c.frameio_client_id && c.secrets.frameio_client_secret && (c.frameio_mode === "s2s" || c.secrets.frameio_connected));
-    if (!c.studio_connected && !c.dry_run) askHubForSignIn();
+    if (!c.studio_connected && !c.dry_run) { askHubForSignIn(); setTimeout(connectNote, inHub ? 6000 : 0); } else connectNote();
+    if (inHub) window.parent.postMessage({ mlsStudio: "team?" }, "*");
     setDot("status-autohdr", ahReady ? null : false, "AutoHDR");
     setDot("status-frameio", fioReady ? null : false, "Frame.io");
     const slackReady = c.studio_connected;
@@ -440,7 +452,9 @@
       for (const k in r.frameio_links || {}) if (r.frameio_links[k] && !r.frameio_shoot_url) links.push(`<a href="${esc(r.frameio_links[k])}" target="_blank" rel="noopener">Frame.io › ${esc(k)} ↗</a>`);
       if (r.photoshoot_id) links.push(`<span class="small">AutoHDR shoot #${esc(r.photoshoot_id)}</span>`);
       if (r.slack_posted) links.push(`<span class="small">Slack: posted</span>`);
-      if (r.slack_error) links.push(`<span class="small" style="color:var(--warn)">Slack failed: ${esc(r.slack_error)}</span>`);
+      if (r.slack_error && !r.slack_posted) links.push(`<span class="small" style="color:var(--amber)">Slack failed: ${esc(r.slack_error)}</span>`);
+      const noNote = j.status === "done" && !r.slack_posted && (r.slack_skipped === "not_connected" || r.slack_error);
+      const noteFlag = noNote ? `<div class="flag"><b>No Slack note was posted for this delivery.</b> ${r.slack_error ? esc(r.slack_error) : "This Mac wasn't connected to the studio's Slack when it finished."} <button class="btn sm primary" data-act="notify" data-id="${j.id}" style="margin-left:8px">Post the Slack note</button></div>` : "";
       const failedResize = (r.resize_failed || []).length ? `<div class="flag"><b>${r.resize_failed.length} could not get under the limit:</b> ${esc(r.resize_failed.join(", "))}</div>` : "";
       const rsJob = (j.options || {}).restyle;
       // through 1.12 a re-edit delivered the earlier look again; the real re-render is still in AutoHDR
@@ -457,9 +471,39 @@
         <div class="sub">${j.files.length} files · ${esc(j.source)} · ${new Date(j.created * 1000).toLocaleString()}</div>
         ${running || j.status === "queued" ? `<div class="bar ${p.total ? "" : "indet"}"><i style="width:${pct}%"></i></div><div class="label">${esc(STEP_LABEL[j.step] || j.step || "Starting")}${p.label ? " · " + esc(p.label) : ""}${p.total ? ` · ${p.current}/${p.total}` : ""}</div>` : ""}
         ${j.error ? `<div class="err">${esc(j.error)}</div>` : ""}
-        ${failedResize}${staleFlag}${lostFlag}
+        ${failedResize}${staleFlag}${lostFlag}${noteFlag}
         ${links.length ? `<div class="links">${links.join("")}</div>` : ""}
         <details ${running ? "open" : ""}><summary>Log</summary><pre class="log">${esc((j.log || []).slice(-40).join("\n"))}</pre></details>
+      </div>`;
+    }).join("");
+  }
+  // Everyone else's jobs from the last week, newest first. Read-only: the work itself is on their Mac.
+  function renderTeam() {
+    const mine = (state.cfg || {}).hub_slug, rows = [];
+    for (const slug in state.team || {}) {
+      if (slug === mine) continue;
+      const ed = state.team[slug] || {};
+      for (const j of ed.jobs || []) rows.push({ j, who: ed.name || slug, seen: ed.at || 0 });
+    }
+    rows.sort((a, b) => (b.j.updated || 0) - (a.j.updated || 0));
+    $("team-lane").hidden = !rows.length;
+    $("team-jobs").innerHTML = rows.slice(0, 40).map(({ j, who, seen }) => {
+      const p = j.progress || {}, live = j.status === "running" || j.status === "queued";
+      const quiet = live && Date.now() - seen > 5 * 60000;       // a running Mac reports every minute
+      const pct = p.total ? Math.round((p.current / p.total) * 100) : 0;
+      const bits = [esc(who)];
+      if (j.photos) bits.push(j.photos + " photos");
+      if (j.client) bits.push(esc(j.client));
+      bits.push(new Date((j.finished || j.updated || j.created || 0) * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }));
+      const links = [];
+      if (j.share_url) links.push(`<a href="${esc(j.share_url)}" target="_blank" rel="noopener">Share link (client) ↗</a>`);
+      if (j.shoot_url) links.push(`<a href="${esc(j.shoot_url)}" target="_blank" rel="noopener">Frame.io folder ↗</a>`);
+      return `<div class="job">
+        <div class="head"><div><span class="title">${esc(j.name || "Shoot")}</span> <span class="pill ${esc(quiet ? "interrupted" : j.status)}">${quiet ? "no signal" : esc(j.status)}</span></div></div>
+        <div class="sub">${bits.join(" · ")}</div>
+        ${live && !quiet ? `<div class="bar ${p.total ? "" : "indet"}"><i style="width:${pct}%"></i></div><div class="label">${esc(STEP_LABEL[j.step] || j.step || "Starting")}${p.total ? ` · ${p.current}/${p.total}` : ""}</div>` : ""}
+        ${j.error ? `<div class="err">${esc(j.error)}</div>` : ""}
+        ${links.length ? `<div class="links">${links.join("")}</div>` : ""}
       </div>`;
     }).join("");
   }

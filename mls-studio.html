@@ -166,10 +166,24 @@ a{color:var(--green-deep)}
 // sign-in token, and trades it for its own key (shared-connection/README.md). Nothing is sent unless it asks.
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const base="http://localhost:"+(new URLSearchParams(location.search).get("port")||"8765");
-const auth=getAuth(initializeApp({apiKey:"AIzaSyDqSNiF9EP_rV2rDRo1lf7IFqrKVPQ6tgw",authDomain:"anomaly-post-pipeline.firebaseapp.com",projectId:"anomaly-post-pipeline",appId:"1:657647176747:web:cee710794e2b04a3572e6e"}));
+const fb=initializeApp({apiKey:"AIzaSyDqSNiF9EP_rV2rDRo1lf7IFqrKVPQ6tgw",authDomain:"anomaly-post-pipeline.firebaseapp.com",projectId:"anomaly-post-pipeline",appId:"1:657647176747:web:cee710794e2b04a3572e6e"});
+const auth=getAuth(fb);
 let user=null; const ready=new Promise(r=>onAuthStateChanged(auth,u=>{user=u;r();}));
+// The team's jobs: every copy of MLS Studio reports into hub/mlsJobs; pass them to the copy on this Mac so each
+// editor sees what the others are running (MLS Studio 1.25 on).
+let team=null, watching=false;
+const sendTeam=()=>{ if(team) try{ document.getElementById("app").contentWindow.postMessage({teamJobs:team},base); }catch(err){} };
+ready.then(()=>{ if(!user||watching) return; watching=true;
+  onSnapshot(doc(getFirestore(fb),"hub","mlsJobs"),s=>{
+    const out={}, ed=(s.data()||{}).editors||{};
+    for(const k in ed){ try{ out[k]=JSON.parse(ed[k]); }catch(err){} }
+    team=out; sendTeam();
+  },()=>{});
+});
 addEventListener("message",async e=>{
+  if(e.origin===base&&e.data&&e.data.mlsStudio==="team?"){ sendTeam(); return; }
   if(e.origin!==base||!e.data||e.data.mlsStudio!=="sign-in?") return;
   await ready; if(!user) return;
   try{ document.getElementById("app").contentWindow.postMessage({studioToken:await user.getIdToken()},base); }catch(err){}

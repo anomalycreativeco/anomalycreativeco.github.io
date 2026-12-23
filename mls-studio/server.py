@@ -31,7 +31,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-APP_VERSION = "1.24"  # bump whenever a route changes so an open page can ask for a restart
+APP_VERSION = "1.25"  # bump whenever a route changes so an open page can ask for a restart
 PORT = int(os.environ.get("MLS_STUDIO_PORT", "8765"))
 CALLBACK_PORT = int(os.environ.get("MLS_STUDIO_CALLBACK_PORT", "8766"))  # HTTPS, Adobe requires https even on localhost
 DRY_RUN = os.environ.get("MLS_STUDIO_DRYRUN", "") not in ("", "0", "false") or "--dry-run" in sys.argv
@@ -60,7 +60,8 @@ FRAMEIO_USER_SCOPE = "openid email profile offline_access additional_info.roles"
 
 # --- Shared Connection: the Studio Hub's one Slack + Frame.io connection (shared-connection/README.md) ---
 STUDIO_CONNECT_URL = os.environ.get("STUDIO_CONNECT_URL") or "https://anomaly-frameio-bridge.weathered-bird-9848.workers.dev"
-STUDIO_KEYCHAIN = "anomaly-studio-hub.connect" + (".test" if os.environ.get("MLS_STUDIO_DATA_DIR") else "")
+STUDIO_KEYCHAIN = os.environ.get("MLS_STUDIO_CONNECT_KEYCHAIN") or ("anomaly-studio-hub.connect" + (".test" if os.environ.get("MLS_STUDIO_DATA_DIR") else ""))
+HUB_PAGE = "https://anomalycreativeco.github.io/#app=mls-studio.html&name=MLS%20Studio"   # MLS Studio inside the Studio Hub
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".heic", ".tif", ".tiff"}
 RAW_EXTS = {".cr2", ".cr3", ".nef", ".arw", ".dng", ".raf", ".orf", ".rw2", ".pef"}
@@ -911,6 +912,11 @@ def public_config():
         "hub_sync_key": bool(kc_get("hub_sync_key")),
     }
     cfg["studio_connected"] = bool(studio_key())     # the hub's shared Frame.io + Slack connection
+    cfg["hub_page"] = HUB_PAGE
+    try:
+        cfg["hub_slug"] = hub_identity(cfg)["slug"]   # so the page can leave this Mac out of the team's jobs
+    except Exception:  # noqa
+        cfg["hub_slug"] = ""
     cfg["dry_run"] = DRY_RUN
     cfg["version"] = APP_VERSION
     cfg["update"] = update_status()
@@ -1699,7 +1705,7 @@ def slack_delivery_message(job, cfg):
         ctx.append("AutoHDR shoot #%s" % r["photoshoot_id"])
     if r.get("credits_charged") is not None:
         ctx.append("%s credits" % r["credits_charged"])
-    started, finished = job.get("created"), time.time()
+    started, finished = job.get("created"), job.get("finished") or time.time()
     ctx.append("%d min · MLS Studio · %s" % (max(1, int((finished - started) / 60)), hub_identity(cfg)["name"]))
     blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": "  ·  ".join(ctx)}]})
     if failed:
@@ -1707,14 +1713,24 @@ def slack_delivery_message(job, cfg):
     return text, blocks
 
 
-def step_notify(job, cfg):
-    if not cfg.get("slack_notify", True) or not slack_configured():
-        jlog(job, "Slack note skipped (switched off, or this Mac isn't connected through the Studio Hub yet).")
+def step_notify(job, cfg, asked=False):
+    """asked=True: a person pressed "Post the Slack note" on a finished job, so the on/off switch is not consulted."""
+    if not asked and not cfg.get("slack_notify", True):
+        jlog(job, "Slack note skipped (switched off in Settings).")
+        return
+    if not slack_configured():
+        # Never a quiet skip: through 1.24 this was one log line, and Macs that had not connected through the
+        # Studio Hub delivered for days without anyone seeing that no note was posted.
+        job["results"]["slack_skipped"] = "not_connected"
+        jset(job)
+        jlog(job, "WARNING: no Slack note was posted. This Mac isn't connected to the studio's Slack yet. Open MLS Studio inside the Studio Hub once (signed in) and it connects itself, then press \"Post the Slack note\" on this job.")
         return
     text, blocks = slack_delivery_message(job, cfg)
     try:
         slack_post(text, blocks, cfg)
         job["results"]["slack_posted"] = True
+        job["results"].pop("slack_skipped", None)
+        job["results"].pop("slack_error", None)
         jset(job)
         jlog(job, "Posted the delivery note to the studio's Slack channel.")
     except ApiError as e:
@@ -2020,7 +2036,7 @@ class Handler(BaseHTTPRequestHandler):
             if not parent:
                 return self.send_json({"error": "No such job"}, 404)
             return self.create_reedit(parent, body)
-        m = re.match(r"^/api/jobs/([\w-]+)/(cancel|resume|delete|refetch)$", path)
+        m = re.match(r"^/api/jobs/([\w-]+)/(cancel|resume|delete|refetch|notify)$", path)
         if m:
             job = JOBS.get(m.group(1))
             if not job:
@@ -2049,6 +2065,17 @@ class Handler(BaseHTTPRequestHandler):
                 jset(job, status="queued", step=None, step_index=0, error=None, progress={"current": 0, "total": 0, "label": ""})
                 jlog(job, "Fetching the re-edited photos again. Nothing is re-submitted to AutoHDR, so there is no new charge.")
                 start_job(job)
+            elif action == "notify":
+                r = job.get("results") or {}
+                if job["status"] != "done" or "notify" not in (job.get("steps") or []):
+                    raise ApiError("Only a finished Frame.io delivery has a Slack note.")
+                if r.get("slack_posted"):
+                    raise ApiError("The Slack note for this job was already posted.")
+                if not slack_configured():
+                    raise ApiError("This Mac isn't connected to the studio's Slack yet. Open MLS Studio inside the Studio Hub once (signed in) and it connects itself.")
+                step_notify(job, get_config(), asked=True)
+                if not (job.get("results") or {}).get("slack_posted"):
+                    raise ApiError("Slack didn't take the note: %s" % ((job.get("results") or {}).get("slack_error") or "unknown reason"))
             elif action == "delete":
                 if job["status"] == "running":
                     raise ApiError("Cancel the job before deleting it.")
@@ -2229,7 +2256,10 @@ def main():
     srv.daemon_threads = True
     log("MLS Studio %s on http://localhost:%d  (data: %s)" % ("DRY RUN" if DRY_RUN else "ready", PORT, DATA_DIR))
     if "--open" in sys.argv:
-        subprocess.Popen(["open", "http://localhost:%d" % PORT])
+        # The everyday copy opens inside the Studio Hub: that is where a Mac connects itself to the studio's Slack
+        # and Frame.io, and where the team's jobs show. Test copies and practice runs open on their own.
+        plain = DRY_RUN or PORT != 8765 or os.environ.get("MLS_STUDIO_DATA_DIR")
+        subprocess.Popen(["open", ("http://localhost:%d" % PORT) if plain else HUB_PAGE])
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
