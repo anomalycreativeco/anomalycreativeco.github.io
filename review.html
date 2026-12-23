@@ -153,7 +153,6 @@ textarea{resize:vertical;min-height:112px;line-height:1.5}
 .notes{display:grid;gap:7px}
 .note{display:flex;gap:10px;align-items:flex-start;background:var(--card-2);border:1px solid var(--line);border-radius:12px;padding:10px 11px}
 .note.done{opacity:.5}
-.note.done .tx{text-decoration:line-through}
 .note input{width:17px;height:17px;margin-top:2px;accent-color:#91ABA5;flex:none}
 .note .tx{color:var(--ink);white-space:pre-wrap;word-break:break-word}
 .note .by{font-size:12px;color:var(--muted);margin-bottom:2px}
@@ -213,7 +212,7 @@ textarea{resize:vertical;min-height:112px;line-height:1.5}
 <script>
 "use strict";
 (function(){
-const VERSION="1.5.0";
+const VERSION="1.6.0";
 const Q=new URLSearchParams(location.search);
 const LOCAL=["localhost","127.0.0.1"].includes(location.hostname);
 const DEMO=LOCAL&&Q.has("demo");
@@ -244,7 +243,7 @@ const fail=what=>e=>{console.error(e);toast(what+": "+(e&&e.code==="permission-d
 let DB={clients:[],posts:[]};
 let USER=null, FBA=null, ACC=null, API=null;
 const t0=parse(TODAY);
-const S={gate:DEMO?"":"loading",gateMsg:"",view:"team",me:"",month:new Date(t0.getFullYear(),t0.getMonth(),1),shown:{},present:null,open:null,adding:null,editing:null,sug:null,full:false,slide:0,vid:null};
+const S={unpick:{},gate:DEMO?"":"loading",gateMsg:"",view:"team",me:"",month:new Date(t0.getFullYear(),t0.getMonth(),1),shown:{},present:null,open:null,adding:null,editing:null,sug:null,full:false,slide:0,vid:null};
 const client=id=>DB.clients.find(c=>c.id===id);
 const post=id=>DB.posts.find(p=>p.id===id);
 const asClient=()=>S.view==="client"||!!S.present;       /* show only what a client may see */
@@ -371,8 +370,8 @@ function seed(){
   }
   return {clients,posts};
 }
-function demoRewrite(p){
-  const open=p.notes.filter(n=>!n.done).map(n=>n.text.toLowerCase()).join(" ");
+function demoRewrite(p,notes){
+  const open=notes.map(n=>n.text.toLowerCase()).join(" ");
   let t=p.caption;
   if(/price/.test(open)) t=t.replace(/\s*Listed at \$[\d,]+\./,"");
   if(/open house/.test(open)) t=t.replace(/\n\n#/,"\n\nCome see it in person at the open house this Saturday from 1 to 3.\n\n#");
@@ -399,7 +398,7 @@ function demoApi(){
     async allDone(p){p.notes.forEach(n=>n.done=true);if(p.visible)p.status="review";save();},
     async saveClient(c){const i=DB.clients.findIndex(x=>x.id===c.id);if(i<0)DB.clients.push(c);else DB.clients[i]=c;save();},
     async delClient(c){if(DB.posts.some(p=>p.client===c.id)) throw new Error("This client still has posts. Delete those first.");DB.clients=DB.clients.filter(x=>x.id!==c.id);save();},
-    async rewrite(p){await new Promise(r=>setTimeout(r,700));return demoRewrite(p);},
+    async rewrite(p,notes){await new Promise(r=>setTimeout(r,700));return demoRewrite(p,notes);},
     async reel(p){
       const c=VID[p.id]; if(c&&Date.now()-c.at<20*60000) return c;
       const m=(p.link||"").match(/\/view\/([0-9a-f-]{36})/i); if(!m||!USER) return null;
@@ -567,9 +566,9 @@ function liveApi(){
       if(!q.empty) throw new Error("This client still has posts. Delete those first.");
       await fs.deleteDoc(ref("reviewClients",c.id));
     },
-    async rewrite(p){
+    async rewrite(p,notes){
       const c=client(p.client)||{};
-      return (await bridge("/review/ai",{body:{caption:p.caption,notes:p.notes.filter(n=>!n.done).map(n=>n.text),client:c.name||""}})).caption;
+      return (await bridge("/review/ai",{body:{caption:p.caption,notes:notes.map(n=>n.text),client:c.name||""}})).caption;
     },
     async reel(p){
       const c=VID[p.id]; if(c&&Date.now()-c.at<20*60000) return c;
@@ -746,7 +745,7 @@ function wireVideo(p){
 const AI_LABEL='<svg class="spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2.5l2 5.5 5.5 2-5.5 2-2 5.5-2-5.5-5.5-2 5.5-2z"/><path d="M18.5 13.5l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z"/></svg>Rewrite caption with AI';
 function noteHTML(n,team){
   const when=new Date(n.at), w=MONTHS[when.getMonth()].slice(0,3)+" "+when.getDate();
-  return '<label class="note'+(n.done?" done":"")+'">'+(team?'<input type="checkbox" data-done="'+n.id+'"'+(n.done?" checked":"")+'>':"")+'<span><div class="by">'+esc(n.who||"")+" · "+w+(n.kind==="email"?"<em>Email</em>":"")+(n.from==="client"&&team?"<em>From client</em>":"")+(!team&&n.done?"<em>Done</em>":"")+'</div><div class="tx">'+esc(n.text)+'</div></span></label>';
+  return '<label class="note'+(n.done?" done":"")+'">'+(team&&!n.done?'<input type="checkbox" data-pick="'+n.id+'"'+(S.unpick[n.id]?"":" checked")+' aria-label="Use this request in the AI rewrite">':"")+'<span><div class="by">'+esc(n.who||"")+" · "+w+(n.kind==="email"?"<em>Email</em>":"")+(n.from!=="client"&&team?"<em>Added by the team</em>":"")+(team&&n.done?"<em>Handled</em>":"")+'</div><div class="tx">'+esc(n.text)+'</div></span></label>';
 }
 function keepFields(){
   const o={};$("ov").querySelectorAll("textarea,input[type=text],input[type=url]").forEach(el=>{const k=el.id||el.dataset.f;if(k)o[k]={v:el.value,f:document.activeElement===el,s:el.selectionStart};});return o;
@@ -774,11 +773,11 @@ function sheet(){
     r+='<div class="f"><span class="lbl">Title</span><input type="text" data-f="title" value="'+esc(p.title)+'"></div>';
     r+='<div class="f"><span class="lbl">Frame.io link</span><input type="url" data-f="link" value="'+esc(p.link)+'" placeholder="https://next.frame.io/…"><div class="acts"><button class="btn sm" data-fetch>Get picture from Frame.io</button><span class="msg" id="fMsg"></span></div></div>';
     r+='<div class="f"><span class="lbl">Caption</span><textarea data-f="caption">'+esc(p.caption)+'</textarea></div>';
-    if(S.sug&&S.sug.id===p.id) r+='<div class="sug"><span class="lbl" style="margin:0">Suggested rewrite</span><div class="tx">'+esc(S.sug.text)+'</div><div class="acts"><button class="btn sm pri" data-sug="yes">Use this caption</button><button class="btn sm" data-sug="no">Discard</button><span class="msg">Using it checks off the open notes.</span></div></div>';
-    r+='<div class="f"><span class="lbl">Revisions and emails</span><div class="notes">'+(p.notes.map(n=>noteHTML(n,true)).join("")||'<span class="msg">No revision notes yet.</span>')+'</div></div>';
-    r+='<div class="f"><textarea id="newNote" style="min-height:70px" placeholder="Add a revision note or paste the client’s email"></textarea><div class="acts"><button class="btn sm" data-note="note">Add note</button><button class="btn sm" data-note="email">Add as email</button><span class="sp" style="flex:1"></span><button class="btn sm pri" data-ai'+(p.notes.some(n=>!n.done)?"":" disabled style=\"opacity:.4\"")+'>'+AI_LABEL+'</button></div><span class="msg" id="aiMsg"></span></div>';
+    if(S.sug&&S.sug.id===p.id) r+='<div class="sug"><span class="lbl" style="margin:0">Suggested rewrite</span><div class="tx">'+esc(S.sug.text)+'</div><div class="acts"><button class="btn sm pri" data-sug="yes">Use this caption</button><button class="btn sm" data-sug="no">Discard</button><span class="msg">Using it sends the post back to the client to approve.</span></div></div>';
+    const openReq=p.notes.filter(n=>!n.done), picked=openReq.filter(n=>!S.unpick[n.id]);
+    r+='<div class="f"><span class="lbl">Client requests</span>'+(openReq.length?'<span class="msg">Ticked requests go into the AI rewrite.</span>':"")+'<div class="notes">'+(p.notes.map(n=>noteHTML(n,true)).join("")||'<span class="msg">No requests from the client yet.</span>')+'</div>'+(openReq.length?'<div class="acts"><span class="sp" style="flex:1"></span><button class="btn sm pri" data-ai'+(picked.length?"":' disabled')+'>'+AI_LABEL+'</button></div>':"")+'<span class="msg" id="aiMsg"></span></div>';
     r+='<div class="f"><span class="lbl">Team note, never shown to the client</span><input type="text" data-f="teamNote" value="'+esc(p.teamNote)+'"></div>';
-    r+='<div class="acts">'+(p.status==="approved"?'<button class="btn sm" data-status="review">Undo approval</button>':p.visible?'<button class="btn sm" data-status="approved">Mark approved</button>':"")+'<span class="sp" style="flex:1"></span><button class="btn sm quiet warn" data-del>Delete post</button></div>';
+    r+='<div class="acts">'+(p.visible&&p.status==="changes"?'<button class="btn sm" data-sendback>Send back to client</button>':"")+(p.status==="approved"?'<button class="btn sm" data-status="review">Undo approval</button>':p.visible?'<button class="btn sm" data-status="approved">Mark approved</button>':"")+'<span class="sp" style="flex:1"></span><button class="btn sm quiet warn" data-del>Delete post</button></div>';
   }else{
     if(p.status==="approved") r+='<div class="acts"><span class="msg">You approved this post.</span><button class="btn sm" data-status="review">Undo</button><span class="sp" style="flex:1"></span>'+fireBtn+'</div>';
     else r+='<div class="acts"><button class="btn pri" data-status="approved">Approve this post</button><span class="sp" style="flex:1"></span>'+fireBtn+'</div>';
@@ -876,8 +875,9 @@ document.addEventListener("click",e=>{
   }
   else if("ai" in d){
     b.textContent="Rewriting…";b.disabled=true;
-    API.rewrite(p).then(t=>{S.sug={id:p.id,text:t};sheet();}).catch(er=>{b.innerHTML=AI_LABEL;b.disabled=false;const m=$("aiMsg");if(m)m.textContent=er.message;});
+    API.rewrite(p,p.notes.filter(n=>!n.done&&!S.unpick[n.id])).then(t=>{S.sug={id:p.id,text:t};sheet();}).catch(er=>{b.innerHTML=AI_LABEL;b.disabled=false;const m=$("aiMsg");if(m)m.textContent=er.message;});
   }
+  else if("sendback" in d){b.disabled=true;API.allDone(p).catch(fail("Could not save that"));}
   else if("sug" in d){
     const s=S.sug;S.sug=null;
     if(d.sug==="yes"&&s) API.patch(p,{caption:s.text}).then(()=>API.allDone(p)).catch(fail("Could not save the caption"));
@@ -887,7 +887,7 @@ document.addEventListener("click",e=>{
 document.addEventListener("change",e=>{
   if("me" in e.target.dataset){S.me=e.target.value;closeAll();render();return;}
   const p=S.open&&post(S.open), t=e.target; if(!p) return;
-  if(t.dataset.done){const n=p.notes.find(x=>x.id===t.dataset.done);if(n)API.done(p,n,t.checked).catch(fail("Could not save that"));}
+  if(t.dataset.pick){if(t.checked) delete S.unpick[t.dataset.pick]; else S.unpick[t.dataset.pick]=true;sheet();}
   else if(t.dataset.f){const v=t.value;if(t.dataset.f==="date"&&!v)return;if(p[t.dataset.f]===v)return;API.patch(p,{[t.dataset.f]:v}).catch(fail("Could not save that"));}
 });
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&(S.open||S.adding||S.editing)) closeAll();});
