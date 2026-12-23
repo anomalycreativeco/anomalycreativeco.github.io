@@ -458,7 +458,7 @@ const auth=getAuth(app), db=getFirestore(app);
 const AUTH_USER={get getIdToken(){return auth.currentUser?(()=>auth.currentUser.getIdToken()):null;}};
 
 /* Bump on every deploy. GitHub Pages caches at the edge for ~10 minutes. */
-const APP_VERSION="3.11.13", APP_BUILD="2026-12-22";
+const APP_VERSION="3.11.14", APP_BUILD="2026-12-23";
 
 const esc=v=>String(v==null?"":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const cap=s=>{s=String(s||"").trim();return s?s.charAt(0).toUpperCase()+s.slice(1):"";};
@@ -743,7 +743,9 @@ function slotOpen(abbr,ds,wd,tasks){
   if(cli&&cli.startDate&&ds<cli.startDate) return false;
   if(cli&&cli.endDate&&ds>cli.endDate) return false;   // pipeline v2.29.0: nothing is scheduled after a client's end date
   if(HUB_SKIPS.has(abbr+"|"+ds)) return false;
-  return !tasks.some(t=>t.clientAbbr===abbr&&t.dueDate===ds&&t.type!=="filming"&&t.type!=="braindump");
+  // pipeline v2.32.0: a post fills the slot on the day it goes out (postDate), which can be later than the day its edit is due (dueDate)
+  const postDay=t=>(t.postDate&&t.dueDate&&/^\d{4}-\d{2}-\d{2}$/.test(String(t.postDate))&&t.postDate>t.dueDate)?t.postDate:t.dueDate;
+  return !tasks.some(t=>t.clientAbbr===abbr&&postDay(t)===ds&&t.type!=="filming"&&t.type!=="braindump");
 }
 function unplannedRange(abbr,from,to){
   const tasks=LASTTASKS||[]; let n=0;
