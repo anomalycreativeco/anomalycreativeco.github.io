@@ -182,7 +182,7 @@ textarea{resize:vertical;min-height:112px;line-height:1.5}
 <script>
 "use strict";
 (function(){
-const VERSION="1.0.1";
+const VERSION="1.0.2";
 const Q=new URLSearchParams(location.search);
 const LOCAL=["localhost","127.0.0.1"].includes(location.hostname);
 const DEMO=LOCAL&&Q.has("demo");
@@ -586,7 +586,7 @@ function chip(p,big){
 function slot(c,ds){return '<button class="chip open" data-add="'+ds+'" data-client="'+c.id+'"><span>'+esc(c.abbr)+' open day</span><span>+</span></button>';}
 
 function gateHTML(){
-  const head='<div class="gate"><div class="gcard"><span class="mark" style="margin:0 auto 14px"><img src="logomark-white.png" alt=""></span><h1>Client Post <i>Review</i></h1>';
+  const head='<div class="gate"><div class="gcard"><span class="mark" style="margin:0 auto 14px"><img src="logomark-white.png" alt=""></span><h1>Client Post Review</h1>';
   if(S.gate==="loading") return head+'<p class="msg">Loading…</p></div></div>';
   if(S.gate==="signin") return head+'<p class="msg">Sign in to see your content calendar.</p><button class="btn pri wide" data-google>Continue with Google</button><p class="msg">or</p><input type="text" id="gEmail" inputmode="email" autocomplete="email" placeholder="Your email address"><button class="btn wide" data-elink>Email me a sign-in link</button><p class="msg" id="gMsg">'+esc(S.gateMsg)+'</p></div></div>';
   const em=USER?esc(USER.email):"";
@@ -600,7 +600,7 @@ function render(){
   const cv=S.view==="client", me=client(lens()||"")||{name:""};
   const y=S.month.getFullYear(), m=S.month.getMonth();
   let h='<div class="app'+(asClient()?" solo":"")+'">';
-  h+='<header><span class="mark"><img src="logomark-white.png" alt=""></span><h1>Client Post <i>Review</i></h1><span class="who">'+esc(cv?me.name:"Anomaly team")+'</span><span class="sp"></span>'+(asClient()?"":'<button class="btn pri" data-add="'+TODAY+'"'+(DB.clients.length?"":" disabled style=\"opacity:.4\"")+'>Add post</button>')+(!DEMO&&!IN_HUB?'<button class="btn sm quiet" data-signout>Sign out</button>':"")+'</header>';
+  h+='<header><span class="mark"><img src="logomark-white.png" alt=""></span><h1>Client Post Review</h1><span class="who">'+esc(cv?me.name:"Anomaly team")+'</span><span class="sp"></span>'+(asClient()?"":'<button class="btn pri" data-add="'+TODAY+'"'+(DB.clients.length?"":" disabled style=\"opacity:.4\"")+'>Add post</button>')+(!DEMO&&!IN_HUB?'<button class="btn sm quiet" data-signout>Sign out</button>':"")+'</header>';
   if(DEMO) h+='<div class="demo">Demo with made-up clients. Look at it as <button data-view="team" class="'+(cv?"":"on")+'">the team</button>'+DB.clients.filter(c=>c.login).map(c=>'<button data-view="client" data-c="'+c.id+'" class="'+(cv&&S.me===c.id?"on":"")+'">'+esc(c.name)+'</button>').join("")+'<span class="sp" style="flex:1"></span><button data-signin>'+(USER?"Frame.io test: "+esc(USER.email)+". Switch account":"Sign in to test Frame.io")+'</button><button data-reset>Start over</button></div>';
   else h+='<div class="demo" style="display:none"></div>';
   if(!asClient()){
