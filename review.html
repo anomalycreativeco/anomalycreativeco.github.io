@@ -110,6 +110,19 @@ main{overflow:auto;padding:18px 22px 40px;min-width:0}
 .ig .av{width:30px;height:30px;border-radius:50%;padding:2px;background:linear-gradient(45deg,#f09433,#dc2743,#bc1888)}
 .ig .av i{display:block;width:100%;height:100%;border-radius:50%;border:2px solid #fff}
 .ig .m{aspect-ratio:4/5;position:relative;overflow:hidden}
+.ig.reel{background:#000;color:#fff}
+.ig.reel .m{aspect-ratio:9/16}
+.ig.reel .ttl{top:16px;bottom:auto}
+.ig.reel .shade{position:absolute;left:0;right:0;bottom:0;height:46%;background:linear-gradient(transparent,rgba(0,0,0,.62));pointer-events:none}
+.ig .rside{position:absolute;right:10px;bottom:18px;display:flex;flex-direction:column;gap:18px;align-items:center;pointer-events:none}
+.ig .rside svg{width:27px;height:27px;fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 2px rgba(0,0,0,.55))}
+.ig .rinfo{position:absolute;left:12px;right:54px;bottom:14px;pointer-events:none;text-shadow:0 1px 2px rgba(0,0,0,.55)}
+.ig .rinfo .ru{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+.ig .rinfo .ru b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ig .rinfo .av{width:32px;height:32px;flex:none}
+.ig .rinfo .rc{white-space:normal;word-break:break-word}
+.ig .rinfo .rc.full{white-space:pre-wrap;max-height:210px;overflow:auto;pointer-events:auto}
+.ig .rinfo .more{pointer-events:auto;cursor:pointer;color:#e6e6e6}
 .ig .trk{display:flex;width:100%;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
 .ig .trk::-webkit-scrollbar{display:none}
 .ig .sl{flex:0 0 100%;height:100%;scroll-snap-align:start;scroll-snap-stop:always;position:relative;display:grid;place-items:center}
@@ -200,7 +213,7 @@ textarea{resize:vertical;min-height:112px;line-height:1.5}
 <script>
 "use strict";
 (function(){
-const VERSION="1.4.0";
+const VERSION="1.5.0";
 const Q=new URLSearchParams(location.search);
 const LOCAL=["localhost","127.0.0.1"].includes(location.hostname);
 const DEMO=LOCAL&&Q.has("demo");
@@ -466,7 +479,7 @@ function liveApi(){
         if(on.length>1){if(S.me!==ALL&&!on.some(c=>c.id===S.me)) S.me=ALL;}
         else S.me=on[0].id;
         S.gate="";render();
-        if(Q.has("check")&&!checked){checked=true;setTimeout(()=>runCheck().catch(fail("The check could not run")),1500);}
+        if(LOCAL&&Q.has("check")&&!checked){checked=true;setTimeout(()=>runCheck().catch(fail("The check could not run")),1500);}
       },e=>{S.gate="none";S.gateMsg=e.code||e.message;render();}));
       unsub.push(fs.onSnapshot(fs.query(col("reviewPosts"),fs.where("readers","array-contains",email)),q=>{raw=q.docs.map(d=>({id:d.id,...d.data()}));build();},fail("Could not load your posts")));
     }
@@ -692,7 +705,16 @@ function slides(p){
   return [thumb(p)];
 }
 const logoCss=c=>c&&c.logo?'background:#fff url(&quot;'+esc(c.logo)+'&quot;) center/cover':"";
+function reelCard(p){
+  const c=client(p.client)||{handle:""}, cap=(p.caption||"").replace(/\s*\n+\s*/g," ").trim(), real=!!p.img, name=esc(c.handle||c.name||"");
+  const short=cap.length>46&&!S.full;
+  const ic=d=>'<svg viewBox="0 0 24 24">'+d+'</svg>';
+  return '<div class="ig reel"><div class="m"><div class="trk" id="trk"><div class="sl" style="'+thumb(p)+'"><span class="play"><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z"/></svg></span>'+(real?"":'<span class="ttl">'+esc(p.title)+'</span>')+'</div></div><div class="shade"></div>'
+    +'<div class="rside">'+ic('<path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"/>')+ic('<path d="M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.2A8 8 0 1 1 20 11.5z"/>')+ic('<path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/>')+ic('<path d="M6 3h12v18l-6-4.5L6 21z"/>')+ic('<circle cx="12" cy="5" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="19" r="1.2"/>')+'</div>'
+    +'<div class="rinfo"><div class="ru"><span class="av"><i style="'+(logoCss(c)||thumb(p))+'"></i></span><b>'+name+'</b></div>'+(cap?'<div class="rc'+(S.full?" full":"")+'">'+esc(short?cap.slice(0,46).trimEnd()+"… ":p.caption)+(short?'<span class="more" data-full>more</span>':"")+'</div>':"")+'</div></div></div>';
+}
 function igCard(p){
+  if(p.format==="reel") return reelCard(p);
   const c=client(p.client)||{handle:""}, cap=p.caption||"", long=cap.length>125&&!S.full, sl=slides(p), many=sl.length>1, real=!!(p.img||(p.imgs&&p.imgs.length));
   const media=sl.map((st,i)=>'<div class="sl" style="'+st+'">'+(p.format==="reel"?'<span class="play"><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z"/></svg></span>':"")+(real?"":'<span class="ttl">'+esc(i?"Slide "+(i+1):p.title)+'</span>')+'</div>').join("");
   return '<div class="ig"><div class="u"><span class="av"><i style="'+(logoCss(c)||thumb(p))+'"></i></span>'+esc(c.handle||c.name||"")+'</div><div class="m"><div class="trk" id="trk">'+media+'</div><span class="tag" id="igTag">'+(many?"1/"+sl.length:esc(FORMAT[p.format]||""))+'</span>'+(many?'<button class="ar l" data-sl="-1" aria-label="Previous slide">&#8249;</button><button class="ar r" data-sl="1" aria-label="Next slide">&#8250;</button>':"")+'</div><div class="a"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 8a4 4 0 0 1 7 2.4C19 15.6 12 20 12 20z"/></svg><svg viewBox="0 0 24 24"><path d="M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.2A8 8 0 1 1 20 11.5z"/></svg><svg viewBox="0 0 24 24"><path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/></svg><span class="sp dots" id="igDots">'+(many?sl.map((_,i)=>'<i class="'+(i?"":"on")+'"></i>').join(""):"")+'</span><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg></div><div class="c"><b>'+esc(c.handle||c.name||"")+'</b> '+esc(long?cap.slice(0,125).trimEnd()+"… ":cap)+(long?'<span class="more" data-full>more</span>':"")+'</div></div>';
