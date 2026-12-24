@@ -64,6 +64,11 @@ REIMB_FLAG = 14                # "Reimbursement Flag" — cross-check only, see 
 # the service label instead and only use the flag to flag a disagreement.
 EXCLUDE_SERVICES = {"reimbursement"}
 
+# Ares Digital deals stay in every total, but the
+# page draws their share of each month's bars in light red, so the payload carries
+# Ares' projected and collected amounts by month as well. Matched on the client name.
+ARES = re.compile(r"^ares\b", re.I)
+
 # Yearly collection goals for the "projected vs goals" chart. This repo is public,
 # so the figures are NOT kept here: they live in a private file outside the repo,
 # keyed by year, e.g. {"2026": {"conservative": ..., "moderate": ..., "aggressive": ...}}.
@@ -182,6 +187,8 @@ def build_year(wb, DEALS, primary):
 
     projected = [0] * 12
     collected = [0] * 12
+    ares_p = [0] * 12
+    ares_c = [0] * 12
     by_client, by_industry, by_service = {}, {}, {}
     skipped = 0
     reimb_rows, reimb_total, flag_mismatch = 0, 0, 0
@@ -208,9 +215,14 @@ def build_year(wb, DEALS, primary):
             continue
 
         i = month.month - 1
+        ares = bool(ARES.match(client))
         projected[i] += amount
+        if ares:
+            ares_p[i] += amount
         if is_true(r[COLLECTED] if len(r) > COLLECTED else None):
             collected[i] += amount
+            if ares:
+                ares_c[i] += amount
 
         by_client[client] = by_client.get(client, 0) + amount
         ind = txt(r[INDUSTRY]) if len(r) > INDUSTRY else ""
@@ -246,6 +258,8 @@ def build_year(wb, DEALS, primary):
         "months": MONTHS,
         "projected": [round(v) for v in projected],
         "collected": [round(v) for v in collected],
+        "ares": {"projected": [round(v) for v in ares_p],
+                 "collected": [round(v) for v in ares_c]},
         "industries": sorted(([k, round(v)] for k, v in by_industry.items()),
                              key=lambda x: -x[1]),
         "services": sorted(([k, len(v)] for k, v in by_service.items()),
