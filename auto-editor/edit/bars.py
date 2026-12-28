@@ -102,23 +102,21 @@ def lay_out(title, size=SIZE):
 
 def title_png(title, path):
     """The whole frame, clear except for the title: at the foot of the top bar, or (title["full"], the Full Screen look)
-    over the footage below the face, with a soft shadow so it reads on any picture."""
+    over the footage below the face, with a drop shadow down and to the right."""
     lines, size = lay_out(title); full = bool(title.get('full'))
     lt, bd = face('Light', size), face('Bold', size); space = lt.getlength(' ')
     base = (FULL_BASE if full else TOP - GAP) - (len(lines) - 1) * size * LEAD
 
-    def draw(fill):
+    def draw(fill, off=0):
         im = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
         for k, line in enumerate(lines):
-            total = sum((bd if b else lt).getlength(w) for w, b in line) + space * (len(line) - 1); x = (W - total) / 2; y = base + k * size * LEAD
+            total = sum((bd if b else lt).getlength(w) for w, b in line) + space * (len(line) - 1); x = (W - total) / 2 + off; y = base + k * size * LEAD + off
             for w, b in line:
                 f = bd if b else lt; d.text((x, y), w, font=f, fill=fill, anchor='ls'); x += f.getlength(w) + space
         return im
     im = draw((255, 255, 255, 255))
-    if full:
-        sh = draw((0, 0, 0, 255)).filter(ImageFilter.GaussianBlur(9))
-        sh = Image.alpha_composite(sh, sh)                    # twice over: dark enough to hold on a bright shirt or wall
-        im = Image.alpha_composite(Image.alpha_composite(sh, draw((0, 0, 0, 150)).filter(ImageFilter.GaussianBlur(2))), im)
+    if full:                                                  # one drop shadow, down and to the right, close and soft (Daniel's pick, Dec 28)
+        im = Image.alpha_composite(draw((0, 0, 0, 190), 3).filter(ImageFilter.GaussianBlur(2)), im)
     im.save(path)
     return lines
 
