@@ -345,9 +345,12 @@ def render(spec_path):
     # 1. cut + join (10 ms audio fades at every cut), framed per the orientation rule
     bg = brand.get('background', '#000000').replace('#', '0x')
     fc = []
+    # AUTO EDITOR: jump to just before the clip instead of reading the long video from its first frame. The seek lands on
+    # the exact frame, so the cut is the same; the times below are counted from the jump.
+    jump = float(max(0, int(ranges[0][0]) - 2)); reach = ranges[-1][1] - jump + 2
     for i, (a, b) in enumerate(ranges):
-        fc.append(f'[0:v]trim={a:.4f}:{b:.4f},setpts=PTS-STARTPTS[v{i}]')
-        fc.append(f'[0:a]atrim={a:.4f}:{b:.4f},asetpts=PTS-STARTPTS,afade=t=in:d=0.01,afade=t=out:st={max(0, b - a - 0.01):.4f}:d=0.01[a{i}]')
+        fc.append(f'[0:v]trim={a - jump:.4f}:{b - jump:.4f},setpts=PTS-STARTPTS[v{i}]')
+        fc.append(f'[0:a]atrim={a - jump:.4f}:{b - jump:.4f},asetpts=PTS-STARTPTS,afade=t=in:d=0.01,afade=t=out:st={max(0, b - a - 0.01):.4f}:d=0.01[a{i}]')
     fc.append(''.join(f'[v{i}][a{i}]' for i in range(len(ranges))) + f'concat=n={len(ranges)}:v=1:a=1[vc][ac]')
     if spec.get('bars') and not spec['bars'].get('full'):       # AUTO EDITOR: Black Bars. The footage sits in a band across the middle, whatever shape it came in
         import bars as bars_
@@ -359,7 +362,7 @@ def render(spec_path):
         framing = frame_filter(info, fmt, bg, spec.get('focus_x', 0.5))
     fc.append(f'[vc]fps={FPS},{framing},setsar=1,format=yuv420p[vf]')
     cut = os.path.join(tmp, 'cut.mov')
-    run([ff, '-v', 'error', '-y', '-i', spec['source'], '-filter_complex', ';'.join(fc), '-map', '[vf]', '-map', '[ac]',
+    run([ff, '-v', 'error', '-y', '-ss', f'{jump:.3f}', '-t', f'{reach:.3f}', '-i', spec['source'], '-filter_complex', ';'.join(fc), '-map', '[vf]', '-map', '[ac]',
          '-c:v', 'h264_videotoolbox', '-b:v', '45M', '-profile:v', 'high', '-c:a', 'pcm_s16le', '-ar', '48000', cut])
     # 2. static gain to about -16 dB RMS, peaks under -1 dB (no loudnorm)
     rms, pk = measure(ff, cut); gain = 0.0

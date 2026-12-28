@@ -218,7 +218,7 @@ details.attic>summary{cursor:pointer;list-style:none} details.attic>summary::aft
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="3.4.2";
+const APP_VERSION="3.4.3";
 const P=new URLSearchParams(location.search);
 const ON_LOCALHOST=location.hostname==="localhost"||location.hostname==="127.0.0.1";
 /* A browser, or the hub's frame, can hold an old copy of this page for a while after a release. So on every load the page
@@ -455,7 +455,7 @@ function vsrc(c,which){ if(DEMO||!c) return ""; const C=c.copies||{}, O=c.output
   if(HELP) return `${HELPER}/video?job=${c.id}&which=${which}&s=${(c.readyAt||0)+"."+(c.strippedAt||0)+"."+((c.pv||{}).at||0)+"."+((c.pick||{}).from||0)}`;
   return which==="strip"?C.src||"":which==="final"?C["v"+(c.ver||1)]||O.preview||"":C[which]||""; }
 function mon(c,which,label,tag,note){ const s=vsrc(c,which);
-  return `<div class="mon"><span class="lb">${esc(label)}</span><div class="vw"${!s&&c&&c.thumb?` style="background-image:url(${c.thumb});background-size:cover;background-position:center"`:""}>${tag?`<span class="vtag">${esc(tag)}</span>`:""}${s?`<video src="${esc(s)}" controls playsinline preload="metadata" data-mon="${which}"></video>`:`<div class="vn">${esc(note||(DEMO?"Demo: no real video":"Watch this one at the studio Mac"))}</div>`}</div></div>`; }
+  return `<div class="mon"><span class="lb">${esc(label)}</span><div class="vw"${!s&&c&&c.thumb?` style="background-image:url(${c.thumb});background-size:cover;background-position:center"`:""}>${tag?`<span class="vtag">${esc(tag)}</span>`:""}${s?`<video src="${esc(s)}" controls playsinline preload="metadata" data-mon="${which}"></video>`:`<div class="vn">${esc(note||(DEMO?"Demo: no real video":c&&which==="strip"&&(c.status==="stripping"||(c.status==="queued"&&c.todo==="strip"))?"This clip is not cut yet. "+stateLine(c):"Watch this one at the studio Mac"))}</div>`}</div></div>`; }
 const tallOf=j=>!!j&&(j.tall||(j.info&&j.info.h>j.info.w));   // an upright video: show the whole frame, not a slice of it
 const th=(j,wide)=>`<span class="th${wide?" wide":""}${j&&j.thumb?(tallOf(j)?" pic tall":" pic"):""}"${j&&j.thumb?` style="background-image:url(${j.thumb})"`:""}></span>`;
 /* a found video, before it is started: its own picture, whole, whether it is upright or wide */
