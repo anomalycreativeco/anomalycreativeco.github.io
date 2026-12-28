@@ -1,7 +1,7 @@
 {
- "version": "1.25",
- "notes": "Slack delivery notes are back: MLS Studio now tells you when this Mac isn't connected and lets you post a missed note. New: see the whole team's jobs under your own.",
- "released": "2026-12-23",
+ "version": "1.26",
+ "notes": "New look to match Cody. Choose which sets upload (high-res, MLS or both) and which Frame.io folders get made, with a preview of where photos land. Frame.io and Slack now only run through the Studio Hub connection.",
+ "released": "2026-12-28",
  "files": [
   "server.py",
   "frameio_mcp.py",

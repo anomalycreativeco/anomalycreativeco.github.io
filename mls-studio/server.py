@@ -31,9 +31,8 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-APP_VERSION = "1.25"  # bump whenever a route changes so an open page can ask for a restart
+APP_VERSION = "1.26"  # bump whenever a route changes so an open page can ask for a restart
 PORT = int(os.environ.get("MLS_STUDIO_PORT", "8765"))
-CALLBACK_PORT = int(os.environ.get("MLS_STUDIO_CALLBACK_PORT", "8766"))  # HTTPS, Adobe requires https even on localhost
 DRY_RUN = os.environ.get("MLS_STUDIO_DRYRUN", "") not in ("", "0", "false") or "--dry-run" in sys.argv
 
 APP_DIR = Path(__file__).resolve().parent
@@ -42,9 +41,7 @@ DATA_DIR = Path(os.environ.get("MLS_STUDIO_DATA_DIR") or (Path.home() / "Library
 CONFIG_PATH = DATA_DIR / "config.json"
 JOBS_PATH = DATA_DIR / "jobs.json"
 KEYCHAIN_SERVICE = "anomaly-studio-hub.mls-studio" + (".test" if os.environ.get("MLS_STUDIO_DATA_DIR") else "")
-TLS_DIR = DATA_DIR / "tls"
 HUB_ORIGINS = {"https://anomalycreativeco.github.io", "http://localhost:8790", "http://127.0.0.1:8790"}  # may ping /api/config and embed the page
-REDIRECT_URI = "https://localhost:%d/callback" % CALLBACK_PORT
 
 # --- AutoHDR external API (what the AutoHDR MCP server wraps) ---------------
 AUTOHDR_TOKEN_URL = "https://new.autohdr.com/api/auth/oauth2/token"
@@ -53,10 +50,6 @@ AUTOHDR_SCOPES = "photoshoots:read photoshoots:write images:edit"
 
 # --- Frame.io V4 + Adobe IMS -------------------------------------------------
 FRAMEIO_API = "https://api.frame.io/v4"
-IMS_TOKEN_URL = "https://ims-na1.adobelogin.com/ims/token/v3"
-IMS_AUTHORIZE_URL = "https://ims-na1.adobelogin.com/ims/authorize/v2"
-FRAMEIO_S2S_SCOPE = "openid AdobeID frame.s2s.all"
-FRAMEIO_USER_SCOPE = "openid email profile offline_access additional_info.roles"
 
 # --- Shared Connection: the Studio Hub's one Slack + Frame.io connection (shared-connection/README.md) ---
 STUDIO_CONNECT_URL = os.environ.get("STUDIO_CONNECT_URL") or "https://anomaly-frameio-bridge.weathered-bird-9848.workers.dev"
@@ -69,9 +62,6 @@ ALL_EXTS = IMAGE_EXTS | RAW_EXTS
 
 DEFAULT_CONFIG = {
     "autohdr_client_id": "",
-    "frameio_mode": "user",           # "user" (OAuth Web App, any plan) or "s2s" (Server-to-Server, Enterprise plans only)
-    "frameio_client_id": "",
-    "frameio_token_expiry": 0,
     "frameio_account_id": "",
     "frameio_last_folder": None,      # {"account_id","workspace_id","project_id","folder_id","path"}
     "mls_limit_kb": 3999,
@@ -154,7 +144,7 @@ def studio_key():
 def studio_call(method, path, json_body=None, timeout=120):
     key = studio_key()
     if not key:
-        raise ApiError("This Mac isn't connected to the studio's Frame.io and Slack yet. Open MLS Studio inside the Studio Hub once and it connects itself.")
+        raise ApiError(NOT_CONNECTED)
     return http_json(method, STUDIO_CONNECT_URL + path, {"X-Studio-Key": key, "X-Studio-App": "mls-studio"}, json_body, timeout=timeout)
 
 
@@ -205,10 +195,14 @@ def studio_enroll(id_token):
 
 
 def retire_own_slack():
-    """Slack goes through the shared connection now; this Mac's own webhook or token is no longer used."""
+    """Slack and Frame.io go through the shared connection; this Mac's own webhook, token or Adobe sign-in
+    is no longer used, so a connected Mac stops holding them."""
     if studio_key():
-        kc_delete("slack_webhook_url")
-        kc_delete("slack_bot_token")
+        for k in ("slack_webhook_url", "slack_bot_token", "frameio_client_secret", "frameio_access_token", "frameio_refresh_token"):
+            kc_delete(k)
+
+
+NOT_CONNECTED = "This Mac isn't connected to the studio's Frame.io and Slack yet. Open MLS Studio inside the Studio Hub once (signed in with your studio email) and it connects itself."
 
 
 class ApiError(Exception):
@@ -500,72 +494,26 @@ class DryAutoHDR:
 
 # ------------------------------------------------------------- Frame.io API --
 class FrameIO:
+    """Frame.io through the Studio Hub's shared connection. Through 1.25 a Mac that had not connected fell back to
+    its own Adobe sign-in: uploads worked, the Slack note did not, and nobody noticed. Now there is one route."""
     def __init__(self, cfg):
         self.cfg = cfg
-        self.mode = cfg.get("frameio_mode", "user")
-        self.shared = bool(studio_key())             # the Studio Hub's shared connection: no sign-in on this Mac
-        if self.shared:
-            self.mode = "shared"
-            return
-        self.client_id = cfg.get("frameio_client_id", "")
-        self.client_secret = kc_get("frameio_client_secret")
-        if not self.client_id or not self.client_secret:
-            raise ApiError("Frame.io is not set up yet. Open Settings and add the Adobe Developer Console client ID and secret.")
-        self._token, self._exp = None, 0
-
-    def token(self):
-        if self.mode == "s2s":
-            if self._token and time.time() < self._exp - 60:
-                return self._token
-            st, body, _ = http_json("POST", IMS_TOKEN_URL, form={
-                "grant_type": "client_credentials", "client_id": self.client_id,
-                "client_secret": self.client_secret, "scope": FRAMEIO_S2S_SCOPE})
-            if st != 200 or "access_token" not in body:
-                raise ApiError("Frame.io (Adobe IMS) sign-in failed (%s): %s" % (st, err_text(body)), st, body)
-            self._token = body["access_token"]
-            self._exp = time.time() + int(body.get("expires_in", 3600))
-            return self._token
-        # user mode: stored tokens from the Connect flow
-        access = kc_get("frameio_access_token")
-        expiry = float(self.cfg.get("frameio_token_expiry") or 0)
-        if access and time.time() < expiry - 60:
-            return access
-        refresh = kc_get("frameio_refresh_token")
-        if not refresh:
-            raise ApiError("Frame.io is not connected. Open Settings and click Connect Frame.io.")
-        st, body, _ = http_json("POST", IMS_TOKEN_URL, form={
-            "grant_type": "refresh_token", "client_id": self.client_id,
-            "client_secret": self.client_secret, "refresh_token": refresh})
-        if st != 200 or "access_token" not in body:
-            raise ApiError("Frame.io session expired and could not refresh (%s): %s. Reconnect in Settings." % (st, err_text(body)))
-        store_frameio_tokens(body)
-        return body["access_token"]
+        self.mode = "shared"
+        if not studio_key():
+            raise ApiError(NOT_CONNECTED)
 
     def call(self, method, path, json_body=None, ok=(200, 201)):
         url = path if path.startswith("http") else FRAMEIO_API + path
-        if self.shared:
-            rel = url[len(FRAMEIO_API):]
-            for attempt in range(8):
-                st, body, hdrs = studio_call(method, "/fio" + rel, json_body)
-                if st == 429:
-                    time.sleep(min(int(hdrs.get("Retry-After", "3") or 3), 60))
-                    continue
-                if st in ok:
-                    return body
-                raise ApiError("Frame.io %s %s -> %s: %s" % (method, rel.split("?")[0], st, studio_why(body) if st in (401, 403, 502) else err_text(body)), st, body)
-            raise ApiError("Frame.io %s %s: still rate-limited after retries" % (method, rel.split("?")[0]))
+        rel = url[len(FRAMEIO_API):]
         for attempt in range(8):
-            st, body, hdrs = http_json(method, url, {"Authorization": "Bearer " + self.token()}, json_body)
+            st, body, hdrs = studio_call(method, "/fio" + rel, json_body)
             if st == 429:
                 time.sleep(min(int(hdrs.get("Retry-After", "3") or 3), 60))
                 continue
-            if st == 401 and attempt == 0:
-                self._token = None
-                continue
             if st in ok:
                 return body
-            raise ApiError("Frame.io %s %s -> %s: %s" % (method, path.replace(FRAMEIO_API, ""), st, err_text(body)), st, body)
-        raise ApiError("Frame.io %s %s: still rate-limited after retries" % (method, path))
+            raise ApiError("Frame.io %s %s -> %s: %s" % (method, rel.split("?")[0], st, studio_why(body) if st in (401, 403, 502) else err_text(body)), st, body)
+        raise ApiError("Frame.io %s %s: still rate-limited after retries" % (method, rel.split("?")[0]))
 
     @staticmethod
     def unwrap(body):
@@ -716,26 +664,6 @@ class DryFrameIO:
     def upload_file(self, a, folder_id, path, existing_names=None):
         time.sleep(0.1)
         return {"id": "dry", "name": Path(path).name}, "uploaded"
-
-
-def ims_whoami(cfg):
-    """Which Adobe ID the stored sign-in belongs to, from Adobe's own userinfo endpoint. None when unknown."""
-    try:
-        st, body, _ = http_json("GET", "https://ims-na1.adobelogin.com/ims/userinfo/v2?client_id=" + urllib.parse.quote(cfg.get("frameio_client_id", "")),
-                                {"Authorization": "Bearer " + (kc_get("frameio_access_token") or "")}, timeout=20)
-        return body if st == 200 and isinstance(body, dict) else None
-    except Exception:  # noqa
-        return None
-
-
-def store_frameio_tokens(body):
-    kc_set("frameio_access_token", body.get("access_token", ""))
-    if body.get("refresh_token"):
-        kc_set("frameio_refresh_token", body["refresh_token"])
-    with _lock:
-        cfg = get_config()
-        cfg["frameio_token_expiry"] = time.time() + int(body.get("expires_in", 3600))
-        save_json(CONFIG_PATH, cfg)
 
 
 # ------------------------------------------------------------- MLS resizing --
@@ -907,8 +835,6 @@ def public_config():
     cfg = get_config()
     cfg["secrets"] = {
         "autohdr_client_secret": bool(kc_get("autohdr_client_secret")),
-        "frameio_client_secret": bool(kc_get("frameio_client_secret")),
-        "frameio_connected": bool(kc_get("frameio_refresh_token")),
         "hub_sync_key": bool(kc_get("hub_sync_key")),
     }
     cfg["studio_connected"] = bool(studio_key())     # the hub's shared Frame.io + Slack connection
@@ -921,7 +847,6 @@ def public_config():
     cfg["version"] = APP_VERSION
     cfg["update"] = update_status()
     cfg["port"] = PORT
-    cfg["frameio_redirect_uri"] = REDIRECT_URI
     return cfg
 
 
@@ -1005,12 +930,6 @@ def hub_identity(cfg):
     name = (cfg.get("editor_name") or "").strip()
     if not name and studio_key():                    # shared connection: Frame.io is the studio account, not the editor
         name = re.split(r"[.@_-]", cfg.get("studio_email") or "")[0].capitalize()
-    elif not name and kc_get("frameio_refresh_token"):
-        try:
-            me = frameio_client().me() or {}
-            name = (me.get("name") or me.get("email") or "").strip()
-        except Exception:  # noqa
-            name = ""
     if not name:
         name = os.environ.get("USER") or "editor"
     _hub["identity"] = {"name": name, "slug": hub_slug(name), "src": cfg.get("editor_name") or ""}
@@ -1217,7 +1136,8 @@ def frameio_chain(job):
     keeps its High Res + MLS pair directly under the address, as the existing deliveries do. A re-edit carries its
     original shoot's naming, so it resolves to the same folders."""
     dest = job.get("frameio") or {}
-    if not dest.get("create_shoot_folder", True):
+    picks = "folder_address" in dest or "folder_type" in dest  # 1.26: the editor ticks each folder on or off
+    if not picks and not dest.get("create_shoot_folder", True):
         return []
     n = job.get("naming")
     if not n or dest.get("layout") != "address":
@@ -1226,11 +1146,38 @@ def frameio_chain(job):
     trail = dest.get("trail") or []
     here = trail[-1].get("name") if trail else ""
     chain = []
-    if norm(here) != norm(n["address"]):  # already standing in the address folder: don't nest a second one
+    want_address = dest.get("folder_address", True) if picks else True
+    want_type = dest.get("folder_type", True) if picks else norm(n["type"]) != "mls"
+    if want_address and norm(here) != norm(n["address"]):  # already standing in the address folder: don't nest a second one
         chain.append(n["address"])
-    if norm(n["type"]) != "mls":
+    if want_type:
         chain.append(n["type"])
     return chain
+
+
+def frameio_sets(job, cfg):
+    """Which sets a job sends to Frame.io, as [(folder name, files)], and whether each gets a folder of its own.
+    Two sets always do: a photo has the same file name in both, so one folder would hold only one of them."""
+    dest = job.get("frameio") or {}
+    r = job["results"]
+    highres = [Path(p) for p in r.get("highres_files") or []] or [f for f in source_files(job)]
+    mls = [Path(p) for p in r.get("mls_files") or []]
+    sets = []
+    if dest.get("upload_highres", True):
+        sets.append((cfg.get("highres_folder_name", "High Res"), highres))
+    if mls:
+        sets.append((cfg.get("mls_folder_name", "MLS"), mls))
+    return sets, (len(sets) > 1 or bool(dest.get("folder_split", True)))
+
+
+def delivered_counts(job, cfg):
+    """(high-res photos, MLS photos) that went to Frame.io, for the Slack note."""
+    r = job["results"]
+    up = r.get("frameio_uploaded")
+    if isinstance(up, dict):
+        return int(up.get("highres") or 0), int(up.get("mls") or 0)
+    hi = len(r.get("highres_files") or job["files"]) if (job.get("frameio") or {}).get("upload_highres", True) else 0
+    return hi, len(r.get("mls_files") or [])
 
 
 def set_dir(job, cfg, which):
@@ -1558,8 +1505,6 @@ def step_frameio(job, cfg):
     fio = frameio_client()
     dest = job["frameio"]
     acct, folder_id = dest["account_id"], dest["folder_id"]
-    highres = [Path(p) for p in job["results"].get("highres_files") or []] or [f for f in source_files(job)]
-    mls = [Path(p) for p in job["results"].get("mls_files") or []]
     parent = folder_id
     rs = job["options"].get("restyle")
     chain = frameio_chain(job)  # e.g. ["1208 Barcroft", "Interior MLS"]
@@ -1574,31 +1519,45 @@ def step_frameio(job, cfg):
         parent = sub_folder["id"]
         jlog(job, "%s Frame.io folder '%s' for the re-edit" % ("Created" if created else "Using existing", rs_folder))
         job["results"]["frameio_shoot_url"] = sub_folder.get("view_url")
-    sets = [(cfg.get("highres_folder_name", "High Res"), highres)]
-    if mls:
-        sets.append((cfg.get("mls_folder_name", "MLS"), mls))
+    sets, split = frameio_sets(job, cfg)
+    if not sets:
+        raise ApiError("Nothing to upload: the high-res set is switched off and there is no MLS set.")
+    hr_name = cfg.get("highres_folder_name", "High Res")
     total = sum(len(s[1]) for s in sets)
     done = 0
     links = {}
     folder_ids_for_share = []
+    loose_ids = []  # photos put straight into a folder other shoots share; the client link carries just these
+    sent = {"highres": 0, "mls": 0}
     for name, files in sets:
-        folder, created = fio.find_or_create_folder(acct, parent, name)
-        folder_ids_for_share.append(folder)
-        links[name] = folder.get("view_url")
-        existing = {c.get("name") for c in fio.children(acct, folder["id"]) if c.get("type") == "file"}
+        if split:
+            folder, created = fio.find_or_create_folder(acct, parent, name)
+            folder_ids_for_share.append(folder)
+            links[name] = folder.get("view_url")
+        else:
+            folder = {"id": parent}
+        kids = [c for c in fio.children(acct, folder["id"]) if c.get("type") == "file"]
+        existing = {c.get("name") for c in kids}
+        by_name = {c.get("name"): c.get("id") for c in kids}
         uploaded = skipped = 0
-        jlog(job, "Uploading %d files to Frame.io › %s / %s" % (len(files), " / ".join(chain + ([rs.get("frameio_folder") or rs["folder"]] if rs else [])) or dest.get("path", ""), name))
+        where = " / ".join(chain + ([rs.get("frameio_folder") or rs["folder"]] if rs else [])) or dest.get("path", "")
+        jlog(job, "Uploading %d files to Frame.io › %s" % (len(files), (where + " / " + name) if split else where))
         for f in files:
             check_cancel(job)
-            _, state = fio.upload_file(acct, folder["id"], f, existing)
+            made_file, state = fio.upload_file(acct, folder["id"], f, existing)
+            fid = (made_file or {}).get("id") or by_name.get(Path(f).name)
+            if fid and not split:
+                loose_ids.append(fid)
             if state == "uploaded":
                 uploaded += 1
             else:
                 skipped += 1
             done += 1
             jset(job, progress={"current": done, "total": total, "label": "Uploading to Frame.io · " + name})
+        sent["highres" if name == hr_name else "mls"] = len(files)
         jlog(job, "%s: %d uploaded%s." % (name, uploaded, ", %d already there (skipped)" % skipped if skipped else ""))
     job["results"]["frameio_links"] = links
+    job["results"]["frameio_uploaded"] = sent
     jset(job)
     if dest.get("share", True):
         try:
@@ -1607,8 +1566,14 @@ def step_frameio(job, cfg):
             # A plain MLS delivery sits directly in the address folder, which the listing's other shoots share,
             # so its link carries just its own two sets; anything with a folder of its own shares that folder.
             n = job.get("naming") if dest.get("layout") == "address" else None
-            own_folder = bool(rs) or (bool(chain) and not (n and n["type"].strip().lower() == "mls"))
-            asset_ids = [parent] if own_folder else [f["id"] for f in folder_ids_for_share]
+            # (1.26) with the folders ticked one by one, the shoot's own folder is the shoot type folder.
+            if "folder_address" in dest or "folder_type" in dest:
+                own_folder = bool(rs) or bool(dest.get("folder_type", True))
+            else:
+                own_folder = bool(rs) or (bool(chain) and not (n and n["type"].strip().lower() == "mls"))
+            asset_ids = [parent] if own_folder else ([f["id"] for f in folder_ids_for_share] if split else loose_ids)
+            if not asset_ids:
+                raise ApiError("Frame.io gave no file ids to share")
             share = fio.create_share(acct, dest["project_id"], share_name, asset_ids, downloads=dest.get("share_downloads", True), comments=True)
             job["results"]["share_url"] = share.get("short_url")
             job["results"]["share_id"] = share.get("id")
@@ -1642,9 +1607,11 @@ def slack_reedit_message(job, cfg):
     client = dest.get("project_name") or (trail[0].get("name") if trail else None) or "Unknown client"
     shoot = job.get("parent_name") or job["name"]
     n, mls = len(r.get("highres_files") or []), len(r.get("mls_files") or [])
+    only_mls = bool(mls) and not delivered_counts(job, cfg)[0]
+    extra = " (MLS set only)" if only_mls else ((" + *%d* MLS" % mls) if mls else "")
     text = "Re-edit delivered for %s: %s — %d photo%s in %s" % (client, shoot, n, "" if n == 1 else "s", rs["model_name"])
     fields = "*Client:* %s\n*Shoot:* %s\n*%d* photo%s re-edited with *%s*%s, in the folder *%s*" % (
-        client, shoot, n, "" if n == 1 else "s", rs["model_name"], (" + *%d* MLS" % mls) if mls else "", rs.get("frameio_folder") or rs["folder"])
+        client, shoot, n, "" if n == 1 else "s", rs["model_name"], extra, rs.get("frameio_folder") or rs["folder"])
     blocks = [{"type": "header", "text": {"type": "plain_text", "text": ("Re-edit delivered for %s" % client)[:150], "emoji": False}},
               {"type": "section", "text": {"type": "mrkdwn", "text": fields}}]
     link_bits = []
@@ -1668,7 +1635,7 @@ def slack_delivery_message(job, cfg):
     if job["options"].get("restyle"):
         return slack_reedit_message(job, cfg)
     o, r = job["options"], job["results"]
-    hi, mls = len(r.get("highres_files") or job["files"]), len(r.get("mls_files") or [])
+    hi, mls = delivered_counts(job, cfg)
     links = r.get("frameio_links") or {}
     dest = job.get("frameio") or {}
     trail = dest.get("trail") or []
@@ -1692,8 +1659,11 @@ def slack_delivery_message(job, cfg):
         if links.get(name):
             link_bits.append("<%s|%s>" % (links[name], name))
     failed = r.get("resize_failed") or []
-    text = "Delivered for %s: %s — %d High Res%s" % (client, job["name"], hi, (" + %d MLS" % mls) if mls else "")
-    fields = "*Client:* %s\n*Shoot:* %s\n*%d* High Res%s uploaded to *%s*" % (client, job["name"], hi, (" + *%d* MLS" % mls) if mls else "", where)
+    counts = [(hi, "High Res")] if hi or not mls else []
+    if mls:
+        counts.append((mls, "MLS"))
+    text = "Delivered for %s: %s — %s" % (client, job["name"], " + ".join("%d %s" % c for c in counts))
+    fields = "*Client:* %s\n*Shoot:* %s\n%s uploaded to *%s*" % (client, job["name"], " + ".join("*%d* %s" % c for c in counts), where)
     blocks = [
         {"type": "header", "text": {"type": "plain_text", "text": ("Delivered for %s" % client)[:150], "emoji": False}},
         {"type": "section", "text": {"type": "mrkdwn", "text": fields + ("\n" + " · ".join(parts) if parts else "")}},
@@ -1758,76 +1728,6 @@ def choose_folder():
     if r.returncode != 0:
         return None
     return r.stdout.strip().rstrip("/")
-
-
-def exchange_frameio_code(q):
-    cfg = get_config()
-    if q.get("error"):
-        raise ApiError("Adobe sign-in returned %s: %s" % (q.get("error"), q.get("error_description", "")))
-    if q.get("state") != cfg.get("frameio_oauth_state") or not q.get("code"):
-        raise ApiError("Frame.io sign-in was rejected or the state did not match. Try Connect again.")
-    st, body, _ = http_json("POST", IMS_TOKEN_URL, form={
-        "grant_type": "authorization_code", "client_id": cfg["frameio_client_id"],
-        "client_secret": kc_get("frameio_client_secret") or "", "code": q["code"]})
-    if st != 200 or "access_token" not in body:
-        raise ApiError("Frame.io token exchange failed (%s): %s" % (st, err_text(body)))
-    store_frameio_tokens(body)
-
-
-def ensure_tls_cert():
-    """Self-signed localhost cert for the OAuth callback. Adobe IMS only accepts https redirect URIs."""
-    TLS_DIR.mkdir(parents=True, exist_ok=True)
-    cert, key = TLS_DIR / "cert.pem", TLS_DIR / "key.pem"
-    if not (cert.exists() and key.exists()):
-        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "3650",
-                        "-keyout", str(key), "-out", str(cert), "-subj", "/CN=localhost",
-                        "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1"], check=True, capture_output=True)
-        os.chmod(key, 0o600)
-    return cert, key
-
-
-CALLBACK_PAGE = """<!doctype html><meta charset=utf-8><title>MLS Studio</title>
-<body style="font-family:-apple-system,sans-serif;background:#101415;color:#EEF1F1;display:grid;place-items:center;height:100vh;margin:0">
-<div style="max-width:420px;text-align:center"><h2 style="color:%s">%s</h2><p>%s</p><p><a href="http://localhost:%d/" style="color:#8FB3AA">Back to MLS Studio</a></p></div>"""
-
-
-class CallbackHandler(BaseHTTPRequestHandler):
-    """HTTPS listener that only receives the Adobe sign-in redirect."""
-    def log_message(self, fmt, *args):
-        log("callback %s" % self.path.split("?")[0])
-
-    def do_GET(self):
-        u = urllib.parse.urlparse(self.path)
-        q = dict(urllib.parse.parse_qsl(u.query))
-        if u.path != "/callback":
-            self.send_error(404)
-            return
-        try:
-            exchange_frameio_code(q)
-            self.send_response(302)
-            self.send_header("Location", "http://localhost:%d/?frameio=connected" % PORT)
-            self.end_headers()
-        except Exception as e:  # noqa
-            body = (CALLBACK_PAGE % ("#D9A273", "Frame.io sign-in failed", str(e).replace("<", "&lt;"), PORT)).encode()
-            self.send_response(400)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-
-def start_callback_server():
-    try:
-        cert, key = ensure_tls_cert()
-        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        ctx.load_cert_chain(str(cert), str(key))
-        srv = ThreadingHTTPServer(("127.0.0.1", CALLBACK_PORT), CallbackHandler)
-        srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
-        srv.daemon_threads = True
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
-        log("Frame.io sign-in callback on %s" % REDIRECT_URI)
-    except Exception as e:  # noqa
-        log("WARNING: could not start the HTTPS callback listener (%s). Frame.io Connect will not work until this is fixed." % e)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1921,26 +1821,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(autohdr_client().me())
             if path == "/api/frameio/me":
                 fio = frameio_client()
-                try:
-                    return self.send_json({"me": fio.me(), "accounts": fio.accounts()})
-                except ApiError as e:
-                    # Adobe accepted the sign-in but Frame.io does not know that identity: almost always the browser
-                    # was already signed in to a different Adobe ID (a personal one), and Adobe used it without asking.
-                    if e.status == 401 and getattr(fio, "mode", "user") == "user":
-                        who = ims_whoami(get_config()) or {}
-                        ident = who.get("email") or who.get("name")
-                        detail = err_text(e.body) if e.body else str(e)
-                        if "not linked" in detail.lower():
-                            # Frame.io's own answer: the seat is a Frame-managed login that has never been joined to Adobe.
-                            raise ApiError(("Adobe signed you in as %s. " % ident if ident else "")
-                                           + "Your Frame.io user is not linked to an Adobe ID yet. Sign in at next.frame.io, open Account Settings → "
-                                           "Profile → Authentication and click Connect next to Adobe (your Frame.io email and Adobe email must match; "
-                                           "Google sign-in or SSO must be off first). Then come back here, press Disconnect, then Connect Frame.io.")
-                        raise ApiError(("Adobe signed you in as %s, but Frame.io does not recognise that identity. " % ident if ident else
-                                        "Adobe accepted the sign-in, but Frame.io does not recognise that identity. ")
-                                       + "Press Disconnect, sign out at account.adobe.com (or use a private window), press Connect Frame.io "
-                                       "and sign in with the email you use at next.frame.io. Frame.io said: " + detail[:200])
-                    raise
+                return self.send_json({"me": fio.me(), "accounts": fio.accounts()})
             if path == "/api/frameio/accounts":
                 return self.send_json({"accounts": frameio_client().accounts()})
             if path == "/api/frameio/workspaces":
@@ -1957,10 +1838,6 @@ class Handler(BaseHTTPRequestHandler):
                     files.append({"id": c["id"], "name": c.get("name"), "type": c.get("type"), "thumb": thumb, "bytes": c.get("file_size")})
                 return self.send_json({"folders": [{"id": c["id"], "name": c.get("name")} for c in kids if c.get("type") == "folder"],
                                        "files": files, "file_count": len(files)})
-            if path == "/api/frameio/connect":
-                return self.frameio_connect()
-            if path == "/api/frameio/callback":
-                return self.frameio_callback(q)
             if path == "/api/jobs":
                 with _lock:
                     jobs = sorted(JOBS.values(), key=lambda j: j["created"], reverse=True)
@@ -2089,44 +1966,25 @@ class Handler(BaseHTTPRequestHandler):
     def save_config(self, body):
         # Keys, secrets and webhook URLs never contain whitespace; what arrives with a space or a line break in
         # the middle was copied out of a PDF or a chat where the line wrapped. Drop it rather than save it broken.
-        for k in ("autohdr_client_id", "frameio_client_id"):
+        for k in ("autohdr_client_id",):
             if isinstance(body.get(k), str):
                 body[k] = re.sub(r"\s+", "", body[k])
         with _lock:
             cfg = get_config()
-            for k in ("autohdr_client_id", "frameio_mode", "frameio_client_id", "frameio_account_id", "mls_limit_kb",
+            for k in ("autohdr_client_id", "frameio_account_id", "mls_limit_kb",
                       "default_indoor_model_id", "default_outdoor_model_id", "frameio_last_folder",
                       "highres_folder_name", "mls_folder_name", "slack_notify", "hub_sync", "editor_name", "auto_update"):
                 if k in body:
                     cfg[k] = body[k]
             save_json(CONFIG_PATH, cfg)
-        for k in ("autohdr_client_secret", "frameio_client_secret", "hub_sync_key"):
+        for k in ("autohdr_client_secret", "hub_sync_key"):
             if body.get(k):
                 kc_set(k, re.sub(r"\s+", "", body[k]))
         if body.get("hub_clear"):
             kc_delete("hub_sync_key")
         if "editor_name" in body:
             _hub["identity"] = None
-        if body.get("frameio_disconnect"):
-            kc_delete("frameio_access_token")
-            kc_delete("frameio_refresh_token")
         return self.send_json(public_config())
-
-    def frameio_connect(self):
-        cfg = get_config()
-        if not cfg.get("frameio_client_id"):
-            raise ApiError("Add the Frame.io client ID in Settings first.")
-        state = secrets.token_urlsafe(16)
-        with _lock:
-            cfg["frameio_oauth_state"] = state
-            save_json(CONFIG_PATH, cfg)
-        params = {"client_id": cfg["frameio_client_id"], "redirect_uri": REDIRECT_URI,
-                  "scope": FRAMEIO_USER_SCOPE, "response_type": "code", "state": state}
-        return self.redirect(IMS_AUTHORIZE_URL + "?" + urllib.parse.urlencode(params))
-
-    def frameio_callback(self, q):
-        exchange_frameio_code(q)
-        return self.redirect("/?frameio=connected#settings")
 
     def send_thumb(self, job, name):
         """A small JPEG of one finished photo, made from the local High Res copy, for the re-edit picker."""
@@ -2172,6 +2030,8 @@ class Handler(BaseHTTPRequestHandler):
             n = 1 + sum(1 for j in JOBS.values() if j.get("parent_id") == root_id)
         folder = "Re-edit %d - %s" % (n, re.sub(r"\s+", " ", re.sub(r"[/\\:|]+", " ", model_name)).strip())
         fio = dict(parent.get("frameio") or {})
+        if not body.get("do_resize", True):
+            fio["upload_highres"] = True  # an MLS-only delivery re-edited without an MLS set still has to send something
         o = {"restyle": {"model_id": model_id, "model_name": model_name, "folder": folder, "cost": body.get("cost")},
              "do_resize": bool(body.get("do_resize", True)),
              "do_frameio": bool(body.get("do_frameio", True)) and bool(fio.get("folder_id")),
@@ -2205,6 +2065,10 @@ class Handler(BaseHTTPRequestHandler):
             fio["layout"] = "address"  # filed as Address / Shoot type; see frameio_chain
         if o.get("do_frameio") and not fio.get("folder_id"):
             raise ApiError("Pick a Frame.io output folder, or turn off the Frame.io upload.")
+        if o.get("do_frameio") and not DRY_RUN and not studio_key():
+            raise ApiError(NOT_CONNECTED)  # found out now, not after the AutoHDR edit has been paid for
+        if o.get("do_frameio") and not fio.get("upload_highres", True) and not o.get("do_resize"):
+            raise ApiError("Tick the high-res set or the MLS set, or turn off the Frame.io upload.")
         if o.get("do_autohdr") and o.get("kind", "raw") == "raw" and not (o.get("indoor_model_id") or o.get("outdoor_model_id")):
             o["note"] = "Using the AutoHDR account default looks."
         if not (o.get("do_autohdr") or o.get("do_resize") or o.get("do_frameio")):
@@ -2220,6 +2084,9 @@ class Handler(BaseHTTPRequestHandler):
             cfg = get_config()
             if fio.get("folder_id"):
                 cfg["frameio_last_folder"] = fio
+            prefs = {k: bool(fio[k]) for k in ("upload_highres", "folder_address", "folder_type", "folder_split", "share", "share_downloads") if k in fio}
+            prefs["do_resize"], prefs["do_frameio"] = bool(o.get("do_resize")), bool(o.get("do_frameio"))
+            cfg["deliver_prefs"] = prefs  # the page starts the next job with the same ticks
             if o.get("indoor_model_id"):
                 cfg["default_indoor_model_id"] = o["indoor_model_id"]
             if o.get("outdoor_model_id"):
@@ -2251,7 +2118,6 @@ def main():
     retire_own_slack()
     start_hub_worker()
     hub_touch()
-    start_callback_server()
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     srv.daemon_threads = True
     log("MLS Studio %s on http://localhost:%d  (data: %s)" % ("DRY RUN" if DRY_RUN else "ready", PORT, DATA_DIR))

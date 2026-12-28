@@ -43,8 +43,8 @@ connection (`shared-connection/README.md`): the first time MLS Studio is opened 
 Hub by a signed-in team member, the Mac gets its own studio key (Keychain service
 `anomaly-studio-hub.connect`) and from then on uploads run as the studio's Frame.io account and
 delivery notes go to the studio's Slack channel. That channel is one setting in the hub (gear,
-Settings, Connections). A Mac that has not connected yet falls back to its own Adobe sign-in if it
-still has one from before 1.23, and skips the Slack note.
+Settings, Connections). Since 1.26 this is the only route: a Mac that has not connected cannot
+deliver, shows a red warning with the link to the hub, and holds no Adobe sign-in of its own.
 
 Picking the output folder: the Deliver step shows a Frame.io-style browser (projects down the
 left, breadcrumb on top, folder tiles and file thumbnails) with a Finder-style **Columns** toggle.
@@ -168,7 +168,7 @@ not create duplicates.
 
 ## Frame.io for Claude sessions (`frameio_mcp.py`)
 
-A stdio MCP server that reuses the sign-in stored by the page, so one Adobe credential serves both.
+A stdio MCP server that uses the same shared connection as the page (the Mac must be connected).
 It is registered at user scope in `~/.claude.json` under the name `frameio`; move the folder and
 update that path. Tools: whoami, list accounts/workspaces/projects, list a folder, resolve a
 project + path to a folder id, create folder, upload file/folder (skips existing names), get file

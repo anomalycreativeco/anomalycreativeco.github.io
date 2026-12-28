@@ -7,13 +7,8 @@
     picked: null, jobs: [], polling: null,
   };
 
-  const APP_VERSION = "1.25";
-  // theme: the hub passes ?theme=light|dark when it embeds the page; standalone it follows the system unless toggled
-  const THEMES = ["auto", "light", "dark"], THEME_LABEL = { auto: "◐", light: "☀", dark: "☾" }, THEME_TITLE = { auto: "Theme: follows the system", light: "Theme: light", dark: "Theme: dark" };
+  const APP_VERSION = "1.26";
   const params = new URLSearchParams(location.search);
-  function applyTheme(t) { if (t === "auto") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme", t); $("btn-theme").textContent = THEME_LABEL[t]; $("btn-theme").title = THEME_TITLE[t]; }
-  let theme = "auto"; try { theme = localStorage.getItem("mls.theme") || "auto"; } catch (e) {}
-  if (params.get("theme") === "dark" || params.get("theme") === "light") theme = params.get("theme");
   if (params.get("embedded") === "1") document.body.classList.add("embedded");
   // The Studio Hub page that embeds this one may hand over the signed-in person's sign-in token, once, so this Mac can
   // get its own key for the studio's shared Frame.io + Slack connection. Only the hub's own pages are listened to.
@@ -21,7 +16,6 @@
   let enrolling = false;
   window.addEventListener("message", async (e) => {
     if (!e.data) return;
-    if (e.data.theme === "dark" || e.data.theme === "light") applyTheme(e.data.theme);
     if (typeof e.data.studioToken === "string" && HUB_PAGES.includes(e.origin) && !enrolling && state.cfg && !state.cfg.studio_connected) {
       enrolling = true;
       try { const d = await api("POST", "/api/studio/enroll", { idToken: e.data.studioToken }); state.cfg = d.config; await loadConfig(); await loadJobs(); }
@@ -37,12 +31,10 @@
   function connectNote() {
     const c = state.cfg, el = $("connect-note");
     if (!c || c.studio_connected || c.dry_run) { el.innerHTML = ""; return; }
-    el.innerHTML = `<div class="err"><b>This Mac isn't connected to the studio's Slack yet, so no delivery notes are being posted.</b> ` + (inHub
-      ? "Make sure you are signed in to the Studio Hub, then reload this page. If this message stays, tell Daniel."
+    el.innerHTML = `<div class="err"><b>This Mac isn't connected to the studio's Frame.io and Slack yet, so it can't deliver.</b> ` + (inHub
+      ? "Make sure you are signed in to the Studio Hub with your studio email, then reload this page. If this message stays, tell Daniel."
       : `Open MLS Studio inside the Studio Hub once and it connects itself: <a href="${esc(c.hub_page)}" target="_blank" rel="noopener">open it in the Studio Hub ↗</a>`) + "</div>";
   }
-  applyTheme(theme);
-  $("btn-theme").onclick = () => { theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]; try { localStorage.setItem("mls.theme", theme); } catch (e) {} applyTheme(theme); };
   async function api(method, path, body) {
     const r = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
     const data = await r.json().catch(() => ({ error: r.status === 404
@@ -79,15 +71,20 @@
     state.cfg = await api("GET", "/api/config");
     const c = state.cfg;
     $("mls-limit").value = c.mls_limit_kb || 3999;
+    if (!state.prefsApplied) {
+      state.prefsApplied = true;
+      const d = c.deliver_prefs || {}, set = (id, k) => { if (typeof d[k] === "boolean") $(id).checked = d[k]; };
+      set("up-highres", "upload_highres"); set("do-resize", "do_resize"); set("do-frameio", "do_frameio");
+      set("fio-addr", "folder_address"); set("fio-share", "share"); set("fio-share-dl", "share_downloads");
+    }
     fillNamingLists();
     $("appver").textContent = "v" + (c.version || APP_VERSION);
     renderUpdate(c.update);
     if (c.update && !c.update.latest) setTimeout(async () => { try { renderUpdate(await api("GET", "/api/update")); } catch (e) { /* offline */ } }, 8000);  // first check still in flight
-    $("s-redirect").textContent = c.frameio_redirect_uri;
     if (c.dry_run) banner("<b>Dry run.</b> AutoHDR and Frame.io are simulated; nothing is uploaded and no credits are spent.", "flag");
     if (c.version !== APP_VERSION) { banner("<b>Restart needed.</b> This page is newer than the server behind it. In the terminal press Ctrl-C, run the start command again, then reload this page.", "flag"); return; }
     const ahReady = c.dry_run || (c.autohdr_client_id && c.secrets.autohdr_client_secret);
-    const fioReady = c.dry_run || c.studio_connected || (c.frameio_client_id && c.secrets.frameio_client_secret && (c.frameio_mode === "s2s" || c.secrets.frameio_connected));
+    const fioReady = c.dry_run || c.studio_connected;  // one route: the Studio Hub's shared connection
     if (!c.studio_connected && !c.dry_run) { askHubForSignIn(); setTimeout(connectNote, inHub ? 6000 : 0); } else connectNote();
     if (inHub) window.parent.postMessage({ mlsStudio: "team?" }, "*");
     setDot("status-autohdr", ahReady ? null : false, "AutoHDR");
@@ -95,7 +92,8 @@
     const slackReady = c.studio_connected;
     setDot("status-slack", slackReady ? (c.slack_notify === false ? null : true) : false, "Slack" + (slackReady && c.slack_notify === false ? " · off" : ""));
     if (ahReady) loadModels().catch((e) => { setDot("status-autohdr", false, "AutoHDR"); banner("AutoHDR: " + esc(e.message) + ' — check <a href="#" id="open-settings-link">Settings</a>.'); });
-    else banner('AutoHDR and Frame.io keys are not set up yet. Open <a href="#" id="open-settings-link">Settings</a> to add them (one time).');
+    else banner('The AutoHDR key is not set up yet. Open <a href="#" id="open-settings-link">Settings</a> to add it (one time).');
+    if (!fioReady) $("fio-hint").textContent = "Frame.io opens up once this Mac is connected through the Studio Hub.";
     if (fioReady) loadAccounts().catch((e) => { setDot("status-frameio", false, "Frame.io"); $("fio-hint").textContent = e.message; });
     if (c.last_source && !state.source) { $("src-manual").value = c.last_source; }
     document.body.addEventListener("click", (e) => { if (e.target.id === "open-settings-link") { e.preventDefault(); openSettings(); } });
@@ -177,6 +175,9 @@
     sel.innerHTML = d.workspaces.map((w) => `<option value="${esc(w.id)}">${esc(w.name)}</option>`).join("");
     if (last && d.workspaces.some((w) => w.id === last.workspace_id)) sel.value = last.workspace_id;
     state.fio.workspace_id = sel.value;
+    // The studio has one account and one workspace, so the two pickers only show when there is a real choice.
+    const manyA = $("fio-account").options.length > 1, manyW = sel.options.length > 1;
+    $("fio-account-f").hidden = !manyA; $("fio-workspace-f").hidden = !manyW; $("fio-scope").hidden = !manyA && !manyW;
     await loadProjects(last);
   }
   async function loadProjects(last) {
@@ -277,23 +278,51 @@
   function renderNaming() {
     const n = naming(), el = $("nm-preview");
     const shown = { client: n.client || "Client", address: n.address || "Address", type: n.type || "Shoot type" };
-    let html = "Shoot name: <b>" + esc(composeName(shown)) + "</b>" + (namingComplete() ? "" : " <span class=\"small\">— fill in all three</span>");
-    // Frame.io files by address with the shoot type beneath it; the client is already the project.
-    if (state.picked && $("do-frameio").checked) {
-      const chain = frameioChain(shown, state.picked);
-      const c = state.cfg || {}, sets = [c.highres_folder_name || "High Res"].concat($("do-resize").checked ? [c.mls_folder_name || "MLS"] : []);
-      html += "<br>Frame.io: <b>" + esc([state.picked.path].concat(chain).join(" / ")) + "</b> / " + esc(sets.join(" + "));
-    }
-    el.innerHTML = html;
+    el.innerHTML = "Shoot name: <b>" + esc(composeName(shown)) + "</b>" + (namingComplete() ? "" : " <span class=\"small\">fill in all three</span>");
+    renderTree();
   }
-  // mirrors frameio_chain() in server.py
+  // mirrors frameio_chain() in server.py: each folder is its own tick
+  const norm = (v) => tidy(v).toLowerCase();
+  const hereName = (picked) => { const trail = (picked || {}).trail || []; return trail.length ? trail[trail.length - 1].name : ""; };
   function frameioChain(n, picked) {
-    if (!$("fio-shootfolder").checked) return [];
-    const norm = (v) => tidy(v).toLowerCase(), trail = picked.trail || [], here = trail.length ? trail[trail.length - 1].name : "";
     const chain = [];
-    if (norm(here) !== norm(n.address)) chain.push(n.address);
-    if (norm(n.type) !== "mls") chain.push(n.type);
+    if ($("fio-addr").checked && norm(hereName(picked)) !== norm(n.address)) chain.push(n.address);
+    if ($("fio-type").checked) chain.push(n.type);
     return chain;
+  }
+  // Step 3 says which sets go up, step 4 which folders they sit in. Two sets always get a folder each: a photo
+  // has the same file name in both. A plain "MLS" shoot starts without a shoot type folder, as the team files it.
+  const touched = { type: false, split: false };
+  function renderTree() {
+    const hr = $("up-highres").checked, mls = $("do-resize").checked, both = hr && mls, any = hr || mls;
+    const n = naming(), shown = { address: n.address || "Address", type: n.type || "Shoot type" }, c = state.cfg || {};
+    const sp = $("fio-split"), ty = $("fio-type");
+    // One set: no extra folders by default, so a client opens the address folder and the photos are right there.
+    if (!touched.type) ty.checked = both && norm(n.type) !== "mls";
+    if (both) { sp.checked = true; sp.disabled = true; }
+    else { sp.disabled = !any; if (!touched.split) sp.checked = false; }
+    $("fio-split-why").textContent = both ? "Needed when both sets upload" : sp.checked ? "One folder deeper" : "Off: photos go straight in";
+    const inAddress = !!n.address && norm(hereName(state.picked)) === norm(n.address);
+    $("fio-addr").disabled = inAddress;
+    $("fio-addr-echo").textContent = inAddress ? "You are already in it" : shown.address;
+    $("fio-type-echo").textContent = ty.checked ? shown.type : "Off: photos sit in the address folder";
+    [["it-highres", "up-highres"], ["it-mls", "do-resize"], ["it-addr", "fio-addr"], ["it-type", "fio-type"], ["it-split", "fio-split"]].forEach(([box, id]) => {
+      $(box).classList.toggle("on", $(id).checked && !(id === "fio-addr" && inAddress)); $(box).classList.toggle("locked", $(id).disabled);
+    });
+    $("mls-limit").disabled = !mls;
+    $("fio-share-dl").disabled = !$("fio-share").checked;
+    const line = (d, cls, label, extra) => `<div class="t ${cls}" style="padding-left:${d * 22}px"><i></i>${esc(label)}${extra ? ` <em>${esc(extra)}</em>` : ""}</div>`;
+    let h = line(0, "dim", state.picked ? state.picked.path : "Pick a Frame.io folder above"), d = 1;
+    if (!any) h += `<div class="none" style="padding-left:22px">Tick a set in step 3.</div>`;
+    else {
+      frameioChain(shown, state.picked).forEach((f) => { h += line(d, "", f); d++; });
+      const kb = "under " + (+$("mls-limit").value || 3999) + " KB";
+      if (sp.checked) {
+        if (hr) h += line(d, "", c.highres_folder_name || "High Res") + line(d + 1, "pics", "photos", "full size");
+        if (mls) h += line(d, "", c.mls_folder_name || "MLS") + line(d + 1, "pics", "photos", kb);
+      } else h += line(d, "pics", "photos", hr ? "full size" : kb);
+    }
+    $("fio-tree").innerHTML = h;
   }
   function fillNamingLists() {
     const c = state.cfg || {};
@@ -377,7 +406,7 @@
 
   // ------------------------------------------------------------- estimate --
   function opts() {
-    return {
+    const o = {
       do_autohdr: $("do-autohdr").checked, do_resize: $("do-resize").checked, do_frameio: $("do-frameio").checked,
       kind: document.querySelector("input[name=kind]:checked").value,
       indoor_model_id: $("indoor-model").value ? +$("indoor-model").value : null,
@@ -389,6 +418,7 @@
     };
     if (!o.indoor_model_id) o.indoor_model_name = null;
     if (!o.outdoor_model_id) o.outdoor_model_name = null;
+    return o;
   }
   function estimate() {
     const o = opts();
@@ -409,6 +439,8 @@
       }
       if (o.do_resize) parts.push(`MLS set under ${o.mls_limit_kb} KB`);
       if (o.do_frameio) { parts.push(state.picked ? `→ Frame.io: ${esc(state.picked.path)}` : "<span style='color:var(--warn)'>pick a Frame.io folder</span>"); if (!state.picked) ok = false; }
+      if (o.do_frameio && state.cfg && !state.cfg.studio_connected && !state.cfg.dry_run) { parts.push("<span style='color:var(--warn)'>connect this Mac through the Studio Hub first</span>"); ok = false; }
+      if (o.do_frameio && !o.do_resize && !$("up-highres").checked) { parts.push("<span style='color:var(--warn)'>tick a set to upload in step 3</span>"); ok = false; }
       if (!(o.do_autohdr || o.do_resize || o.do_frameio)) { parts.push("<span style='color:var(--warn)'>turn on at least one stage</span>"); ok = false; }
     }
     if (state.source && !namingComplete()) { parts.push("<span style='color:var(--warn)'>name the shoot: client, address and shoot type</span>"); ok = false; }
@@ -420,7 +452,7 @@
     $("btn-run").disabled = true;
     try {
       const o = opts();
-      const job = await api("POST", "/api/jobs", { source: state.source.path, naming: naming(), options: o, frameio: state.picked ? Object.assign({}, state.picked, { create_shoot_folder: $("fio-shootfolder").checked, share: $("fio-share").checked, share_downloads: $("fio-share-dl").checked }) : null });
+      const job = await api("POST", "/api/jobs", { source: state.source.path, naming: naming(), options: o, frameio: state.picked ? Object.assign({}, state.picked, { upload_highres: $("up-highres").checked, folder_address: $("fio-addr").checked, folder_type: $("fio-type").checked, folder_split: $("fio-split").checked, share: $("fio-share").checked, share_downloads: $("fio-share-dl").checked }) : null });
       banner(`Started <b>${esc(job.name)}</b>. You can close this tab; the job keeps running while the server is up.`, "picked");
       await loadJobs();
     } catch (e) { banner(esc(e.message), "err"); }
@@ -464,7 +496,7 @@
       const btns = [];
       if (running) btns.push(`<button class="btn sm" data-act="cancel" data-id="${j.id}">Cancel</button>`);
       if (["failed", "interrupted", "cancelled"].includes(j.status)) btns.push(`<button class="btn sm primary" data-act="resume" data-id="${j.id}">Resume</button>`);
-      if (j.status === "done" && r.photoshoot_id && (r.highres_files || []).length) btns.push(`<button class="btn sm" data-reedit="${j.id}" title="Re-render some or all of these photos with a different look">Re-edit…</button>`);
+      if (j.status === "done" && r.photoshoot_id && (r.highres_files || []).length) btns.push(`<button class="btn sm primary" data-reedit="${j.id}" title="Re-render some or all of these photos with a different look">Re-edit…</button>`);
       if (!running) btns.push(`<button class="btn sm danger" data-act="delete" data-id="${j.id}">Remove</button>`);
       return `<div class="job">
         <div class="head"><div><span class="title">${esc(j.name)}</span> <span class="pill ${esc(j.status)}">${esc(j.status)}</span></div><div class="row">${btns.join("")}</div></div>
@@ -519,15 +551,11 @@
   function openSettings() {
     const c = state.cfg;
     $("s-ah-id").value = c.autohdr_client_id || ""; $("s-ah-secret").value = ""; $("s-ah-secret").placeholder = c.secrets.autohdr_client_secret ? "•••••••• (saved in Keychain)" : "";
-    document.querySelector(`input[name=fio-mode][value=${c.frameio_mode || "user"}]`).checked = true;
-    $("s-fio-id").value = c.frameio_client_id || ""; $("s-fio-secret").value = ""; $("s-fio-secret").placeholder = c.secrets.frameio_client_secret ? "•••••••• (saved in Keychain)" : "";
     $("s-limit").value = c.mls_limit_kb; $("s-hr-name").value = c.highres_folder_name; $("s-mls-name").value = c.mls_folder_name;
     $("s-slack-notify").checked = c.slack_notify !== false; $("s-studio-result").textContent = "";
     $("s-studio-state").textContent = c.studio_connected
       ? "Connected through the Studio Hub" + (c.studio_email ? " (" + c.studio_email + ")" : "") + ". Uploads go to Frame.io under the studio account and delivery notes go to the studio's Slack channel. There is nothing to set up on this Mac."
-      : "Not connected yet. Open MLS Studio inside the Studio Hub (Post, then MLS Studio) while signed in, and this Mac connects itself. Until then Slack notes are skipped and Frame.io uses this Mac's own sign-in below.";
-    $("s-fio-own").hidden = !!c.studio_connected;
-    $("s-fio-result").textContent = c.secrets.frameio_connected ? "Connected as a Frame.io user." : "";
+      : "Not connected yet. Open MLS Studio inside the Studio Hub (Post, then MLS Studio) while signed in with your studio email, and this Mac connects itself. Until then it can't upload to Frame.io or post to Slack.";
     $("s-hub-key").value = ""; $("s-hub-key").placeholder = c.secrets.hub_sync_key ? "•••••••• (saved in Keychain)" : "from Daniel";
     $("s-editor-name").value = c.editor_name || ""; $("s-hub-sync").checked = c.hub_sync !== false; $("s-hub-result").textContent = "";
     $("settings-msg").innerHTML = ""; $("s-ah-result").textContent = "";
@@ -536,55 +564,31 @@
   async function saveSettings(silent) {
     const body = {
       autohdr_client_id: $("s-ah-id").value.trim(), autohdr_client_secret: $("s-ah-secret").value.trim(),
-      frameio_mode: document.querySelector("input[name=fio-mode]:checked").value, frameio_client_id: $("s-fio-id").value.trim(), frameio_client_secret: $("s-fio-secret").value.trim(),
       mls_limit_kb: +$("s-limit").value || 3999, highres_folder_name: $("s-hr-name").value.trim() || "High Res", mls_folder_name: $("s-mls-name").value.trim() || "MLS",
       slack_notify: $("s-slack-notify").checked,
       hub_sync_key: $("s-hub-key").value.trim(), editor_name: $("s-editor-name").value.trim(), hub_sync: $("s-hub-sync").checked,
     };
     state.cfg = await api("POST", "/api/config", body);
-    $("s-ah-secret").value = ""; $("s-fio-secret").value = ""; $("s-hub-key").value = "";
+    $("s-ah-secret").value = ""; $("s-hub-key").value = "";
     if (!silent) { $("settings").close(); await loadConfig(); }
   }
   $("btn-settings").onclick = openSettings;
   $("s-close").onclick = () => $("settings").close();
   $("s-save").onclick = () => saveSettings().catch((e) => ($("settings-msg").innerHTML = `<div class="err">${esc(e.message)}</div>`));
   $("s-ah-test").onclick = async () => { $("s-ah-result").textContent = "Testing…"; try { await saveSettings(true); const me = await api("GET", "/api/autohdr/me"); $("s-ah-result").innerHTML = `<span class="ok">✓ ${esc(me.email)} · ${me.credit_balance} credits · scopes: ${esc((me.scopes || []).join(" "))}</span>`; } catch (e) { $("s-ah-result").innerHTML = `<span style="color:var(--bad)">${esc(e.message)}</span>`; } };
-  $("s-fio-test").onclick = async () => { $("s-fio-result").textContent = "Testing…"; try { await saveSettings(true); const d = await api("GET", "/api/frameio/me"); $("s-fio-result").innerHTML = `<span class="ok">✓ ${esc(d.me.name || d.me.email || "signed in")} · ${d.accounts.length} account${d.accounts.length === 1 ? "" : "s"}</span>`; } catch (e) { $("s-fio-result").innerHTML = `<span style="color:var(--bad)">${esc(e.message)}</span>`; } };
-  // Adobe's sign-in page refuses to load inside another page's frame, and the Studio Hub shows MLS Studio in one,
-  // so Connect opens the sign-in in its own tab and this page watches for the sign-in to finish.
-  let fioWatch = null;
-  function watchFrameioConnect(mark) {
-    clearInterval(fioWatch);
-    const until = Date.now() + 10 * 60 * 1000;
-    fioWatch = setInterval(async () => {
-      let c; try { c = await api("GET", "/api/config"); } catch (e) { return; }
-      if (c.secrets.frameio_connected && Number(c.frameio_token_expiry || 0) !== mark) { clearInterval(fioWatch); state.cfg = c; $("s-fio-result").innerHTML = `<span class="ok">✓ Frame.io connected. Press Test to check it.</span>`; }
-      else if (Date.now() > until) clearInterval(fioWatch);
-    }, 3000);
-  }
-  $("s-fio-connect").onclick = async () => {
-    const framed = window.self !== window.top;
-    const tab = window.open("about:blank", "_blank"); // opened on the click itself, so the browser allows it
-    try {
-      await saveSettings(true);
-      if (document.querySelector("input[name=fio-mode]:checked").value !== "user") { if (tab) tab.close(); $("s-fio-result").textContent = "Connect is for the OAuth Web App mode. Server-to-Server needs no sign-in — press Test."; return; }
-      const url = location.origin + "/api/frameio/connect", mark = Number(state.cfg.frameio_token_expiry || 0);
-      if (tab) { tab.location.href = url; $("s-fio-result").innerHTML = `Finish the Adobe sign-in in the tab that just opened, then come back here. <a href="${url}" target="_blank" rel="noopener">Open it again</a>`; watchFrameioConnect(mark); }
-      else if (!framed) window.location.href = url;
-      else { $("s-fio-result").innerHTML = `The browser blocked the sign-in tab. <a href="${url}" target="_blank" rel="noopener">Open the Adobe sign-in</a>, finish it there, then come back here.`; watchFrameioConnect(mark); }
-    } catch (e) { if (tab) tab.close(); $("s-fio-result").textContent = e.message; }
-  };
   $("s-studio-test").onclick = async () => { $("s-studio-result").textContent = "Checking…"; try { const d = await api("POST", "/api/studio/test"); const bad = []; if (!d.slack.ok) bad.push("Slack: " + (d.slack.detail || "not connected")); if (!d.frameio.ok) bad.push("Frame.io: " + (d.frameio.detail || "not connected")); $("s-studio-result").innerHTML = bad.length ? `<span style="color:var(--bad)">${esc(bad.join(" · "))}</span>` : `<span class="ok">✓ Frame.io and Slack are both connected.</span>`; } catch (e) { $("s-studio-result").innerHTML = `<span style="color:var(--bad)">${esc(e.message)}</span>`; } };
   $("s-hub-test").onclick = async () => { $("s-hub-result").textContent = "Reporting…"; try { await saveSettings(true); const d = await api("POST", "/api/hub/test"); $("s-hub-result").innerHTML = `<span class="ok">✓ ${esc(d.message)}</span>`; } catch (e) { $("s-hub-result").innerHTML = `<span class="err">${esc(e.message)}</span>`; } };
   $("s-hub-clear").onclick = async () => { await api("POST", "/api/config", { hub_clear: true }); state.cfg = await api("GET", "/api/config"); openSettings(); $("s-hub-result").textContent = "Removed."; };
-  $("s-fio-disconnect").onclick = async () => { await api("POST", "/api/config", { frameio_disconnect: true }); $("s-fio-result").textContent = "Disconnected."; state.cfg = await api("GET", "/api/config"); };
 
   // ---------------------------------------------------------------- wiring --
   $("btn-pick").onclick = () => pick().catch((e) => banner(esc(e.message), "err"));
   $("btn-scan").onclick = () => scan($("src-manual").value.trim());
   $("src-manual").addEventListener("keydown", (e) => { if (e.key === "Enter") scan($("src-manual").value.trim()); });
   $("btn-run").onclick = run;
-  ["fio-shootfolder", "do-frameio", "do-resize"].forEach((id) => $(id).addEventListener("change", renderNaming));
+  $("fio-type").addEventListener("change", () => { touched.type = true; });
+  $("fio-split").addEventListener("change", () => { touched.split = true; });
+  ["up-highres", "do-resize", "do-frameio", "fio-addr", "fio-type", "fio-split", "fio-share"].forEach((id) => $(id).addEventListener("change", () => { renderTree(); estimate(); }));
+  $("mls-limit").addEventListener("input", renderTree);
   ["nm-client", "nm-address", "nm-type"].forEach((id) => $(id).addEventListener("input", () => { if (id === "nm-client") $("nm-client").dataset.auto = ""; renderNaming(); estimate(); }));
   ["do-autohdr", "do-resize", "do-frameio", "indoor-model", "outdoor-model", "reedit", "mls-limit", "enh-grass", "enh-declutter", "enh-fireplace", "enh-tv"].forEach((id) => $(id).addEventListener("change", estimate));
   document.querySelectorAll("input[name=kind]").forEach((r) => r.addEventListener("change", estimate));
@@ -598,12 +602,6 @@
   $("fio-link-go").onclick = useLink;
   $("fio-link").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); useLink(); } });
 
-  loadConfig().then(() => {
-    if (!location.search.includes("frameio=connected")) return;
-    history.replaceState({}, "", "/");
-    // The sign-in tab that Connect opened lands here: say so and get out of the way of the page it came from.
-    if (window.opener) { banner("<b>Frame.io connected.</b> You can close this tab — MLS Studio is waiting in the tab you started from.", "picked"); setTimeout(() => { try { window.close(); } catch (e) {} }, 2500); }
-    else banner("Frame.io connected.", "picked");
-  });
+  loadConfig();
   loadJobs();
 })();
