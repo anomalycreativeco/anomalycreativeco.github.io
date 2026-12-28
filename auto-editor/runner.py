@@ -67,7 +67,7 @@ from engine import correct, layout, looks, render, transcribe   # noqa: E402
 import brain                       # noqa: E402
 
 shared.sc.APP = "auto-editor"
-VERSION = "3.3.0"
+VERSION = "3.4.0"
 SAFE_WIDTH = 72        # percent of the frame width inside the Instagram Reel safe sides
 CAPTION_BAND = 71.5    # percent down the frame: the middle of the caption band the graphics are laid out around
 PORT = int(os.environ.get("AUTOEDIT_PORT", "8772"))
@@ -113,6 +113,31 @@ class Stopped(Exception):
     """A person pressed Stop on the job in hand."""
 
 
+class Lane:
+    """One line of work on this Mac. There are two: the long jobs (an ingest, a render) and the short ones (cutting an
+    approved clip, a preview, a caption redraw, a send). Each does one job at a time, and the two run side by side, so
+    a short job never waits for a long one."""
+    def __init__(self, name):
+        self.name, self.job, self.video, self.current = name, None, None, None
+        self.stop_now, self.stop_by, self.last_p, self.pids = False, "", 0, set()
+
+
+_HERE = threading.local()            # which lane the running thread belongs to
+BURN_LOCK = threading.Lock()         # captions are drawn one video at a time (the footage finder is swapped while Black Bars is drawn)
+_popen_init = subprocess.Popen.__init__
+
+
+def _tracked_popen(self, *a, **k):
+    """Every program a lane starts is noted against that lane, so Stop ends that lane's work and not the other's."""
+    _popen_init(self, *a, **k)
+    lane = getattr(_HERE, "lane", None)
+    if lane is not None:
+        lane.pids.add(self.pid)
+
+
+subprocess.Popen.__init__ = _tracked_popen
+
+
 def log(msg):
     print("%s  %s" % (dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), msg), flush=True)
 
@@ -150,7 +175,8 @@ class Runner:
             os.makedirs(os.path.join(WORK, d), exist_ok=True)
         os.makedirs(os.path.join(DATA, "logs"), exist_ok=True)
         self.db, self.mode = shared.hub_store(os.path.join(DATA, "localdb"))
-        self.state, self.current, self.last_beat = "idle", None, 0
+        self.last_beat = 0
+        self.lanes = {"long": Lane("long"), "quick": Lane("quick")}
         self.to_note = {}                           # long-form videos with a Slack note owed, and for which moment
         self.served, self.queue_sig = {}, None      # when each client last had a heavy job; what the queue record last held
         render.FONT_DIRS.insert(0, os.path.join(HERE, "fonts"))
@@ -179,12 +205,16 @@ class Runner:
     def jset(self, jid, **f):
         self.db.update("%s/%s" % (JOBS, jid), dict(f, updatedAt=ST.now_ms()))
 
-    def step(self, jid, status, p=0.0, force=True):
-        if getattr(self, "stop_now", False):                 # Stop was pressed: the job ends here, between two pieces of work
+    def lane(self):
+        return getattr(_HERE, "lane", None) or self.lanes["long"]
+
+    def step(self, jid, status, p=0.0, force=True, lane=None):
+        lane = lane or self.lane()                           # a progress call can come from a helper thread: it is told its lane
+        if lane.stop_now:                                    # Stop was pressed: the job ends here, between two pieces of work
             raise Stopped()
         now = time.time()
-        if force or now - getattr(self, "_last_p", 0) > (1.0 if self.mode == "local" else 4.0):
-            self._last_p = now
+        if force or now - lane.last_p > (1.0 if self.mode == "local" else 4.0):
+            lane.last_p = now
             self.db.update("%s/%s" % (JOBS, jid), {"status": status, "progress": round(float(p), 3)})
         self.heartbeat()                      # a long job must not make the page think this Mac has gone quiet
 
@@ -206,7 +236,9 @@ class Runner:
         self.last_beat = time.time()
         try:
             self.db.set(SETTINGS + "/runner", {
-                "at": ST.now_ms(), "version": VERSION, "state": self.state, "job": self.current, "mode": self.mode,
+                "at": ST.now_ms(), "version": VERSION, "mode": self.mode,
+                "state": "working" if any(l.current for l in self.lanes.values()) else "idle",
+                "job": self.lanes["long"].current or self.lanes["quick"].current, "quick": self.lanes["quick"].current,
                 "mac": subprocess.run(["scutil", "--get", "ComputerName"], capture_output=True, text=True).stdout.strip(),
                 "connections": shared.status(), "looks": ["%s/%s/%s" % x for x in sorted(READY_LOOKS)],
                 "fonts": render.font_names()[:400]})
@@ -223,27 +255,35 @@ class Runner:
                     log("requeued after restart: %s" % j.get("name"))
         except Exception as e:  # noqa
             log("could not check for interrupted jobs: %s" % e)
-        self.shelf_lock, self.busy_video = threading.Lock(), None
-        self.busy_job, self.stop_now = None, False
+        self.shelf_lock = threading.Lock()
         threading.Thread(target=self.shelf_watch, daemon=True).start()
+        threading.Thread(target=self.work, args=("quick",), daemon=True).start()      # the fast lane, beside the long jobs
+        self.work("long")
+
+    def work(self, name):
+        """One lane's loop. The long lane takes ingests and renders; the quick lane takes everything short. Archive,
+        restore and delete belong to the side watcher, which knows which videos are being worked on."""
+        lane = _HERE.lane = self.lanes[name]
         idle = 0
         while True:
             try:
                 self.heartbeat()
-                jobs = [j for j in self.db.query(JOBS, "status", "queued") if not j[1].get("archived") or j[1].get("todo") in SHELF]      # archived work waits
-                if not jobs:
+                jobs = self.in_order([j for j in self.db.query(JOBS, "status", "queued") if not j[1].get("archived") or j[1].get("todo") in SHELF])      # archived work waits
+                mine = [j for j in jobs if j[1].get("todo") not in SHELF and (self.what(j[1]) in QUICK) == (name == "quick")]
+                if name == "long":
+                    self.save_queue(jobs)
+                if not mine:
                     idle += 1
-                    if idle % 300 == 1:
+                    if name == "long" and idle % 300 == 1 and not any(l.job for l in self.lanes.values()):
                         self.cleanup()
                     time.sleep(2 if self.mode == "local" else 6)
                     continue
                 idle = 0
-                jobs = self.in_order(jobs)
-                self.save_queue(jobs)
-                self.run_job(*jobs[0])
-                self.save_queue(self.in_order(self.db.query(JOBS, "status", "queued")))
+                self.run_job(*mine[0])
+                if name == "long":
+                    self.save_queue(self.in_order(self.db.query(JOBS, "status", "queued")))
             except Exception:  # noqa: the loop itself never dies
-                log("loop error:\n" + traceback.format_exc())
+                log("loop error (%s lane):\n%s" % (name, traceback.format_exc()))
                 time.sleep(10)
 
     def what(self, job):
@@ -295,14 +335,14 @@ class Runner:
 
     def shelf_watch(self):
         """Archive, restore and delete do not wait for the job in hand: this looks for them every few seconds and does
-        them at once. The one video left alone is the one being worked on right now."""
+        them at once. The videos left alone are the ones being worked on right now."""
         while True:
             time.sleep(3 if self.mode == "local" else 6)
             try:
                 for jid, job in self.db.query(JOBS, "status", "queued"):
-                    if job.get("kind") == "video" and job.get("todo") in SHELF and jid != self.busy_video:
+                    if job.get("kind") == "video" and job.get("todo") in SHELF and jid not in [l.video for l in self.lanes.values()]:
                         self.shelf_safely(jid)
-                    elif job.get("stopAsked") and jid != self.busy_job and job.get("todo") not in SHELF:
+                    elif job.get("stopAsked") and jid not in [l.job for l in self.lanes.values()] and job.get("todo") not in SHELF:
                         self.mark_stopped(jid, job)              # stopped while still waiting in line
                 self.stop_watch()
             except Exception as e:  # noqa: the watcher never dies
@@ -316,26 +356,28 @@ class Runner:
         log("stopped %s" % job.get("name"))
 
     def stop_watch(self):
-        """Has Stop been pressed on the job in hand? Then end the programs doing its work (FFmpeg, the renderer), so the
-        job gives way within a few seconds. The program that keeps this Mac awake is left alone."""
-        jid = self.busy_job
-        if not jid:
-            return
-        if not self.stop_now:
-            asked = self.db.get("%s/%s" % (JOBS, jid)) or {}
-            if not asked.get("stopAsked") or self.busy_job != jid:
-                return
-            self.stop_by, self.stop_now = asked.get("stopBy") or "", True
+        """Has Stop been pressed on a job in hand? Then end the programs doing that job's work (FFmpeg, the renderer), so
+        it gives way within a few seconds. The other lane's job, and the program that keeps this Mac awake, are left alone."""
+        for lane in self.lanes.values():
+            jid = lane.job
+            if not jid:
+                continue
+            if not lane.stop_now:
+                asked = self.db.get("%s/%s" % (JOBS, jid)) or {}
+                if not asked.get("stopAsked") or lane.job != jid:
+                    continue
+                lane.stop_by, lane.stop_now = asked.get("stopBy") or "", True
 
-        def end(pid):
-            for k in subprocess.run(["pgrep", "-P", str(pid)], capture_output=True, text=True).stdout.split():
-                end(int(k))
-                if "caffeinate" not in subprocess.run(["ps", "-p", k, "-o", "comm="], capture_output=True, text=True).stdout:
-                    try:
-                        os.kill(int(k), signal.SIGTERM)
-                    except OSError:
-                        pass
-        end(os.getpid())
+            def end(pid):
+                for k in subprocess.run(["pgrep", "-P", str(pid)], capture_output=True, text=True).stdout.split():
+                    end(int(k))
+                try:
+                    os.kill(int(pid), signal.SIGTERM)
+                except OSError:
+                    pass
+            for pid in list(lane.pids):                       # only programs this lane started, and only while they are still ours
+                if subprocess.run(["ps", "-p", str(pid), "-o", "ppid="], capture_output=True, text=True).stdout.strip() == str(os.getpid()):
+                    end(pid)
 
     def run_job(self, jid, job):
         kind, todo = job.get("kind") or "video", job.get("todo")
@@ -343,17 +385,18 @@ class Runner:
             return self.mark_stopped(jid, job)
         if job.get("priority"):
             self.jset(jid, priority=0)                       # "Do this next" is used up once the job starts
-        self.stop_now, self.busy_job = False, jid
-        self.busy_video = job.get("video") or jid
+        lane = self.lane()
+        lane.stop_now, lane.stop_by, lane.job, lane.pids = False, "", jid, set()
+        lane.video = job.get("video") or jid
         if self.what(job) in ("video", "edit", "render"):
             self.served[job.get("client") or "general"] = time.time()
-        self.current, self.state = job.get("name") or jid, "working"
+        lane.current = job.get("name") or jid
         self.heartbeat(force=True)
         log("start %s (%s %s)" % (job.get("name"), kind, todo or ""))
         stopped = False
         try:
             if kind == "video" and todo in SHELF:
-                self.busy_video = None
+                lane.video = None
                 self.shelf_safely(jid)
             elif kind == "list":
                 self.job_list(jid, job)
@@ -375,16 +418,15 @@ class Runner:
             else:
                 self.job_edit(jid, job, rewrite=todo != "render")
         except Exception as e:  # noqa: this one failed; the next still runs
-            if self.stop_now or isinstance(e, Stopped):
+            if lane.stop_now or isinstance(e, Stopped):
                 stopped = True
-                self.mark_stopped(jid, dict(job, stopBy=getattr(self, "stop_by", "") or job.get("stopBy") or ""))
+                self.mark_stopped(jid, dict(job, stopBy=lane.stop_by or job.get("stopBy") or ""))
             else:
                 log("FAILED %s:\n%s" % (job.get("name"), traceback.format_exc()))
                 self.jset(jid, status="failed", stopped=False, error=plain_error(e), progress=0, failedAt=todo or kind)
-        if self.stop_now and not stopped:                    # Stop came too late: the job had already finished
+        if lane.stop_now and not stopped:                    # Stop came too late: the job had already finished
             self.jset(jid, stopAsked=0)
-        self.busy_job, self.stop_now = None, False
-        self.current, self.state, self.busy_video = None, "idle", None
+        lane.job, lane.stop_now, lane.current, lane.video, lane.pids = None, False, None, None, set()
         try:
             if (kind == "clip" or kind == "video") and todo not in SHELF and not stopped:
                 self.video_note(job.get("video") or jid, self.what(job))
@@ -602,7 +644,7 @@ class Runner:
             if not video:
                 self.step(jid, "fetching")
                 video = shared.frameio_download(src["account"], src["fileId"], wdir, safe(job.get("name")),
-                                                lambda p: self.step(jid, "fetching", p, force=False))
+                                                lambda p, lane=self.lane(): self.step(jid, "fetching", p, force=False, lane=lane))
             return video, wdir
         if src.get("kind") == "link":                        # YouTube or Vimeo: the studio Mac fetches it, nobody's laptop does
             video = next((os.path.join(wdir, n) for n in os.listdir(wdir) if n.lower().endswith(".mp4")), None)
@@ -640,7 +682,7 @@ class Runner:
         video, wdir = self.source_file(jid, job)
         info = render.probe(video)
         self.step(jid, "listening")
-        heard = transcribe.transcribe(video, progress=lambda p: self.step(jid, "listening", p, force=False),
+        heard = transcribe.transcribe(video, progress=lambda p, lane=self.lane(): self.step(jid, "listening", p, force=False, lane=lane),
                                       cache=os.path.join(wdir, "heard.json"))
         if not heard["words"]:
             raise RuntimeError("No speech was found in this video, so there is nothing to edit.")
@@ -1020,14 +1062,16 @@ class Runner:
         if not bars and not plain and brand.get("captionPosition") not in (None, ""):
             look["position"] = look["positionBars"] = float(brand["captionPosition"])
         pages = layout.paginate(words, look, breaks)
+        BURN_LOCK.acquire()
         found = render.footage_area
         if bars:                                             # the band is known exactly, so dark footage is never mistaken for bar
             render.footage_area = lambda video, info: (int(bars_look.TOP * info["h"] / bars_look.H), int((bars_look.TOP + bars_look.WIN_H) * info["h"] / bars_look.H))
         try:
-            res = render.burn(edit_path, pages, look, out_path, progress=lambda p: self.step(jid, status, p, force=False),
+            res = render.burn(edit_path, pages, look, out_path, progress=lambda p, lane=self.lane(): self.step(jid, status, p, force=False, lane=lane),
                               log_path=os.path.join(DATA, "logs", "ffmpeg.log"))
         finally:
             render.footage_area = found
+            BURN_LOCK.release()
         return {"path": out_path, "name": os.path.basename(out_path), "w": res["w"], "h": res["h"],
                 "duration": round(res["duration"], 2), "pages": res["pages"], "size": os.path.getsize(out_path)}, look.get("name") or ccfg["name"]
 
