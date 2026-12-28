@@ -130,6 +130,45 @@ def frameio_upload(link, path):
     return {"id": made.get("id"), "url": "https://next.frame.io/project/%s/view/%s" % (where["project"], made.get("id"))}
 
 
+MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
+          "October", "November", "December"]
+
+
+def _loose(name):
+    return "".join(c for c in (name or "").lower() if c.isalnum())
+
+
+def frameio_this_month(link, today=None):
+    """A client's output folder often sits inside a month folder ("December 2026 / Short Form").
+    This returns the link of the same folder inside the current month's folder, so the setting
+    never has to be changed by hand. A link with no month folder above it comes back as it is."""
+    import datetime
+    today = today or datetime.date.today()
+    want = "%s %d" % (MONTHS[today.month - 1], today.year)
+    where = frameio_folder(link)
+    acc, path, fid = where["account"], [], where["folder"]
+    for _ in range(4):          # the folder itself, then up to three folders above it
+        f = _wrap(sc.fio, "GET", "/accounts/%s/folders/%s" % (acc, fid)).get("data") or {}
+        words = (f.get("name") or "").split()
+        if len(words) == 2 and words[0].capitalize() in MONTHS and words[1].isdigit():
+            if _loose(f["name"]) == _loose(want):
+                return link
+            at, trail = f.get("parent_id"), [want] + path
+            for name in trail:
+                kids = _wrap(sc.fio_list, "/accounts/%s/folders/%s/children?page_size=100" % (acc, at))
+                hit = next((k for k in kids if k.get("type") == "folder" and _loose(k.get("name")) == _loose(name)), None)
+                if not hit:
+                    raise RuntimeError("There is no \"%s\" folder in Frame.io yet. Make it next to \"%s\", then press Try again."
+                                       % (" / ".join(trail), " / ".join([f["name"]] + path)))
+                at = hit["id"]
+            return "https://next.frame.io/project/%s/%s" % (where["project"], at)
+        if not f.get("parent_id"):
+            break
+        path.insert(0, f.get("name"))
+        fid = f["parent_id"]
+    return link
+
+
 REVIEW_FOLDER = "Captions to check"
 _review = {}
 

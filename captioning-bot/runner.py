@@ -35,7 +35,7 @@ import shared                      # noqa: E402  (the only door to keys, Frame.i
 import store as ST                 # noqa: E402
 from engine import correct, layout, looks, render, transcribe   # noqa: E402
 
-VERSION = "1.5.1"
+VERSION = "1.5.2"
 PORT = int(os.environ.get("CAPTION_PORT", "8769"))
 DATA = os.environ.get("CAPTION_DATA") or os.path.expanduser("~/Library/Application Support/Anomaly Studio Hub/captioning-bot")
 WORK = os.environ.get("CAPTION_WORK") or os.path.expanduser("~/Movies/Captioning Bot")
@@ -198,6 +198,7 @@ class Runner:
             out = dict(job.get("output") or {})
             if out.get("dest") and out.get("waiting"):
                 self.jset(jid, status="sending", progress=0)
+                out["dest"] = shared.frameio_this_month(out["dest"])     # this month's folder, not last month's
                 if out.get("frameioId"):       # held in a Frame.io folder by an earlier version
                     out["url"] = shared.frameio_move(out["dest"], out["frameioId"])
                 else:
