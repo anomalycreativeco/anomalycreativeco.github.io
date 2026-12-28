@@ -66,7 +66,7 @@ from engine import correct, layout, looks, render, transcribe   # noqa: E402
 import brain                       # noqa: E402
 
 shared.sc.APP = "auto-editor"
-VERSION = "3.1.5"
+VERSION = "3.2.0"
 SAFE_WIDTH = 72        # percent of the frame width inside the Instagram Reel safe sides
 CAPTION_BAND = 71.5    # percent down the frame: the middle of the caption band the graphics are laid out around
 PORT = int(os.environ.get("AUTOEDIT_PORT", "8772"))
@@ -99,6 +99,13 @@ HOOK_LOOK, HOOK_PAIRINGS = "fifth-horseman", ("signature", "elegant", "bold", "c
 READY_LOOKS |= {(HOOK_LOOK, v, t) for v in HOOK_PAIRINGS + ("light", "dark") for t in ("basic", "moderate", "premium")}
 BARS_LOOK = "black-bars"            # footage in a band across the middle, black above and below, the title in the top bar
 READY_LOOKS |= {(BARS_LOOK, v, t) for v in HOOK_PAIRINGS + ("light", "dark") for t in ("basic", "moderate", "premium")}
+FULL_LOOK = "full-screen"           # the footage fills the frame and the Black Bars captions are the only thing drawn on it
+READY_LOOKS |= {(FULL_LOOK, v, t) for v in HOOK_PAIRINGS + ("light", "dark") for t in ("basic", "moderate", "premium")}
+
+
+def bold_marks(job):
+    """The title words a person made bold on Edit, as positions in the title. Empty: Cody picks the bold phrase."""
+    return sorted({int(i) for i in ((job.get("request") or {}).get("bold") or []) if isinstance(i, (int, float)) and 0 <= int(i) < 14})
 
 
 def log(msg):
@@ -820,6 +827,12 @@ class Runner:
         saved = (self.db.get("%s/%s/data/spec" % (JOBS, jid)) or {}) if record else {}
         hooked = fmt == "full" and look[0] == HOOK_LOOK
         barred = fmt == "full" and look[0] == BARS_LOOK
+        plain = fmt == "full" and look[0] == FULL_LOOK
+        titled = barred or (plain and bool(job.get("showTitle")) and bool(title))      # these draw the light and bold title
+        if plain:                                            # no graphics: the footage, its captions and (if asked for) the title are the whole look
+            spec["sparse"] = True
+            spec.pop("title", None)
+            spec["look"] = {"id": "clinical-flat", "variant": "light", "tier": "basic"}
         if barred:                                           # no graphics: the bars and the title are the whole look
             spec["sparse"] = True
             spec.pop("title", None)
@@ -846,7 +859,7 @@ class Runner:
                                                               **({"bars": json.dumps(spec["bars"]), "barsFrom": " ".join(title)} if spec.get("bars") else {})})
                 self.save_storyboard(jid, edit_path + "_storyboard.png")
 
-        fresh = fmt == "full" and not hooked and not barred and (rewrite or not saved.get("graphics"))
+        fresh = fmt == "full" and not hooked and not barred and not plain and (rewrite or not saved.get("graphics"))
         repaired = False
         if hooked:
             graphics = []
@@ -857,17 +870,25 @@ class Runner:
                 cost += self.cost(usage)
             spec["hook"] = dict(hook, pairing=look[1] if look[1] in HOOK_PAIRINGS else "signature", zoom=True)
             check(graphics)
-        elif barred:
+        elif titled:
             graphics = []
             bars = json.loads(saved["bars"]) if saved.get("bars") and not rewrite else None
             line = " ".join(title)
             if bars and not problems and saved.get("barsFrom") is not None and saved["barsFrom"] != line:
                 bars = None                                      # the title was retyped on the clip since: use the new words
+            marks = bold_marks(job)
+            if marks and line.strip():                           # a person chose the bold words: their title, word for word
+                bars = {"text": " ".join(line.replace('"', "").split()), "bold": "", "marks": marks}
+            elif bars and bars.get("marks"):
+                bars = None                                      # the chosen words were cleared: Cody picks the phrase again
             if not bars:
                 self.step(jid, "writing" if record else "previewing")
                 bars, usage = brain.write_bar_title(line, mine, ccfg["name"], shared.claude_key(), comments=problems, previous=json.loads(saved["bars"]) if saved.get("bars") else None)
                 cost += self.cost(usage)
-            spec["bars"] = bars
+            spec["bars"] = dict(bars, full=True) if plain else {k: v for k, v in bars.items() if k != "full"}
+            check(graphics)
+        elif plain:
+            graphics = []
             check(graphics)
         elif fmt == "full":
             if fresh:
@@ -926,7 +947,7 @@ class Runner:
         return {"edit": edit_path, "graphics": graphics, "made": made, "cost": cost, "notes": notes, "fmt": fmt, "look": look,
                 "cap": self.clip_words(words, made, a, b), "client": ccfg, "brand": brand}
 
-    def burn(self, jid, ccfg, brand, edit_path, words, breaks, out_path, status, band=False, bars=False):
+    def burn(self, jid, ccfg, brand, edit_path, words, breaks, out_path, status, band=False, bars=False, plain=False):
         """Draw the captions in the client's look, inside the safe sides. Returns (output, look name)."""
         words, breaks = correct.tidy(words or [], breaks or [])
         if not words:
@@ -937,9 +958,12 @@ class Runner:
         if bars:                                             # Black Bars has its own captions: small, bold, tight, low on the footage
             from edit import bars as bars_look
             look = looks.merged(dict(bars_look.CAPTIONS, name="Black Bars")); look["waitForTitle"] = False
+        elif plain:                                          # Full Screen: the same captions, in the caption band of the whole frame
+            from edit import bars as bars_look
+            look = looks.merged(dict(bars_look.CAPTIONS, name="Full Screen", position=CAPTION_BAND, positionBars=CAPTION_BAND)); look["waitForTitle"] = False
         elif band:                                           # a Full Edit: graphics sit just above the caption band, so the captions stay in it
             look["position"] = CAPTION_BAND
-        if not bars and brand.get("captionPosition") not in (None, ""):
+        if not bars and not plain and brand.get("captionPosition") not in (None, ""):
             look["position"] = look["positionBars"] = float(brand["captionPosition"])
         pages = layout.paginate(words, look, breaks)
         found = render.footage_area
@@ -992,7 +1016,7 @@ class Runner:
         self.step(jid, "captioning")
         out_path, name = self.final_path(job, ccfg, fmt)
         old = (job.get("output") or {}).get("path")
-        output, look_name = self.burn(jid, ccfg, brand, B["edit"], B["cap"], [], out_path, "captioning", band=fmt == "full", bars=fmt == "full" and look[0] == BARS_LOOK)
+        output, look_name = self.burn(jid, ccfg, brand, B["edit"], B["cap"], [], out_path, "captioning", band=fmt == "full", bars=fmt == "full" and look[0] == BARS_LOOK, plain=fmt == "full" and look[0] == FULL_LOOK)
         if old and old != out_path and os.path.realpath(old).startswith(os.path.realpath(WORK)) and os.path.exists(old):
             os.remove(old)
         ver = int(job.get("ver") or 0) + 1
@@ -1021,14 +1045,14 @@ class Runner:
             B = self.build(jid, j2, pdir, rewrite=True, record=False,
                            extra_note="This is only the opening seconds of the clip, for a quick preview of the look. Write one or two graphics.")
             out = os.path.join(pdir, "pv.mp4")
-            self.burn(jid, B["client"], B["brand"], B["edit"], B["cap"], [], out, "previewing", band=B["fmt"] == "full", bars=B["fmt"] == "full" and B["look"][0] == BARS_LOOK)
+            self.burn(jid, B["client"], B["brand"], B["edit"], B["cap"], [], out, "previewing", band=B["fmt"] == "full", bars=B["fmt"] == "full" and B["look"][0] == BARS_LOOK, plain=B["fmt"] == "full" and B["look"][0] == FULL_LOOK)
         except Exception as e:  # noqa: a preview that fails must not lose the clip's place
             self.jset(jid, status=back, todo="", progress=1, pv={"key": "", "error": plain_error(e), "at": ST.now_ms()})
             log("preview failed for %s: %s" % (job.get("name"), e))
             return
         copies = dict(job.get("copies") or {}, pv=self.hub_copy(jid, "pv", out, pdir))
         self.jset(jid, status=back, todo="", progress=1, copies=copies, cost=round(float(job.get("cost") or 0) + B["cost"], 4),
-                  pv={"key": self.look_key(B["fmt"], B["look"]) + ("/t" if B["fmt"] != "full" or j2.get("showTitle") else ""), "at": ST.now_ms(), "seconds": round(B["made"]["duration"], 1)})
+                  pv={"key": self.look_key(B["fmt"], B["look"]) + ("/t" if B["fmt"] != "full" or j2.get("showTitle") else "") + ("/b" + ".".join(str(i) for i in bold_marks(j2)) if B["fmt"] == "full" and (B["look"][0] == BARS_LOOK or (B["look"][0] == FULL_LOOK and j2.get("showTitle"))) and bold_marks(j2) else ""), "at": ST.now_ms(), "seconds": round(B["made"]["duration"], 1)})
         log("preview made for %s" % job.get("name"))
 
     def save_storyboard(self, jid, png):
@@ -1057,7 +1081,7 @@ class Runner:
         fmt, look = self.kind_of(job, brand)
         out_path, name = self.final_path(job, ccfg, fmt)
         old = (job.get("output") or {}).get("path")
-        output, look_name = self.burn(jid, ccfg, brand, edit_path, saved.get("words"), saved.get("breaks"), out_path, "captioning", band=fmt == "full", bars=fmt == "full" and look[0] == BARS_LOOK)
+        output, look_name = self.burn(jid, ccfg, brand, edit_path, saved.get("words"), saved.get("breaks"), out_path, "captioning", band=fmt == "full", bars=fmt == "full" and look[0] == BARS_LOOK, plain=fmt == "full" and look[0] == FULL_LOOK)
         if old and old != out_path and os.path.realpath(old).startswith(os.path.realpath(WORK)) and os.path.exists(old):
             os.remove(old)
         ver = int(job.get("ver") or 0) or 1

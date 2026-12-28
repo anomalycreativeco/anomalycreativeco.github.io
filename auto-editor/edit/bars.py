@@ -6,7 +6,7 @@ Measured from the studio's own finished videos (1080 x 1920):
 """
 import os
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 W, H = 1080, 1920
 WIN_H = 732                      # the footage band
@@ -15,6 +15,7 @@ GAP = 30                         # from the title's last baseline to the footage
 SIZE = 74                        # title size at 1080 wide
 LEAD = 1.03                      # line pitch, in font sizes
 MAX_W = 850                      # the widest a title line may run (Daniel's pick, Dec 22): a long title shrinks to stay on two lines
+FULL_BASE = 1250                 # Full Screen: the title's last baseline, on the chest, clear of the face and above the captions
 SMALLEST = 58                    # a long title shrinks to this before it is allowed a third line
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONTS = os.path.join(os.path.dirname(HERE), 'fonts', 'fifth-horseman')
@@ -51,9 +52,13 @@ def filter_for(info, focus_x=0.5):
 
 
 def runs(title):
-    """title: {"text": "...", "bold": "a phrase inside it"} -> [(word, is_bold)]. With no bold phrase, the second half is bold."""
+    """title: {"text": "...", "bold": "a phrase inside it", "marks": [word positions]} -> [(word, is_bold)].
+    marks, when given, are the words a person chose. Otherwise the bold phrase; with neither, the second half is bold."""
     curl = lambda t: str(t or '').replace("'", '\u2019')      # a typed apostrophe is drawn as a real one
     words = curl(title.get('text')).split()
+    marks = {int(i) for i in (title.get('marks') or []) if str(i).lstrip('-').isdigit()}
+    if marks & set(range(len(words))):                         # a person chose the bold words themselves, by position
+        return [(w, i in marks) for i, w in enumerate(words)]
     bold = curl(title.get('bold')).split()
     norm = lambda w: ''.join(c for c in w.lower() if c.isalnum())
     hit = next((i for i in range(len(words) - len(bold) + 1) if [norm(w) for w in words[i:i + len(bold)]] == [norm(b) for b in bold]), None) if bold else None
@@ -96,15 +101,24 @@ def lay_out(title, size=SIZE):
 
 
 def title_png(title, path):
-    """The whole frame, clear except for the title at the foot of the top bar."""
-    lines, size = lay_out(title)
-    im = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    """The whole frame, clear except for the title: at the foot of the top bar, or (title["full"], the Full Screen look)
+    over the footage below the face, with a soft shadow so it reads on any picture."""
+    lines, size = lay_out(title); full = bool(title.get('full'))
     lt, bd = face('Light', size), face('Bold', size); space = lt.getlength(' ')
-    base = TOP - GAP - (len(lines) - 1) * size * LEAD
-    for k, line in enumerate(lines):
-        total = sum((bd if b else lt).getlength(w) for w, b in line) + space * (len(line) - 1); x = (W - total) / 2; y = base + k * size * LEAD
-        for w, b in line:
-            f = bd if b else lt; d.text((x, y), w, font=f, fill=(255, 255, 255, 255), anchor='ls'); x += f.getlength(w) + space
+    base = (FULL_BASE if full else TOP - GAP) - (len(lines) - 1) * size * LEAD
+
+    def draw(fill):
+        im = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+        for k, line in enumerate(lines):
+            total = sum((bd if b else lt).getlength(w) for w, b in line) + space * (len(line) - 1); x = (W - total) / 2; y = base + k * size * LEAD
+            for w, b in line:
+                f = bd if b else lt; d.text((x, y), w, font=f, fill=fill, anchor='ls'); x += f.getlength(w) + space
+        return im
+    im = draw((255, 255, 255, 255))
+    if full:
+        sh = draw((0, 0, 0, 255)).filter(ImageFilter.GaussianBlur(9))
+        sh = Image.alpha_composite(sh, sh)                    # twice over: dark enough to hold on a bright shirt or wall
+        im = Image.alpha_composite(Image.alpha_composite(sh, draw((0, 0, 0, 150)).filter(ImageFilter.GaussianBlur(2))), im)
     im.save(path)
     return lines
 

@@ -349,9 +349,12 @@ def render(spec_path):
         fc.append(f'[0:v]trim={a:.4f}:{b:.4f},setpts=PTS-STARTPTS[v{i}]')
         fc.append(f'[0:a]atrim={a:.4f}:{b:.4f},asetpts=PTS-STARTPTS,afade=t=in:d=0.01,afade=t=out:st={max(0, b - a - 0.01):.4f}:d=0.01[a{i}]')
     fc.append(''.join(f'[v{i}][a{i}]' for i in range(len(ranges))) + f'concat=n={len(ranges)}:v=1:a=1[vc][ac]')
-    if spec.get('bars'):       # AUTO EDITOR: Black Bars. The footage sits in a band across the middle, whatever shape it came in
+    if spec.get('bars') and not spec['bars'].get('full'):       # AUTO EDITOR: Black Bars. The footage sits in a band across the middle, whatever shape it came in
         import bars as bars_
         framing = bars_.filter_for(info, spec.get('focus_x', 0.5))
+    elif spec.get('bars'):     # AUTO EDITOR: Full Screen. The footage is framed as usual and the same title sits over it
+        import bars as bars_
+        framing = frame_filter(info, fmt, bg, spec.get('focus_x', 0.5))
     else:
         framing = frame_filter(info, fmt, bg, spec.get('focus_x', 0.5))
     fc.append(f'[vc]fps={FPS},{framing},setsar=1,format=yuv420p[vf]')
