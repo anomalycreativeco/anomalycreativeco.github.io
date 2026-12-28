@@ -67,7 +67,7 @@ from engine import correct, layout, looks, render, transcribe   # noqa: E402
 import brain                       # noqa: E402
 
 shared.sc.APP = "auto-editor"
-VERSION = "3.4.3"
+VERSION = "3.5.0"
 SAFE_WIDTH = 72        # percent of the frame width inside the Instagram Reel safe sides
 CAPTION_BAND = 71.5    # percent down the frame: the middle of the caption band the graphics are laid out around
 PORT = int(os.environ.get("AUTOEDIT_PORT", "8772"))
@@ -102,6 +102,9 @@ BARS_LOOK = "black-bars"            # footage in a band across the middle, black
 READY_LOOKS |= {(BARS_LOOK, v, t) for v in HOOK_PAIRINGS + ("light", "dark") for t in ("basic", "moderate", "premium")}
 FULL_LOOK = "full-screen"           # the footage fills the frame and the Black Bars captions are the only thing drawn on it
 READY_LOOKS |= {(FULL_LOOK, v, t) for v in HOOK_PAIRINGS + ("light", "dark") for t in ("basic", "moderate", "premium")}
+
+
+OFFERED = (BARS_LOOK, FULL_LOOK)     # Daniel, Dec 28: only these two looks for now. The others stay built; add them here to offer them again
 
 
 def bold_marks(job):
@@ -853,7 +856,10 @@ class Runner:
         """(format, look) for this clip: the clip type and look chosen on Edit, else the client's usual."""
         req = job.get("request") or {}
         fmt = "short" if job.get("format") == "short" else req.get("format") or job.get("format") or "full"
-        return fmt, (req.get("look") or brand["look"], req.get("variant") or brand["variant"], (req.get("tier") or brand["tier"]).lower())
+        look = req.get("look") or brand["look"]
+        if look not in OFFERED:                              # a clip or client still set to a look that is not offered now
+            look = FULL_LOOK
+        return fmt, (look, req.get("variant") or brand["variant"], (req.get("tier") or brand["tier"]).lower())
 
     def look_key(self, fmt, look):
         return "captioned" if fmt != "full" else "full/" + "/".join(look)

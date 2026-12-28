@@ -218,7 +218,7 @@ details.attic>summary{cursor:pointer;list-style:none} details.attic>summary::aft
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="3.4.3";
+const APP_VERSION="3.5.0";
 const P=new URLSearchParams(location.search);
 const ON_LOCALHOST=location.hostname==="localhost"||location.hostname==="127.0.0.1";
 /* A browser, or the hub's frame, can hold an old copy of this page for a while after a release. So on every load the page
@@ -249,7 +249,10 @@ const icon=d=>`<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24
 let ME="", CLIENTS=[], BRANDS=[], JOBS=[], FEED=[], RUNNER=null, QUEUE=null, HELP=false, api=null, LISTING=null;
 let ROUTE={view:"home"}, SEL={}, TICK={}, CUR=localStorage.getItem("codyVideo")||"", HC=localStorage.getItem("codyHomeClient")||"", RULES=null;
 
-const LOOKS=[["clinical-flat","Clinical Flat"],["explainer","Explainer"],["signal","Signal"],["glass-lab","Glass Lab"],["3d-science","3D Science"],["fifth-horseman","The Fifth Horseman"],["black-bars","Black Bars"],["full-screen","Full Screen"]];
+/* The looks on offer. Daniel, Dec 28: only Black Bars and Full Screen for now. The others (Clinical Flat, Explainer, Signal,
+   Glass Lab, 3D Science, The Fifth Horseman) are still built on the studio Mac and still drawn below; add them back here to offer them. */
+const LOOKS=[["black-bars","Black Bars"],["full-screen","Full Screen"]];
+const keptLook=k=>LOOKS.some(l=>l[0]===k)?k:"full-screen";      // a clip or client still set to a look that is not offered gets Full Screen
 const FULL_LOOK="full-screen";      // the footage fills the frame with the Black Bars title and captions on it; no variants and no tiers
 const BARS_LOOK="black-bars";       // footage in a band, black above and below, the title in the top bar; no variants and no tiers
 const HOOK_LOOK="fifth-horseman";   // hook text over the opening seconds; its "variant" is a type pairing and it has no tiers
@@ -1166,7 +1169,7 @@ async function loadClip(c){ if(!c) return; const key=c.id+":"+(c.editedAt||0)+":
 const gKey=g=>["text","title","label","wrong","left","name"].find(k=>g[k]);
 const gText=g=>g[gKey(g)]||(g.items||[]).map(i=>["chips","count"].includes(g.type)?i[1]:i[0]).join(", ")||"";
 function draftOf(c){ const b=brandOf(c.client), r=c.request||{};
-  return DR[c.id]||(DR[c.id]={format:r.format||(c.format&&c.ver?c.format:"")||b.defaultFormat||"full",look:r.look||b.look,variant:r.variant||b.variant,tier:r.tier||b.tier,amt:r.graphics||"",title:titleOf(c),showTitle:!!c.showTitle,bold:(r.bold||[]).slice()}); }
+  return DR[c.id]||(DR[c.id]={format:r.format||(c.format&&c.ver?c.format:"")||b.defaultFormat||"full",look:keptLook(r.look||b.look),variant:r.variant||b.variant,tier:r.tier||b.tier,amt:r.graphics||"",title:titleOf(c),showTitle:!!c.showTitle,bold:(r.bold||[]).slice()}); }
 const wordsOfD=d=>d.title.trim().split(/\s+/).filter(Boolean).slice(0,10);
 const titledD=d=>d.format==="full"&&(d.look===BARS_LOOK||(d.look===FULL_LOOK&&d.showTitle));   // the looks whose title mixes light and bold words
 const boldOfD=d=>titledD(d)?[...new Set(d.bold||[])].filter(i=>i<wordsOfD(d).length).sort((a,b)=>a-b):[];
@@ -1199,15 +1202,16 @@ function editHtml(v,list,c){
     centre=`<div class="mons">${c.status==="stripping"||(c.status==="queued"&&c.todo==="strip")?`<div class="mon"><span class="lb">Source · stripped clip</span><div class="vw"><div class="vn">${esc(stateLine(c))}</div></div></div>`:mon(c,"strip","Source · stripped clip")}${pvMon}</div>${timeline(c)}`;
     const opts=(c.titles&&c.titles.length?c.titles:[titleOf(c)]), est=ticked.reduce((a,x)=>a+(draftOf(x).format==="full"?150:45),0), bad=ticked.filter(x=>!builtD(draftOf(x)));
     insp=`<div class="ph">Edit this clip</div><div class="pb" data-clip="${c.id}">
-      ${d.format==="full"?`<label class="fl"><span class="lb">Look</span><select class="in" id="eLook">${LOOKS.map(l=>`<option value="${l[0]}"${l[0]===d.look?" selected":""}>${l[1]}${canBuild(l[0],d.variant,"basic")?" · about 2 min a clip":" · not built yet"}</option>`).join("")}</select></label>
-      <div class="grid2"><label class="fl"><span class="lb">${d.look===HOOK_LOOK?"Type pairing":"Light or dark"}</span><select class="in" id="eVar"${d.look==="clinical-flat"||d.look===HOOK_LOOK?"":" disabled"}>${variantsOf(d.look).map(o=>`<option value="${o[0]}"${o[0]===d.variant?" selected":""}>${o[1]}</option>`).join("")}</select></label><label class="fl"><span class="lb">3D graphics tier</span><select class="in" id="eTier"${d.look===HOOK_LOOK||d.look===BARS_LOOK||d.look===FULL_LOOK?" disabled":""}>${TIERS.map(t=>`<option value="${t[0]}"${t[0]===d.tier?" selected":""}>${t[1]}</option>`).join("")}</select></label></div>
-      <label class="fl"><span class="lb">Graphics</span><select class="in" id="eAmt">${[["","Usual amount"],["5 or fewer","Only a few"],["as many as fit","As many as fit"]].map(o=>`<option value="${o[0]}"${o[0]===d.amt?" selected":""}>${o[1]}</option>`).join("")}</select></label>
-      ${c.suggest&&c.suggest!==d.look?`<span class="tip">${esc(lookName(c.suggest))} would suit this clip${c.suggestWhy?", "+esc(c.suggestWhy):""}</span>`:""}
+      ${d.format==="full"?`<label class="fl"><span class="lb">Look</span><select class="in" id="eLook">${LOOKS.map(l=>`<option value="${l[0]}"${l[0]===d.look?" selected":""}>${l[1]}${canBuild(l[0],d.variant,"basic")?"":" · not built yet"}</option>`).join("")}</select></label>
+      ${ticked.filter(x=>x.id!==c.id).length?`<span class="mu">The look you pick is set on this clip and on every ticked clip.</span>`:""}
+      ${d.look===BARS_LOOK||d.look===FULL_LOOK?"":`<div class="grid2"><label class="fl"><span class="lb">${d.look===HOOK_LOOK?"Type pairing":"Light or dark"}</span><select class="in" id="eVar"${d.look==="clinical-flat"||d.look===HOOK_LOOK?"":" disabled"}>${variantsOf(d.look).map(o=>`<option value="${o[0]}"${o[0]===d.variant?" selected":""}>${o[1]}</option>`).join("")}</select></label><label class="fl"><span class="lb">3D graphics tier</span><select class="in" id="eTier"${d.look===HOOK_LOOK||d.look===BARS_LOOK||d.look===FULL_LOOK?" disabled":""}>${TIERS.map(t=>`<option value="${t[0]}"${t[0]===d.tier?" selected":""}>${t[1]}</option>`).join("")}</select></label></div>
+      <label class="fl"><span class="lb">Graphics</span><select class="in" id="eAmt">${[["","Usual amount"],["5 or fewer","Only a few"],["as many as fit","As many as fit"]].map(o=>`<option value="${o[0]}"${o[0]===d.amt?" selected":""}>${o[1]}</option>`).join("")}</select></label>`}
+      ${c.suggest&&c.suggest!==d.look&&LOOKS.some(l=>l[0]===c.suggest)?`<span class="tip">${esc(lookName(c.suggest))} would suit this clip${c.suggestWhy?", "+esc(c.suggestWhy):""}</span>`:""}
       ${builtD(d)?"":`<div class="msg err">${esc(lookOfD(d))} is not built on the studio Mac yet. The example shows what it will look like.</div>`}`:`<div class="mu">${esc(clientOf(c.client).name)} is set to caption clips: the clip sits between black bars, with the title on top and captions underneath. Change that in Client settings.</div>`}
       <label class="fl"><span class="lb">Title</span>${opts.length>1?`<select class="in" id="eTitleSel"><option value="">Pick one of the suggested titles</option>${opts.map(t=>`<option${t===d.title?" selected":""}>${esc(t)}</option>`).join("")}</select>`:""}<input class="in" id="eTitle" value="${esc(d.title)}" aria-label="Title, 10 words or fewer"></label>
       ${titledD(d)?`<div class="fl"><span class="lb">Bold words</span><div class="row" id="eBold" style="flex-wrap:wrap;gap:6px">${boldChips(d)}</div><span class="mu">Click a word to make it bold. With none picked, Cody chooses the bold phrase.</span></div>`:""}
       <label class="check"><input type="checkbox" id="eShow"${d.format!=="full"||d.showTitle||d.look===BARS_LOOK?" checked":""}${d.format!=="full"||d.look===BARS_LOOK?" disabled":""}>Show the title on screen</label>
-      <div class="row"><button class="btn grow" id="ePv"${builtD(d)&&["picked","edit-check"].includes(c.status)?"":" disabled"}>Make a preview of this clip</button><button class="btn grow" id="eApplyAll"${ticked.filter(x=>x.id!==c.id).length?"":" disabled"}>Apply to all ${ticked.length} ticked</button></div>
+      <div class="row"><button class="btn grow" id="ePv"${builtD(d)&&["picked","edit-check"].includes(c.status)?"":" disabled"}>Make a preview of this clip</button></div>
       ${c.pv&&c.pv.error?`<div class="msg err">The preview could not be made: ${esc(c.pv.error)}</div>`:""}
       <span class="mu">A preview is a real render of the first seconds of this clip in this look. It takes about a minute.</span>
       <span class="spacer"></span>${failBtn(c)}${c.status==="failed"?`<div class="msg err">${esc(c.error||"")}</div>`:""}
@@ -1241,13 +1245,14 @@ function editWire(v,list,c){
   if(mode==="setup"){
     $("#eAll").onchange=e=>{ live.filter(canRender).forEach(x=>e.target.checked?tk.add(x.id):tk.delete(x.id)); draw(true); };
     $("#pane").querySelectorAll("[data-tick]").forEach(i=>i.onchange=()=>{ i.checked?tk.add(i.dataset.tick):tk.delete(i.dataset.tick); draw(true); });
-    [["eLook","look"],["eVar","variant"],["eTier","tier"],["eAmt","amt"]].forEach(([id,k])=>{ if($("#"+id)) $("#"+id).onchange=e=>{ d[k]=e.target.value; if(k==="look"&&!variantsOf(d.look).some(o=>o[0]===d.variant)) d.variant=variantsOf(d.look)[0][0]; draw(true); }; });
+    [["eLook","look"],["eVar","variant"],["eTier","tier"],["eAmt","amt"]].forEach(([id,k])=>{ if($("#"+id)) $("#"+id).onchange=e=>{ d[k]=e.target.value; if(k==="look"&&!variantsOf(d.look).some(o=>o[0]===d.variant)) d.variant=variantsOf(d.look)[0][0];
+      live.filter(x=>tk.has(x.id)&&x.id!==c.id).forEach(x=>Object.assign(draftOf(x),{format:d.format,look:d.look,variant:d.variant,tier:d.tier,amt:d.amt}));      // every ticked clip takes the same look
+      draw(true); }; });
     if($("#eTitleSel")) $("#eTitleSel").onchange=e=>{ if(e.target.value){ d.title=e.target.value; draw(true); } };
     $("#eTitle").oninput=e=>{ d.title=e.target.value; d.bold=(d.bold||[]).filter(i=>i<wordsOfD(d).length); if($("#eBold")) $("#eBold").innerHTML=boldChips(d); };
     if($("#eShow")) $("#eShow").onchange=e=>{ d.showTitle=e.target.checked; draw(true); };
     if($("#eBold")) $("#eBold").onclick=e=>{ const b=e.target.closest("[data-bw]"); if(!b) return; const i=+b.dataset.bw; d.bold=(d.bold||[]).includes(i)?d.bold.filter(x=>x!==i):[...(d.bold||[]),i]; draw(true); };
     $("#ePv").onclick=()=>upd(c.id,{...fieldsOfD(c,d),status:"queued",todo:"preview",progress:0,error:""});
-    $("#eApplyAll").onclick=()=>{ live.filter(x=>tk.has(x.id)&&x.id!==c.id).forEach(x=>{ Object.assign(draftOf(x),{format:d.format,look:d.look,variant:d.variant,tier:d.tier,amt:d.amt}); }); draw(true); };
     $("#eRender").onclick=()=>{ live.filter(x=>tk.has(x.id)&&canRender(x)).forEach(x=>upd(x.id,{...fieldsOfD(x,draftOf(x)),status:"queued",todo:"edit",progress:0,error:""})); tk.clear(); EMODE[v.id]="review"; draw(true); };
     return; }
   if($("#eLeft")) $("#eLeft").onchange=e=>{ LEFT[c.id]=e.target.value; draw(true); };
@@ -1353,8 +1358,8 @@ function clientsHtml(){
     <div class="grow3 stack"><div class="row"><h2>${esc(c.name)}</h2><span class="mu">${esc(c.about||"")}</span><span class="spacer"></span><span class="msg" id="bMsg"></span><button class="btn go" id="bSave">Save</button></div>
       <div class="cols"><section class="pn grow1"><div class="ph">Brand for titles and graphics</div><div class="pb"><div class="grid3">${col("bAccent","Accent",b.accent)}${col("bWarn","Warning",b.warning||"none")}${col("bBg","Background",b.background)}</div><div class="grid2">${col("bT1","Title line 1",b.title1)}${col("bT2","Title line 2",b.title2)}</div>
           <div class="grid2"><label class="fl"><span class="mu">Title font</span><input class="in" id="bTF" list="bFonts" value="${esc(b.titleFont)}"></label><label class="fl"><span class="mu">Font inside graphics</span><input class="in" id="bAF" list="bFonts" value="${esc(b.animationFont)}"></label></div><datalist id="bFonts">${fonts.map(x=>`<option>${esc(x)}</option>`).join("")}</datalist>
-          <div class="grid3"><label class="fl"><span class="mu">Usual style</span>${sel("bLook",LOOKS,b.look)}</label><label class="fl"><span class="mu" id="bVarLb">${b.look===HOOK_LOOK?"Type pairing":"Light or dark"}</span>${sel("bVar",variantsOf(b.look),b.variant)}</label><label class="fl"><span class="mu">Usual tier</span>${sel("bTier",TIERS,b.tier)}</label></div>
-          <div id="bLooks">${looksRow(b)}</div></div></section>
+          <div class="grid3"><label class="fl"><span class="mu">Usual style</span>${sel("bLook",LOOKS,keptLook(b.look))}</label><label class="fl hidden"><span class="mu" id="bVarLb">${b.look===HOOK_LOOK?"Type pairing":"Light or dark"}</span>${sel("bVar",variantsOf(b.look),b.variant)}</label><label class="fl hidden"><span class="mu">Usual tier</span>${sel("bTier",TIERS,b.tier)}</label></div>
+          <div id="bLooks">${looksRow({...b,look:keptLook(b.look)})}</div></div></section>
         <section class="pn grow1"><div class="ph">Caption look</div><div class="pb"><div class="sample">protect your <b style="color:${esc(((L.highlight||{}).color)||"#F7C531")}">seven</b> hours</div>
           <div class="chips"><span class="tg">${esc(L.font||"Avenir Next Heavy")}</span><span class="tg">${L.wordsPerLine||3} words a line</span><span class="tg">${L.position||70}% down</span></div>
           <div class="mu">Kept inside the Instagram caption band and safe sides in every edit. The look itself is changed in the Captioning Bot, so there is one copy.</div><a class="btn" href="captions.html">Open the Captioning Bot</a></div></section></div>
