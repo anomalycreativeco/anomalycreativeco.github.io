@@ -35,6 +35,13 @@ button{cursor:pointer} a{color:var(--sage-800)}
 .crumb{display:flex;align-items:baseline;gap:10px;min-width:0;flex:0 1 auto;overflow:hidden;white-space:nowrap} .crumb .mu{overflow:hidden;text-overflow:ellipsis} .crumb b{font-family:var(--head);font-size:18px;font-weight:700} .crumb .sl{color:#8b918e}
 .appver{font-size:11px;font-weight:600;color:var(--muted);background:var(--canvas);border:1px solid var(--line);border-radius:999px;padding:2px 9px}
 .demo{font-size:11px;font-weight:700;color:var(--rev-ink);background:var(--rev-soft);border:1px solid rgba(208,99,30,.34);border-radius:999px;padding:2px 9px}
+.stick{position:sticky;top:0;z-index:30} .stick .topbar{position:static}
+.jobsbar{display:flex;gap:8px;align-items:stretch;padding:7px 18px;background:var(--paper);border-bottom:1px solid var(--line);overflow-x:auto}
+.jb{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 10px;align-items:center;flex:0 0 320px;padding:6px 8px 7px 11px;border:1px solid var(--line);border-radius:9px;background:#f7f9f8;font-size:12.5px}
+.jb.on{border-color:#e3c9a2;background:#fdf8f0} .jb a{display:flex;flex-direction:column;min-width:0;text-decoration:none;color:var(--ink)} .jb b,.jb .mu{white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .jb .mu{font-size:11.5px}
+.jb button{min-height:30px;padding:0 10px;border-radius:7px;border:1px solid var(--line-2);background:var(--paper);font-size:12px;font-weight:600} .jb button:hover{border-color:var(--sage-800);background:var(--soft)} .jb .bar{grid-column:1/-1;margin-top:4px}
+.jk{font-style:normal;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2);background:var(--paper);border:1px solid var(--line-2);border-radius:4px;padding:1px 5px;margin-right:6px;vertical-align:1px}
+.jbmore{display:flex;align-items:center;flex:none;padding:0 6px;font-size:12px;font-weight:600;color:var(--muted);white-space:nowrap}
 .mac{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:var(--ink-2);cursor:default}
 .mac i{width:8px;height:8px;border-radius:50%;background:#8b918e}
 .mac.ok{color:var(--done)} .mac.ok i{background:#5fa37d} .mac.busy i{background:#c1873a} .mac.down{color:var(--red)} .mac.down i{background:var(--red)}
@@ -195,7 +202,7 @@ details.attic>summary{cursor:pointer;list-style:none} details.attic>summary::aft
 </div></div>
 
 <div class="hidden" id="app">
-  <header class="topbar">
+  <div class="stick"><header class="topbar">
     <a class="brand" href="#home" id="home" aria-label="Cody home"><span class="mk"><img src="logomark-white.png" alt=""></span><b>Cody</b></a>
     <select class="in pickv" id="pick" aria-label="Client and long-form video"></select>
     <span class="appver" id="ver"></span>
@@ -204,14 +211,14 @@ details.attic>summary{cursor:pointer;list-style:none} details.attic>summary::aft
     <span class="mac" id="mac"><i></i><span id="macText">Studio Mac</span></span>
     <a class="btn" href="#clients">Client settings</a>
     <button class="who" id="who" title="Sign out"></button>
-  </header>
+  </header><div class="jobsbar hidden" id="jobs" aria-label="Running and waiting on the studio Mac"></div></div>
   <main class="shell"><div class="msg err" id="topMsg"></div><div class="head hidden" id="head"></div><div id="pane"></div></main>
   <nav class="dock" id="dock" aria-label="Pages"></nav>
 </div>
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="3.4.0";
+const APP_VERSION="3.4.1";
 const P=new URLSearchParams(location.search);
 const ON_LOCALHOST=location.hostname==="localhost"||location.hostname==="127.0.0.1";
 /* A browser, or the hub's frame, can hold an old copy of this page for a while after a release. So on every load the page
@@ -1380,7 +1387,7 @@ const macUp=()=>RUNNER&&RUNNER.at&&(now()-RUNNER.at)/1000<90;
 function drawMac(){
   const el=$("#mac"), r=RUNNER, q=(QUEUE&&QUEUE.items)||[];
   let cls="down", text="Studio Mac is not answering";
-  if(macUp()){ cls=r.state==="working"?"busy":"ok"; text=nowOn()?"Studio Mac is working on "+nowOn()+(r.quick&&r.quick!==r.job?" and "+shortName(r.quick):"")+(q.length?" · "+q.length+" waiting":""):q.length?"Studio Mac: "+q.length+" in line, "+mins(QUEUE.seconds||0):r.state==="working"?"Studio Mac is working":"Studio Mac is ready"; }
+  if(macUp()){ cls=r.state==="working"?"busy":"ok"; text=r.state==="working"?"Studio Mac is working":q.length?"Studio Mac: "+q.length+" in line, "+mins(QUEUE.seconds||0):"Studio Mac is ready"; }      // what it is working on is in the strip below
   else if(r&&r.at) text="Studio Mac last answered "+ago(r.at);
   el.className="mac "+cls; $("#macText").textContent=text;
   const c=(r&&r.connections)||{};
@@ -1393,8 +1400,23 @@ function drawPicker(){
   $("#pick").innerHTML=`<option value="">${vs.length?"Pick a client and a long-form video":"No videos yet"}</option>`+ids.map(k=>`<optgroup label="${esc(clientOf(k).name)}">${vs.filter(v=>(v.client||"general")===k).map(v=>`<option value="${v.id}"${v.id===CUR?" selected":""}>${esc(clientOf(k).name)} / ${esc(base(v.name))}${v.info?" · "+clock(v.info.duration):""}</option>`).join("")}</optgroup>`).join("");
 }
 $("#pick").onchange=e=>{ setCur(e.target.value); const v=JOBS.find(j=>j.id===CUR); if(v) HC=v.client||"general"; if(ROUTE.view==="clients") ROUTE={view:"home"}; go(ROUTE); };
+/* The strip under the top bar: everything the studio Mac is working on or has waiting, for every client, on every page. */
+function drawJobs(){
+  const el=$("#jobs"); if(!el) return;
+  const q=((QUEUE||{}).items||[]).map(i=>i.id), pos=j=>q.includes(j.id)?q.indexOf(j.id):999;
+  const act=JOBS.filter(j=>!j.archived&&j.kind!=="list"&&(WORKING.includes(j.status)||canStop(j)))
+    .sort((a,b)=>(WORKING.includes(b.status)-WORKING.includes(a.status))||pos(a)-pos(b)||(a.createdAt||0)-(b.createdAt||0));
+  el.classList.toggle("hidden",!act.length); if(!act.length){ el.innerHTML=""; return; }
+  const chip=j=>{ const on=WORKING.includes(j.status), pct=on&&j.progress?" "+Math.round(j.progress*100)+"%":"", to=j.kind==="clip"?pageOf(j)+"/"+j.video:"ingest/"+j.id;
+    return `<div class="jb${on?" on":""}"><a href="#${to}" data-jgo="${j.id}"><b><i class="jk">${j.kind==="clip"?"Clip":j.captionOnly||(j.request||{}).captionOnly?"Short":"Long"}</i>${esc(j.kind==="clip"?titleOf(j):base(j.name))}</b><span class="mu">${esc(clientOf(j.client).name)} · ${on?esc(stateLine(j))+pct:"Waiting"}</span></a>${j.stopAsked?`<button disabled>Stopping…</button>`:`<button data-jstop="${j.id}">Stop</button>`}${bar(j)}</div>`; };
+  const html=act.slice(0,6).map(chip).join("")+(act.length>6?`<span class="jbmore">and ${act.length-6} more waiting</span>`:"");
+  if(html!==el._last){ const x=el.scrollLeft; el.innerHTML=html; el._last=html; el.scrollLeft=x; }
+}
+$("#jobs").addEventListener("click",e=>{ const s=e.target.closest("[data-jstop]"), g=e.target.closest("[data-jgo]");
+  if(s){ upd(s.dataset.jstop,{stopAsked:now(),stopBy:ME}); return; }
+  if(g){ const j=JOBS.find(x=>x.id===g.dataset.jgo); if(j&&j.kind==="clip") SEL[j.video]=j.id; } });
 function draw(force){
-  drawMac();
+  drawMac(); drawJobs();
   const key=JSON.stringify([ROUTE,CUR,HC,JOBS.map(j=>[j.id,j.status,j.todo,Math.round((j.progress||0)*20),j.updatedAt]),CLIENTS.length,BRANDS.map(b=>b.updatedAt),FEED.length,macUp(),nowOn(),RUNNER&&RUNNER.quick,((QUEUE||{}).items||[]).map(i=>i.id)]);
   if(!force&&key===LASTKEY) return;
   const a=document.activeElement, typing=!force&&a&&$("#pane").contains(a)&&(/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&a.type!=="checkbox"&&a.type!=="radio"||a.isContentEditable);
