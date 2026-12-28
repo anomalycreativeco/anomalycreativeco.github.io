@@ -1,6 +1,6 @@
 {
- "version": "1.26",
- "notes": "New look to match Cody. Choose which sets upload (high-res, MLS or both) and which Frame.io folders get made, with a preview of where photos land. Frame.io and Slack now only run through the Studio Hub connection.",
+ "version": "1.27",
+ "notes": "Fixes the loop where the Studio Hub said MLS Studio was not running. MLS Studio now opens in its own tab, and a Connect this Mac button links it to the studio's Frame.io and Slack.",
  "released": "2026-12-28",
  "files": [
   "server.py",

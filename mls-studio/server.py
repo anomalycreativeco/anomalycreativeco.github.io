@@ -31,7 +31,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-APP_VERSION = "1.26"  # bump whenever a route changes so an open page can ask for a restart
+APP_VERSION = "1.27"  # bump whenever a route changes so an open page can ask for a restart
 PORT = int(os.environ.get("MLS_STUDIO_PORT", "8765"))
 DRY_RUN = os.environ.get("MLS_STUDIO_DRYRUN", "") not in ("", "0", "false") or "--dry-run" in sys.argv
 
@@ -839,6 +839,7 @@ def public_config():
     }
     cfg["studio_connected"] = bool(studio_key())     # the hub's shared Frame.io + Slack connection
     cfg["hub_page"] = HUB_PAGE
+    cfg["hub_connect"] = "https://anomalycreativeco.github.io/mls-studio.html?connect=1&port=%d" % PORT
     try:
         cfg["hub_slug"] = hub_identity(cfg)["slug"]   # so the page can leave this Mac out of the team's jobs
     except Exception:  # noqa
@@ -2122,10 +2123,10 @@ def main():
     srv.daemon_threads = True
     log("MLS Studio %s on http://localhost:%d  (data: %s)" % ("DRY RUN" if DRY_RUN else "ready", PORT, DATA_DIR))
     if "--open" in sys.argv:
-        # The everyday copy opens inside the Studio Hub: that is where a Mac connects itself to the studio's Slack
-        # and Frame.io, and where the team's jobs show. Test copies and practice runs open on their own.
-        plain = DRY_RUN or PORT != 8765 or os.environ.get("MLS_STUDIO_DATA_DIR")
-        subprocess.Popen(["open", ("http://localhost:%d" % PORT) if plain else HUB_PAGE])
+        # Opens on its own address. 1.25 and 1.26 opened the Studio Hub page instead, which has to reach this Mac
+        # from the web; Safari refuses that and Chrome asks a permission people decline, so the hub page said
+        # "not running" and sent them round to reinstall. The page connects the Mac itself (Connect this Mac).
+        subprocess.Popen(["open", "http://localhost:%d" % PORT])
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

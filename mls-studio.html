@@ -93,6 +93,12 @@ a{color:var(--green-deep)}
     <span class="tag" id="state"><i class="dot wait"></i>Looking for MLS Studio on this Mac…</span>
   </div>
 
+  <div class="acard" id="connect" hidden>
+    <h2>Connect this Mac</h2>
+    <p id="cState">Checking your Studio Hub sign-in…</p>
+    <div class="row" id="cSignIn" hidden><a class="btn primary" href="index.html" target="_blank" rel="noopener" style="text-decoration:none">Sign in to the Studio Hub</a><span class="small">Use your studio email. This page carries on by itself once you are signed in.</span></div>
+  </div>
+
   <div class="acard" id="offline" hidden>
     <span class="lbl">SEC·03 — Post-Production</span>
     <h2>MLS Studio isn't running on this Mac</h2>
@@ -102,10 +108,11 @@ a{color:var(--green-deep)}
         <div class="cmd" style="margin-top:8px"><code id="cmdStart">/usr/bin/python3 ~/Applications/MLS\ Studio/server.py --open</code><button class="btn" data-copy="cmdStart">Copy</button></div></div></div>
       <div class="st"><div><b>First time on this Mac? Install it.</b><span class="small">One line; it downloads MLS Studio into ~/Applications/MLS Studio and starts it. After that it keeps itself up to date: it takes the newest version each time it starts.</span>
         <div class="cmd" style="margin-top:8px"><code id="cmdInstall">curl -fsSL https://anomalycreativeco.github.io/mls-studio/install.sh | zsh</code><button class="btn" data-copy="cmdInstall">Copy</button></div></div></div>
-      <div class="st"><div><b>Then come back here.</b><span class="small">This page checks every few seconds and switches to the app as soon as it answers. Or open it directly at <a href="http://localhost:8765" target="_blank" rel="noopener">localhost:8765</a>.</span></div></div>
+      <div class="st"><div><b>Then open it.</b><span class="small">MLS Studio opens in its own tab. If it is already running and this page still says it isn't, your browser is stopping this page from reaching it. The button works either way.</span></div></div>
     </div>
     <div class="row">
-      <button class="btn primary" id="retry">Check again</button>
+      <a class="btn primary" id="openLocal" href="http://localhost:8765" target="_blank" rel="noopener" style="text-decoration:none">Open MLS Studio</a>
+      <button class="btn" id="retry">Check again</button>
       <span class="small">Setup for a new Mac (the AutoHDR key) is inside the app under Settings. Frame.io and Slack connect themselves when you open MLS Studio here.</span>
     </div>
   </div>
@@ -117,8 +124,10 @@ a{color:var(--green-deep)}
   const q=new URLSearchParams(location.search);
   const theme=localStorage.getItem("hub-theme")||"light";
   if(theme==="dark") root.setAttribute("data-theme","dark");
-  const port=q.get("port")||"8765";
+  const port=/^\d{2,5}$/.test(q.get("port")||"")?q.get("port"):"8765";
   const base="http://localhost:"+port;
+  const connecting=q.get("connect")==="1";   // opened by MLS Studio's "Connect this Mac": hand over a key, nothing else
+  document.getElementById("openLocal").href=base;
   const app=document.getElementById("app"), state=document.getElementById("state"), offline=document.getElementById("offline");
   let timer=null, live=false;
   async function check(){
@@ -158,7 +167,7 @@ a{color:var(--green-deep)}
   document.querySelectorAll("[data-copy]").forEach(b=>b.onclick=async()=>{const t=document.getElementById(b.dataset.copy).textContent;try{await navigator.clipboard.writeText(t);b.textContent="Copied";setTimeout(()=>b.textContent="Copy",1400);}catch(e){const s=window.getSelection(),rg=document.createRange();rg.selectNodeContents(document.getElementById(b.dataset.copy));s.removeAllRanges();s.addRange(rg);}});
   // keep the embedded app in step with the hub's theme toggle (same localStorage key, same origin)
   window.addEventListener("storage",e=>{ if(e.key==="hub-theme"&&live) app.contentWindow.postMessage({theme:e.newValue||"light"},base); });
-  check();
+  if(connecting){ document.getElementById("connect").hidden=false; state.hidden=true; } else check();
 })();
 </script>
 <script type="module">
@@ -167,7 +176,8 @@ a{color:var(--green-deep)}
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {getFirestore,doc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-const base="http://localhost:"+(new URLSearchParams(location.search).get("port")||"8765");
+const qs=new URLSearchParams(location.search);
+const base="http://localhost:"+(/^\d{2,5}$/.test(qs.get("port")||"")?qs.get("port"):"8765");
 const fb=initializeApp({apiKey:"AIzaSyDqSNiF9EP_rV2rDRo1lf7IFqrKVPQ6tgw",authDomain:"anomaly-post-pipeline.firebaseapp.com",projectId:"anomaly-post-pipeline",appId:"1:657647176747:web:cee710794e2b04a3572e6e"});
 const auth=getAuth(fb);
 let user=null; const ready=new Promise(r=>onAuthStateChanged(auth,u=>{user=u;r();}));
@@ -182,6 +192,19 @@ ready.then(()=>{ if(!user||watching) return; watching=true;
     team=out; sendTeam();
   },()=>{});
 });
+// "Connect this Mac": MLS Studio sent the browser here. Send it straight back with the signed-in person's sign-in
+// token after the # (never sent to a server; MLS Studio wipes it at once). Plain page moves, so no browser blocks it.
+if(qs.get("connect")==="1"){
+  const say=t=>{ document.getElementById("cState").textContent=t; }, signIn=document.getElementById("cSignIn");
+  let sent=false;
+  onAuthStateChanged(auth,async u=>{
+    if(sent) return;
+    if(!u){ say("You are not signed in to the Studio Hub in this browser."); signIn.hidden=false; return; }
+    sent=true; signIn.hidden=true; say("Connecting this Mac as "+(u.email||"you")+"…");
+    try{ location.replace(base+"/#studioToken="+encodeURIComponent(await u.getIdToken())); }
+    catch(err){ sent=false; say("Could not get your sign-in. Reload this page."); }
+  });
+}
 addEventListener("message",async e=>{
   if(e.origin===base&&e.data&&e.data.mlsStudio==="team?"){ sendTeam(); return; }
   if(e.origin!==base||!e.data||e.data.mlsStudio!=="sign-in?") return;

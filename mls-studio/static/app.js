@@ -7,22 +7,25 @@
     picked: null, jobs: [], polling: null,
   };
 
-  const APP_VERSION = "1.26";
+  const APP_VERSION = "1.27";
   const params = new URLSearchParams(location.search);
   if (params.get("embedded") === "1") document.body.classList.add("embedded");
   // The Studio Hub page that embeds this one may hand over the signed-in person's sign-in token, once, so this Mac can
   // get its own key for the studio's shared Frame.io + Slack connection. Only the hub's own pages are listened to.
   const HUB_PAGES = ["https://anomalycreativeco.github.io", "http://localhost:8790", "http://127.0.0.1:8790"];
   let enrolling = false;
-  window.addEventListener("message", async (e) => {
-    if (!e.data) return;
-    if (typeof e.data.studioToken === "string" && HUB_PAGES.includes(e.origin) && !enrolling && state.cfg && !state.cfg.studio_connected) {
-      enrolling = true;
-      try { const d = await api("POST", "/api/studio/enroll", { idToken: e.data.studioToken }); state.cfg = d.config; await loadConfig(); await loadJobs(); }
-      catch (err) { banner("Couldn't connect this Mac to the studio's Frame.io and Slack: " + esc(err.message)); }
-      enrolling = false;
-    }
-  });
+  async function enroll(token) {
+    if (enrolling || !state.cfg || state.cfg.studio_connected) return;
+    enrolling = true;
+    try { const d = await api("POST", "/api/studio/enroll", { idToken: token }); state.cfg = d.config; await loadConfig(); await loadJobs(); banner("<b>This Mac is connected.</b> Frame.io and Slack are ready.", "picked"); }
+    catch (err) { banner("Couldn't connect this Mac to the studio's Frame.io and Slack: " + esc(err.message), "err"); }
+    enrolling = false;
+  }
+  window.addEventListener("message", (e) => { if (e.data && typeof e.data.studioToken === "string" && HUB_PAGES.includes(e.origin)) enroll(e.data.studioToken); });
+  // "Connect this Mac" goes to the Studio Hub and comes straight back with the sign-in token after the # in the
+  // address (never sent anywhere, and wiped here at once). Plain page-to-page moves: no browser blocks those.
+  let handoff = null;
+  if (location.hash.indexOf("#studioToken=") === 0) { handoff = decodeURIComponent(location.hash.slice(13)); history.replaceState({}, "", location.pathname + location.search); }
   const inHub = window.parent !== window;
   const askHubForSignIn = () => { if (inHub) window.parent.postMessage({ mlsStudio: "sign-in?" }, "*"); };
   // The team's jobs: the Studio Hub page around this one reads every Mac's jobs and passes them in.
@@ -33,7 +36,9 @@
     if (!c || c.studio_connected || c.dry_run) { el.innerHTML = ""; return; }
     el.innerHTML = `<div class="err"><b>This Mac isn't connected to the studio's Frame.io and Slack yet, so it can't deliver.</b> ` + (inHub
       ? "Make sure you are signed in to the Studio Hub with your studio email, then reload this page. If this message stays, tell Daniel."
-      : `Open MLS Studio inside the Studio Hub once and it connects itself: <a href="${esc(c.hub_page)}" target="_blank" rel="noopener">open it in the Studio Hub ↗</a>`) + "</div>";
+      : `<button class="btn sm primary" id="connect-go" style="margin-left:8px">Connect this Mac</button>`) + "</div>";
+    const go = $("connect-go");
+    if (go) go.onclick = () => { location.href = c.hub_connect; };
   }
   async function api(method, path, body) {
     const r = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
@@ -602,6 +607,6 @@
   $("fio-link-go").onclick = useLink;
   $("fio-link").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); useLink(); } });
 
-  loadConfig();
+  loadConfig().then(() => { if (handoff) { const t = handoff; handoff = null; enroll(t); } });
   loadJobs();
 })();
