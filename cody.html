@@ -218,7 +218,7 @@ details.attic>summary{cursor:pointer;list-style:none} details.attic>summary::aft
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="3.4.1";
+const APP_VERSION="3.4.2";
 const P=new URLSearchParams(location.search);
 const ON_LOCALHOST=location.hostname==="localhost"||location.hostname==="127.0.0.1";
 /* A browser, or the hub's frame, can hold an old copy of this page for a while after a release. So on every load the page
@@ -1408,7 +1408,7 @@ function drawJobs(){
     .sort((a,b)=>(WORKING.includes(b.status)-WORKING.includes(a.status))||pos(a)-pos(b)||(a.createdAt||0)-(b.createdAt||0));
   el.classList.toggle("hidden",!act.length); if(!act.length){ el.innerHTML=""; return; }
   const chip=j=>{ const on=WORKING.includes(j.status), pct=on&&j.progress?" "+Math.round(j.progress*100)+"%":"", to=j.kind==="clip"?pageOf(j)+"/"+j.video:"ingest/"+j.id;
-    return `<div class="jb${on?" on":""}"><a href="#${to}" data-jgo="${j.id}"><b><i class="jk">${j.kind==="clip"?"Clip":j.captionOnly||(j.request||{}).captionOnly?"Short":"Long"}</i>${esc(j.kind==="clip"?titleOf(j):base(j.name))}</b><span class="mu">${esc(clientOf(j.client).name)} · ${on?esc(stateLine(j))+pct:"Waiting"}</span></a>${j.stopAsked?`<button disabled>Stopping…</button>`:`<button data-jstop="${j.id}">Stop</button>`}${bar(j)}</div>`; };
+    return `<div class="jb${on?" on":""}"><a href="#${to}" data-jgo="${j.id}"><b><i class="jk">${j.kind==="clip"||j.captionOnly||(j.request||{}).captionOnly?"Clip":"Long"}</i>${esc(j.kind==="clip"?titleOf(j):base(j.name))}</b><span class="mu">${esc(clientOf(j.client).name)} · ${on?esc(stateLine(j))+pct:"Waiting"}</span></a>${j.stopAsked?`<button disabled>Stopping…</button>`:`<button data-jstop="${j.id}">Stop</button>`}${bar(j)}</div>`; };
   const html=act.slice(0,6).map(chip).join("")+(act.length>6?`<span class="jbmore">and ${act.length-6} more waiting</span>`:"");
   if(html!==el._last){ const x=el.scrollLeft; el.innerHTML=html; el._last=html; el.scrollLeft=x; }
 }
