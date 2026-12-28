@@ -93,58 +93,66 @@ def footage_area(video, info):
     return int(best[0] * info["h"] / sh), int(best[1] * info["h"] / sh)
 
 
-def title_clears(video, info, look_for=45.0):
+def title_clears(video, info, look_for=45.0, skip=0.0):
     """Seconds until a title typed over the picture goes away, or 0 when there is no such title
     (or it never leaves). A title is thin bright lettering, centred, in the middle part of the
-    picture, that sits perfectly still from the first frame."""
+    picture, that sits perfectly still from the first frame. `skip` starts looking that far in."""
     import numpy as np
     sw, sh, rate = 180, 320, 4.0
-    span = min(look_for, info["duration"])
-    out = subprocess.run([FFMPEG, "-v", "error", "-t", "%.2f" % span, "-i", video, "-an",
+    span = min(look_for, info["duration"] - skip)
+    out = subprocess.run([FFMPEG, "-v", "error", "-ss", "%.2f" % skip, "-t", "%.2f" % span, "-i", video, "-an",
                           "-vf", "fps=%g,scale=%d:%d:flags=area,format=gray" % (rate, sw, sh),
                           "-f", "rawvideo", "-"], capture_output=True).stdout
     n = len(out) // (sw * sh)
     if n < 12:
         return 0.0
-    thin = np.zeros((n, sh, sw), dtype=bool)
+    lift = np.zeros((n, sh, sw), dtype=np.int16)
+    grey = np.zeros((n, sh, sw), dtype=np.int16)
     for i in range(n):
         g = Image.frombytes("L", (sw, sh), out[i * sw * sh:(i + 1) * sw * sh])
         opened = g.filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MaxFilter(5))
-        ga, oa = np.asarray(g, dtype=np.int16), np.asarray(opened, dtype=np.int16)
-        thin[i] = (ga - oa > 60) & (ga > 170)
-    still = thin[:5].all(axis=0)
-    still[:int(sh * 0.25)] = False
-    still[int(sh * 0.78):] = False
-    rows = still.sum(axis=1)
-    if still.sum() < 60:
+        grey[i] = np.asarray(g, dtype=np.int16)
+        lift[i] = grey[i] - np.asarray(opened, dtype=np.int16)
+
+    def find(contrast, bright, must_leave):
+        thin = (lift > contrast) & (grey > bright)
+        still = thin[:5].all(axis=0)
+        if must_leave:      # faint lettering: only what is gone by the end counts, so the set never does
+            still &= thin[-12:].mean(axis=0) < 0.25
+        still[:int(sh * 0.25)] = False
+        still[int(sh * 0.78):] = False
+        rows = still.sum(axis=1)
+        if still.sum() < 60:
+            return 0.0
+        # the densest run of rows (small gaps allowed) is the title block
+        best, cur, gap, start = (0, 0, 0), 0, 0, None
+        for r in range(sh + 1):
+            v = rows[r] if r < sh else 0
+            if v >= 2:
+                start = r if start is None else start
+                cur += int(v)
+                gap = 0
+            elif start is not None:
+                gap += 1
+                if gap > 5 or r == sh:
+                    if cur > best[0]:
+                        best = (cur, start, r - gap + 1)
+                    cur, gap, start = 0, 0, None
+        count, r0, r1 = best
+        block = np.zeros_like(still)
+        block[r0:r1] = still[r0:r1]
+        xs = np.nonzero(block)[1]
+        if count < (150 if must_leave else 60) or len(xs) == 0:
+            return 0.0
+        if abs(xs.mean() - sw / 2.0) > sw * 0.07 or (xs.max() - xs.min()) < sw * 0.35:
+            return 0.0
+        here = np.array([(thin[i] & block).sum() / float(count) for i in range(n)])
+        for i in range(5, n - 1):
+            if here[i] < 0.35 and here[i + 1] < 0.35:
+                return round(i / rate, 2)
         return 0.0
-    # the densest run of rows (small gaps allowed) is the title block
-    best, cur, gap, start = (0, 0, 0), 0, 0, None
-    for r in range(sh + 1):
-        v = rows[r] if r < sh else 0
-        if v >= 2:
-            start = r if start is None else start
-            cur += int(v)
-            gap = 0
-        elif start is not None:
-            gap += 1
-            if gap > 5 or r == sh:
-                if cur > best[0]:
-                    best = (cur, start, r - gap + 1)
-                cur, gap, start = 0, 0, None
-    count, r0, r1 = best
-    block = np.zeros_like(still)
-    block[r0:r1] = still[r0:r1]
-    xs = np.nonzero(block)[1]
-    if count < 60 or len(xs) == 0:
-        return 0.0
-    if abs(xs.mean() - sw / 2.0) > sw * 0.07 or (xs.max() - xs.min()) < sw * 0.35:
-        return 0.0
-    here = np.array([(thin[i] & block).sum() / float(count) for i in range(n)])
-    for i in range(5, n - 1):
-        if here[i] < 0.35 and here[i + 1] < 0.35:
-            return round(i / rate, 2)
-    return 0.0
+    # a crisp white title first; then a see-through one over something bright, such as a white shirt
+    return find(60, 170, False) or find(22, 150, True)
 
 
 # ---------------------------------------------------------------- fonts
@@ -356,6 +364,9 @@ def blending(video, info, painter, pages, y):
             if total:
                 worst = max(worst, close / float(total))
         flags.append(worst >= share)
+    # one look per video: when any phrase needs the shadow, every phrase gets it
+    if look.get("autoShadowWhole", True) and any(flags):
+        flags = [True] * len(flags)
     return flags
 
 
