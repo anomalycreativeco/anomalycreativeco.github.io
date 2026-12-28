@@ -7,7 +7,7 @@
     picked: null, jobs: [], polling: null,
   };
 
-  const APP_VERSION = "1.27";
+  const APP_VERSION = "1.28";
   const params = new URLSearchParams(location.search);
   if (params.get("embedded") === "1") document.body.classList.add("embedded");
   // The Studio Hub page that embeds this one may hand over the signed-in person's sign-in token, once, so this Mac can
@@ -36,9 +36,7 @@
     if (!c || c.studio_connected || c.dry_run) { el.innerHTML = ""; return; }
     el.innerHTML = `<div class="err"><b>This Mac isn't connected to the studio's Frame.io and Slack yet, so it can't deliver.</b> ` + (inHub
       ? "Make sure you are signed in to the Studio Hub with your studio email, then reload this page. If this message stays, tell Daniel."
-      : `<button class="btn sm primary" id="connect-go" style="margin-left:8px">Connect this Mac</button>`) + "</div>";
-    const go = $("connect-go");
-    if (go) go.onclick = () => { location.href = c.hub_connect; };
+      : `Open MLS Studio in the Studio Hub and it connects itself: <a href="${esc(c.hub_page)}">open it in the Studio Hub</a>`) + "</div>";
   }
   async function api(method, path, body) {
     const r = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });

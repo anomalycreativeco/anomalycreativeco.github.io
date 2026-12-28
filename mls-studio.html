@@ -99,21 +99,26 @@ a{color:var(--green-deep)}
     <div class="row" id="cSignIn" hidden><a class="btn primary" href="index.html" target="_blank" rel="noopener" style="text-decoration:none">Sign in to the Studio Hub</a><span class="small">Use your studio email. This page carries on by itself once you are signed in.</span></div>
   </div>
 
+  <div class="acard" id="blocked" hidden>
+    <h2 id="bTitle"></h2>
+    <p id="bText"></p>
+    <ol id="bSteps" style="margin:0 0 0 18px;display:flex;flex-direction:column;gap:6px;color:var(--mid)"></ol>
+    <div class="row"><button class="btn primary" id="bRetry">Check again</button></div>
+  </div>
+
   <div class="acard" id="offline" hidden>
-    <span class="lbl">SEC·03 — Post-Production</span>
     <h2>MLS Studio isn't running on this Mac</h2>
-    <p>MLS Studio runs locally because it reads the shoot folder straight off your drive, then sends it to AutoHDR, resizes the MLS set and delivers to Frame.io. Start it and this page turns into the app.</p>
+    <p>MLS Studio runs on your Mac because it reads the shoot folder straight off your drive. Start it and this page turns into the app.</p>
     <div class="steps">
       <div class="st"><div><b>Already installed? Start it.</b><span class="small">Paste in Terminal (⌘-Space, type Terminal). Leave the window open while you work.</span>
         <div class="cmd" style="margin-top:8px"><code id="cmdStart">/usr/bin/python3 ~/Applications/MLS\ Studio/server.py --open</code><button class="btn" data-copy="cmdStart">Copy</button></div></div></div>
-      <div class="st"><div><b>First time on this Mac? Install it.</b><span class="small">One line; it downloads MLS Studio into ~/Applications/MLS Studio and starts it. After that it keeps itself up to date: it takes the newest version each time it starts.</span>
+      <div class="st"><div><b>First time on this Mac? Install it.</b><span class="small">One line. After that it keeps itself up to date.</span>
         <div class="cmd" style="margin-top:8px"><code id="cmdInstall">curl -fsSL https://anomalycreativeco.github.io/mls-studio/install.sh | zsh</code><button class="btn" data-copy="cmdInstall">Copy</button></div></div></div>
-      <div class="st"><div><b>Then open it.</b><span class="small">MLS Studio opens in its own tab. If it is already running and this page still says it isn't, your browser is stopping this page from reaching it. The button works either way.</span></div></div>
+      <div class="st"><div><b>Then come back here.</b><span class="small">This page switches to the app as soon as it answers.</span></div></div>
     </div>
     <div class="row">
-      <a class="btn primary" id="openLocal" href="http://localhost:8765" target="_blank" rel="noopener" style="text-decoration:none">Open MLS Studio</a>
-      <button class="btn" id="retry">Check again</button>
-      <span class="small">Setup for a new Mac (the AutoHDR key) is inside the app under Settings. Frame.io and Slack connect themselves when you open MLS Studio here.</span>
+      <button class="btn primary" id="retry">Check again</button>
+      <span class="small" id="offHint"></span>
     </div>
   </div>
 </div>
@@ -127,25 +132,58 @@ a{color:var(--green-deep)}
   const port=/^\d{2,5}$/.test(q.get("port")||"")?q.get("port"):"8765";
   const base="http://localhost:"+port;
   const connecting=q.get("connect")==="1";   // opened by MLS Studio's "Connect this Mac": hand over a key, nothing else
-  document.getElementById("openLocal").href=base;
   const app=document.getElementById("app"), state=document.getElementById("state"), offline=document.getElementById("offline");
   let timer=null, live=false;
+  const blocked=document.getElementById("blocked");
+  const isSafari=/^((?!chrome|chromium|crios|android|edg|fxios).)*safari/i.test(navigator.userAgent);
+  // Chrome only lets a website reach an app on the same Mac after the person presses Allow once. Ask Chrome where
+  // that stands, so a blocked page is never mistaken for an app that is not running.
+  async function reach(){
+    if(!navigator.permissions) return null;
+    for(const name of ["local-network-access","loopback-network"]){
+      try{ const p=await navigator.permissions.query({name}); if(!p.onchange) p.onchange=()=>check(); return p.state; }catch(e){}
+    }
+    return null;
+  }
+  function showBlocked(title,text,steps){
+    document.getElementById("bTitle").textContent=title; document.getElementById("bText").textContent=text;
+    document.getElementById("bSteps").innerHTML=steps.map(t=>"<li>"+t+"</li>").join("");
+    blocked.hidden=false; offline.hidden=true;
+  }
   async function check(){
     try{
       const r=await fetch(base+"/api/config",{mode:"cors",cache:"no-store"});
       if(!r.ok) throw new Error("HTTP "+r.status);
       const c=await r.json();
-      if(!live){ live=true; app.src=base+"/?embedded=1&theme="+encodeURIComponent(theme); document.body.classList.add("live"); }
+      if(!live){ live=true; app.src=base+"/?embedded=1"; document.body.classList.add("live"); }
       state.innerHTML='<i class="dot" style="background:var(--green)"></i>MLS Studio v'+(c.version||"")+' running';
+      blocked.hidden=true; offline.hidden=true;
       clearInterval(timer); timer=null;
       checkUpdate(c.version);
     }catch(e){
       live=false; document.body.classList.remove("live"); app.src="about:blank";
-      state.innerHTML='<i class="dot bad"></i>Not running on this Mac';
-      offline.hidden=false;
-      if(!timer) timer=setInterval(check,5000);
+      const perm=await reach();
+      if(isSafari){
+        clearInterval(timer); timer=null;
+        state.innerHTML='<i class="dot bad"></i>Safari can\'t open MLS Studio';
+        showBlocked("Open the Studio Hub in Chrome","Safari does not let a website talk to an app on your Mac, so MLS Studio cannot show here. Nothing is wrong with MLS Studio.",["Open Google Chrome.","Go to the Studio Hub and open MLS Studio there."]);
+      }else if(perm==="denied"){
+        clearInterval(timer); timer=null;
+        state.innerHTML='<i class="dot bad"></i>Chrome is blocking MLS Studio';
+        showBlocked("Chrome is blocking MLS Studio","Chrome was told not to let the Studio Hub reach apps on this Mac. Do not reinstall. Turn it back on:",["Click the small icon at the left end of the address bar, next to the web address.","Find <b>Local network access</b> (it may say <b>Apps on this device</b>) and switch it on, or choose <b>Allow</b>.","Reload this page."]);
+      }else if(perm==="prompt"){
+        clearInterval(timer); timer=null;
+        state.innerHTML='<i class="dot wait"></i>Waiting for you to press Allow';
+        showBlocked("Press Allow in Chrome","Chrome is asking if the Studio Hub may reach apps on this Mac. That is how this page shows MLS Studio.",["Look for the small box near the top left of the window and press <b>Allow</b>.","If no box shows, press Check again."]);
+      }else{
+        state.innerHTML='<i class="dot bad"></i>Not running on this Mac';
+        blocked.hidden=true; offline.hidden=false;
+        document.getElementById("offHint").textContent=perm===null?"Started it and still see this? Your browser may be blocking this page. Use Google Chrome.":"";
+        if(!timer) timer=setInterval(check,5000);
+      }
     }
   }
+  document.getElementById("bRetry").onclick=check;
   // This site is where every copy is downloaded from, so version.json here is the newest there is. Copies from
   // 1.14 on show their own Update button; older ones cannot, so the steps are shown over the app instead.
   const num=s=>String(s||"0").split(".").map(n=>parseInt(n,10)||0);

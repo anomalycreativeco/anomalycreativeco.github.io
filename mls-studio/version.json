@@ -1,6 +1,6 @@
 {
- "version": "1.27",
- "notes": "Fixes the loop where the Studio Hub said MLS Studio was not running. MLS Studio now opens in its own tab, and a Connect this Mac button links it to the studio's Frame.io and Slack.",
+ "version": "1.28",
+ "notes": "MLS Studio opens inside the Studio Hub again. If Chrome is blocking it, the hub page now says so and shows the fix instead of asking you to reinstall. Use Google Chrome.",
  "released": "2026-12-28",
  "files": [
   "server.py",
