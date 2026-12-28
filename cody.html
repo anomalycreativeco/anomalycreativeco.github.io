@@ -218,7 +218,7 @@ details.attic>summary{cursor:pointer;list-style:none} details.attic>summary::aft
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="3.5.1";
+const APP_VERSION="3.6.0";
 const P=new URLSearchParams(location.search);
 const ON_LOCALHOST=location.hostname==="localhost"||location.hostname==="127.0.0.1";
 /* A browser, or the hub's frame, can hold an old copy of this page for a while after a release. So on every load the page
@@ -1213,7 +1213,7 @@ function editHtml(v,list,c){
       <label class="check"><input type="checkbox" id="eShow"${d.format!=="full"||d.showTitle||d.look===BARS_LOOK?" checked":""}${d.format!=="full"||d.look===BARS_LOOK?" disabled":""}>Show the title on screen</label>
       <div class="row"><button class="btn grow" id="ePv"${builtD(d)&&["picked","edit-check"].includes(c.status)?"":" disabled"}>Make a preview of this clip</button></div>
       ${c.pv&&c.pv.error?`<div class="msg err">The preview could not be made: ${esc(c.pv.error)}</div>`:""}
-      <span class="mu">A preview is a real render of the first seconds of this clip in this look. It takes about a minute.</span>
+      <span class="mu">A preview is a real render of the first seconds of this clip in this look, without captions.</span>
       <span class="spacer"></span>${failBtn(c)}${c.status==="failed"?`<div class="msg err">${esc(c.error||"")}</div>`:""}
       <button class="btn go big" id="eRender"${ticked.length&&!bad.length?"":" disabled"}>${ticked.length?"Render "+ticked.length+" clip"+(ticked.length===1?"":"s"):"Tick clips to render"}</button>
       <span class="mu">${bad.length?esc(titleOf(bad[0]))+" is set to a look that is not built yet.":ticked.length?mins(est+((QUEUE||{}).seconds||0))+" on the Studio Mac. It keeps working with this page closed"+(RUNNER&&RUNNER.connections&&RUNNER.connections.slack?", and Slack tells you when they are ready.":"."):"Tick the clips on the left."}</span></div>`;
@@ -1231,7 +1231,7 @@ function editHtml(v,list,c){
       ${c.status==="failed"?`<div class="msg err">${esc(c.error||"")}</div>`:""}
       <span class="spacer"></span>${failBtn(c)}
       ${moved?`<div class="mu">This clip was approved here and has moved on to ${PAGES.find(p=>p[0]===pageOf(c))[1]}.</div>${["review","approved"].includes(c.status)?`<button class="btn" data-a="backtoedit">Bring it back to review</button>`:""}`
-        :c.status==="edit-check"?`<button class="btn" data-a="rerender">${open?"Render again with "+open+" comment"+(open===1?"":"s"):"Render again"}</button><button class="btn go big" data-a="editok">Approve and send to Caption</button><span class="mu">Comments are saved for ${esc(clientOf(c.client).name)}, so the next edit starts from them.</span>`:""}`
+        :c.status==="edit-check"?`<button class="btn" data-a="rerender">${open?"Render again with "+open+" comment"+(open===1?"":"s"):"Render again"}</button><button class="btn go big" data-a="editok">Approve and add captions</button><span class="mu">Comments are saved for ${esc(clientOf(c.client).name)}, so the next edit starts from them.</span>`:""}`
       :`<div class="mu">This clip has not been rendered yet. Switch to Set up, tick it and render.</div>`}</div>`;
   }
   return `<div class="row"><span class="mu">${live.length} approved clip${live.length===1?"":"s"} from Clips</span><span class="spacer"></span><div class="seg segw" id="eMode"><button data-mode="setup" class="${mode==="setup"?"on":""}" aria-pressed="${mode==="setup"}">Set up</button><button data-mode="review" class="${mode==="review"?"on":""}" aria-pressed="${mode==="review"}">Review${nRev?" · "+nRev+" ready":""}</button></div></div>
@@ -1330,7 +1330,7 @@ $("#pane").addEventListener("click",async e=>{
   if(a==="skip"){ upd(j.id,{status:"skipped"}); feedback("skip",j,{reasons:["Skipped on Clips"],note:""}); }
   if(a==="unskip") upd(j.id,{status:"suggested"});
   if(a==="rerender") upd(j.id,{status:"queued",todo:"edit",progress:0,error:""});
-  if(a==="editok") upd(j.id,{status:"review",editOk:true});
+  if(a==="editok") upd(j.id,{status:"queued",todo:"caption",editOk:true,progress:0,error:""});      // approving the edit is what draws the captions
   if(a==="backtoedit") upd(j.id,{status:"edit-check",editOk:false,approvedBy:"",approvedAt:0});
   if(a==="savegfx"){ const S=SPEC[j.id], was=JSON.parse(S.orig); await api.set(JOBS_COL+"/"+j.id+"/data/spec",{graphics:JSON.stringify(S.g),at:now()});
     feedback("graphics",j,{reasons:[was.length>S.g.length?"Removed a graphic":"Reworded a graphic"],note:"",before:S.orig.slice(0,6000),after:JSON.stringify(S.g).slice(0,6000)}); upd(j.id,{status:"queued",todo:"render",progress:0}); }

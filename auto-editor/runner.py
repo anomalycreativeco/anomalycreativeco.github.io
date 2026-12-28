@@ -67,7 +67,7 @@ from engine import correct, layout, looks, render, transcribe   # noqa: E402
 import brain                       # noqa: E402
 
 shared.sc.APP = "auto-editor"
-VERSION = "3.5.1"
+VERSION = "3.6.0"
 SAFE_WIDTH = 72        # percent of the frame width inside the Instagram Reel safe sides
 CAPTION_BAND = 71.5    # percent down the frame: the middle of the caption band the graphics are laid out around
 PORT = int(os.environ.get("AUTOEDIT_PORT", "8772"))
@@ -1105,8 +1105,9 @@ class Runner:
         return " ".join(near[:10])
 
     def job_edit(self, jid, job, rewrite=True):
-        """Render: cut, title, graphics, then captions. The result is the next numbered version and
-        waits on the Edit page for review. Open comments go to Claude with the last version."""
+        """Render: cut, title and graphics. No captions: those are drawn once the edit is approved, and first seen on the
+        Caption page (Daniel, Dec 28). The result is the next numbered version and waits on the Edit page for review.
+        Open comments go to Claude with the last version."""
         cdir = os.path.join(WORK, "work", safe(jid))
         comments = list(job.get("comments") or [])
         todo = [c for c in comments if not c.get("fixedIn")]
@@ -1117,20 +1118,15 @@ class Runner:
         B = self.build(jid, job, cdir, rewrite=rewrite, problems=problems if rewrite else None)
         ccfg, brand, fmt, look = B["client"], B["brand"], B["fmt"], B["look"]
         self.db.set("%s/%s/data/words" % (JOBS, jid), {"words": B["cap"], "breaks": [], "at": ST.now_ms()})
-        self.step(jid, "captioning")
-        out_path, name = self.final_path(job, ccfg, fmt)
-        old = (job.get("output") or {}).get("path")
-        output, look_name = self.burn(jid, ccfg, brand, B["edit"], B["cap"], [], out_path, "captioning", band=fmt == "full", bars=fmt == "full" and look[0] == BARS_LOOK, plain=fmt == "full" and look[0] == FULL_LOOK)
-        if old and old != out_path and os.path.realpath(old).startswith(os.path.realpath(WORK)) and os.path.exists(old):
-            os.remove(old)
+        name = self.final_path(job, ccfg, fmt)[1]
         ver = int(job.get("ver") or 0) + 1
-        copies = self.keep_version(jid, job, cdir, out_path, ver)
+        copies = self.keep_version(jid, job, cdir, B["edit"], ver)
         made, shown = B["made"], " · ".join(x.replace("-", " ").title() for x in look) if fmt == "full" else "Caption clip"
         versions = (job.get("versions") or [])[-19:] + [{"v": ver, "at": ST.now_ms(), "look": shown, "seconds": round(made["duration"], 1),
                                                         "graphics": len(B["graphics"]), "fixed": len(todo)}]
         self.jset(jid, status="edit-check", todo="", progress=1, error="", editOk=False, ver=ver, versions=versions, copies=copies,
                   comments=[dict(c, fixedIn=ver) if not c.get("fixedIn") else c for c in comments][-60:],
-                  output=output, name=name, format=fmt, captionLook=look_name, readyAt=ST.now_ms(), editedAt=ST.now_ms(),
+                  name=name, format=fmt, readyAt=ST.now_ms(), editedAt=ST.now_ms(),
                   cost=round(float(job.get("cost") or 0) + B["cost"], 4), qa=B["notes"], graphics=len(B["graphics"]),
                   seconds=round(made["duration"], 1), pieces=len(made["ranges"]), cuts=[round(y - x, 2) for x, y in made["ranges"]][:60],
                   marks=[{"t0": round(g["t0"], 2), "t1": round(g["t1"], 2), "type": g["type"]} for g in made.get("graphics") or []][:40],
@@ -1148,8 +1144,7 @@ class Runner:
         try:
             B = self.build(jid, j2, pdir, rewrite=True, record=False,
                            extra_note="This is only the opening seconds of the clip, for a quick preview of the look. Write one or two graphics.")
-            out = os.path.join(pdir, "pv.mp4")
-            self.burn(jid, B["client"], B["brand"], B["edit"], B["cap"], [], out, "previewing", band=B["fmt"] == "full", bars=B["fmt"] == "full" and B["look"][0] == BARS_LOOK, plain=B["fmt"] == "full" and B["look"][0] == FULL_LOOK)
+            out = B["edit"]                                      # like the render on Edit: the cut and the title, no captions
         except Exception as e:  # noqa: a preview that fails must not lose the clip's place
             self.jset(jid, status=back, todo="", progress=1, pv={"key": "", "error": plain_error(e), "at": ST.now_ms()})
             log("preview failed for %s: %s" % (job.get("name"), e))
