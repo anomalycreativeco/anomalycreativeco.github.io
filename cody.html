@@ -211,7 +211,7 @@ details.attic>summary{cursor:pointer;list-style:none} details.attic>summary::aft
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="3.3.1";
+const APP_VERSION="3.3.2";
 const P=new URLSearchParams(location.search);
 const ON_LOCALHOST=location.hostname==="localhost"||location.hostname==="127.0.0.1";
 /* A browser, or the hub's frame, can hold an old copy of this page for a while after a release. So on every load the page
@@ -428,8 +428,10 @@ window.addEventListener("hashchange",()=>{ readHash(); LASTKEY=""; draw(true); w
 const pill=j=>{ const [t,c]=STATUS[j.status]||[j.status,""]; return `<span class="pill ${c}">${esc(stateLine(j))}</span>`.replace("pill ","pill "+c+" "); };
 const bar=j=>WORKING.includes(j.status)?`<div class="bar"><i style="width:${Math.round((j.progress||0)*100)}%"></i></div>`:"";
 const waitOf=id=>{ const it=QUEUE&&(QUEUE.items||[]).find(x=>x.id===id); if(!it) return ""; const i=QUEUE.items.indexOf(it); return (i?["","2nd","3rd"][i]||(i+1)+"th":"Next")+" in line · "+mins(it.wait); };
+const shortName=n=>{ const t=String(n||"").replace(/\.[a-z0-9]{2,4}$/i,"").replace(/_(full edit|caption clip|captioned)$/,""); return t.length>34?t.slice(0,32).trim()+"…":t; };
+const nowOn=()=>RUNNER&&RUNNER.state==="working"&&RUNNER.job&&RUNNER.at&&(now()-RUNNER.at)/1000<90?shortName(RUNNER.job):"";   // what the studio Mac is working on right now
 function stateLine(j){ const s=j.status, v=j.ver>1?"Version "+j.ver+" ":"", up=t=>v?v+t:t[0].toUpperCase()+t.slice(1);
-  if(s==="queued") return waitOf(j.id)||"In line on the studio Mac";
+  if(s==="queued") return waitOf(j.id)||(nowOn()&&nowOn()!==shortName(j.name)?"Waiting for "+nowOn()+" to finish":"In line on the studio Mac");
   if(s==="failed") return j.error||"Could not be done";
   if(s==="edit-check") return up("ready to review");
   if(s==="review") return up("ready for the final check");
@@ -1375,7 +1377,7 @@ const macUp=()=>RUNNER&&RUNNER.at&&(now()-RUNNER.at)/1000<90;
 function drawMac(){
   const el=$("#mac"), r=RUNNER, q=(QUEUE&&QUEUE.items)||[];
   let cls="down", text="Studio Mac is not answering";
-  if(macUp()){ cls=r.state==="working"?"busy":"ok"; text=q.length?"Studio Mac: "+q.length+" in line, "+mins(QUEUE.seconds||0):r.state==="working"?"Studio Mac is working":"Studio Mac is ready"; }
+  if(macUp()){ cls=r.state==="working"?"busy":"ok"; text=nowOn()?"Studio Mac is working on "+nowOn()+(q.length?" · "+q.length+" waiting":""):q.length?"Studio Mac: "+q.length+" in line, "+mins(QUEUE.seconds||0):r.state==="working"?"Studio Mac is working":"Studio Mac is ready"; }
   else if(r&&r.at) text="Studio Mac last answered "+ago(r.at);
   el.className="mac "+cls; $("#macText").textContent=text;
   const c=(r&&r.connections)||{};
@@ -1390,7 +1392,7 @@ function drawPicker(){
 $("#pick").onchange=e=>{ setCur(e.target.value); const v=JOBS.find(j=>j.id===CUR); if(v) HC=v.client||"general"; if(ROUTE.view==="clients") ROUTE={view:"home"}; go(ROUTE); };
 function draw(force){
   drawMac();
-  const key=JSON.stringify([ROUTE,CUR,HC,JOBS.map(j=>[j.id,j.status,j.todo,Math.round((j.progress||0)*20),j.updatedAt]),CLIENTS.length,BRANDS.map(b=>b.updatedAt),FEED.length,macUp(),((QUEUE||{}).items||[]).map(i=>i.id)]);
+  const key=JSON.stringify([ROUTE,CUR,HC,JOBS.map(j=>[j.id,j.status,j.todo,Math.round((j.progress||0)*20),j.updatedAt]),CLIENTS.length,BRANDS.map(b=>b.updatedAt),FEED.length,macUp(),nowOn(),((QUEUE||{}).items||[]).map(i=>i.id)]);
   if(!force&&key===LASTKEY) return;
   const a=document.activeElement, typing=!force&&a&&$("#pane").contains(a)&&(/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&a.type!=="checkbox"&&a.type!=="radio"||a.isContentEditable);
   const playing=!force&&[...document.querySelectorAll("#pane video:not(.stylepv)")].some(v=>!v.paused);
