@@ -39,6 +39,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import socketserver
 import subprocess
 import sys
@@ -66,7 +67,7 @@ from engine import correct, layout, looks, render, transcribe   # noqa: E402
 import brain                       # noqa: E402
 
 shared.sc.APP = "auto-editor"
-VERSION = "3.2.0"
+VERSION = "3.3.0"
 SAFE_WIDTH = 72        # percent of the frame width inside the Instagram Reel safe sides
 CAPTION_BAND = 71.5    # percent down the frame: the middle of the caption band the graphics are laid out around
 PORT = int(os.environ.get("AUTOEDIT_PORT", "8772"))
@@ -106,6 +107,10 @@ READY_LOOKS |= {(FULL_LOOK, v, t) for v in HOOK_PAIRINGS + ("light", "dark") for
 def bold_marks(job):
     """The title words a person made bold on Edit, as positions in the title. Empty: Cody picks the bold phrase."""
     return sorted({int(i) for i in ((job.get("request") or {}).get("bold") or []) if isinstance(i, (int, float)) and 0 <= int(i) < 14})
+
+
+class Stopped(Exception):
+    """A person pressed Stop on the job in hand."""
 
 
 def log(msg):
@@ -175,6 +180,8 @@ class Runner:
         self.db.update("%s/%s" % (JOBS, jid), dict(f, updatedAt=ST.now_ms()))
 
     def step(self, jid, status, p=0.0, force=True):
+        if getattr(self, "stop_now", False):                 # Stop was pressed: the job ends here, between two pieces of work
+            raise Stopped()
         now = time.time()
         if force or now - getattr(self, "_last_p", 0) > (1.0 if self.mode == "local" else 4.0):
             self._last_p = now
@@ -217,6 +224,7 @@ class Runner:
         except Exception as e:  # noqa
             log("could not check for interrupted jobs: %s" % e)
         self.shelf_lock, self.busy_video = threading.Lock(), None
+        self.busy_job, self.stop_now = None, False
         threading.Thread(target=self.shelf_watch, daemon=True).start()
         idle = 0
         while True:
@@ -248,7 +256,8 @@ class Runner:
         the clients taking turns: one client's fifteen clips never hold up another client's two."""
         quick = sorted([j for j in jobs if self.what(j[1]) in QUICK],
                        key=lambda x: (QUICK.index(self.what(x[1])), x[1].get("createdAt") or 0))
-        heavy, by_client = [j for j in jobs if j not in quick], {}
+        front = sorted([j for j in jobs if j not in quick and j[1].get("priority")], key=lambda x: -(x[1].get("priority") or 0))      # "Do this next" was pressed: newest press first
+        heavy, by_client = [j for j in jobs if j not in quick and j not in front], {}
         for j in sorted(heavy, key=lambda x: ((x[1].get("priority") or 0) * -1, x[1].get("createdAt") or 0)):
             by_client.setdefault(j[1].get("client") or "general", []).append(j)
         turn = sorted(by_client, key=lambda c: (self.served.get(c, 0), by_client[c][0][1].get("createdAt") or 0))
@@ -257,7 +266,7 @@ class Runner:
             for c in turn:
                 if by_client[c]:
                     out.append(by_client[c].pop(0))
-        return quick + out
+        return quick + front + out
 
     def save_queue(self, jobs):
         sig = [j[0] for j in jobs]
@@ -293,17 +302,55 @@ class Runner:
                 for jid, job in self.db.query(JOBS, "status", "queued"):
                     if job.get("kind") == "video" and job.get("todo") in SHELF and jid != self.busy_video:
                         self.shelf_safely(jid)
+                    elif job.get("stopAsked") and jid != self.busy_job and job.get("todo") not in SHELF:
+                        self.mark_stopped(jid, job)              # stopped while still waiting in line
+                self.stop_watch()
             except Exception as e:  # noqa: the watcher never dies
                 log("shelf watch: %s" % plain_error(e))
 
+    def mark_stopped(self, jid, job):
+        """Put a stopped job to one side. Try again on the page puts it back in line, from the start of the step it was on."""
+        who = (job.get("stopBy") or "").split("@")[0]
+        self.jset(jid, status="failed", stopped=True, stopAsked=0, progress=0, failedAt=job.get("todo") or job.get("kind") or "video",
+                  error="Stopped%s. Press Try again to put it back in line." % (" by " + who if who else ""))
+        log("stopped %s" % job.get("name"))
+
+    def stop_watch(self):
+        """Has Stop been pressed on the job in hand? Then end the programs doing its work (FFmpeg, the renderer), so the
+        job gives way within a few seconds. The program that keeps this Mac awake is left alone."""
+        jid = self.busy_job
+        if not jid:
+            return
+        if not self.stop_now:
+            asked = self.db.get("%s/%s" % (JOBS, jid)) or {}
+            if not asked.get("stopAsked") or self.busy_job != jid:
+                return
+            self.stop_by, self.stop_now = asked.get("stopBy") or "", True
+
+        def end(pid):
+            for k in subprocess.run(["pgrep", "-P", str(pid)], capture_output=True, text=True).stdout.split():
+                end(int(k))
+                if "caffeinate" not in subprocess.run(["ps", "-p", k, "-o", "comm="], capture_output=True, text=True).stdout:
+                    try:
+                        os.kill(int(k), signal.SIGTERM)
+                    except OSError:
+                        pass
+        end(os.getpid())
+
     def run_job(self, jid, job):
         kind, todo = job.get("kind") or "video", job.get("todo")
+        if job.get("stopAsked") and todo not in SHELF:
+            return self.mark_stopped(jid, job)
+        if job.get("priority"):
+            self.jset(jid, priority=0)                       # "Do this next" is used up once the job starts
+        self.stop_now, self.busy_job = False, jid
         self.busy_video = job.get("video") or jid
         if self.what(job) in ("video", "edit", "render"):
             self.served[job.get("client") or "general"] = time.time()
         self.current, self.state = job.get("name") or jid, "working"
         self.heartbeat(force=True)
         log("start %s (%s %s)" % (job.get("name"), kind, todo or ""))
+        stopped = False
         try:
             if kind == "video" and todo in SHELF:
                 self.busy_video = None
@@ -328,11 +375,18 @@ class Runner:
             else:
                 self.job_edit(jid, job, rewrite=todo != "render")
         except Exception as e:  # noqa: this one failed; the next still runs
-            log("FAILED %s:\n%s" % (job.get("name"), traceback.format_exc()))
-            self.jset(jid, status="failed", error=plain_error(e), progress=0, failedAt=todo or kind)
+            if self.stop_now or isinstance(e, Stopped):
+                stopped = True
+                self.mark_stopped(jid, dict(job, stopBy=getattr(self, "stop_by", "") or job.get("stopBy") or ""))
+            else:
+                log("FAILED %s:\n%s" % (job.get("name"), traceback.format_exc()))
+                self.jset(jid, status="failed", stopped=False, error=plain_error(e), progress=0, failedAt=todo or kind)
+        if self.stop_now and not stopped:                    # Stop came too late: the job had already finished
+            self.jset(jid, stopAsked=0)
+        self.busy_job, self.stop_now = None, False
         self.current, self.state, self.busy_video = None, "idle", None
         try:
-            if (kind == "clip" or kind == "video") and todo not in SHELF:
+            if (kind == "clip" or kind == "video") and todo not in SHELF and not stopped:
                 self.video_note(job.get("video") or jid, self.what(job))
         except Exception as e:  # noqa: a Slack problem never fails a clip
             log("note not sent: %s" % e)

@@ -211,7 +211,7 @@ details.attic>summary{cursor:pointer;list-style:none} details.attic>summary::aft
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="3.2.0";
+const APP_VERSION="3.3.0";
 const P=new URLSearchParams(location.search);
 const ON_LOCALHOST=location.hostname==="localhost"||location.hostname==="127.0.0.1";
 const HELPER=ON_LOCALHOST&&location.port==="8772"?location.origin:"http://localhost:8772";     // the runner on the studio Mac
@@ -429,7 +429,7 @@ function stateLine(j){ const s=j.status, v=j.ver>1?"Version "+j.ver+" ":"", up=t
   if(s==="approved") return up("approved");
   if(s==="rendering"||s==="writing") return j.ver?"Rendering version "+(j.ver+1):"Rendering";
   return (STATUS[s]||[s])[0]; }
-const stateCls=j=>j.status==="failed"?"err":NEEDS.includes(j.status)?"need":j.status==="delivered"?"ok":"";
+const stateCls=j=>j.status==="failed"?(j.stopped?"":"err"):NEEDS.includes(j.status)?"need":j.status==="delivered"?"ok":"";
 const stateTag=j=>`<span class="tg ${stateCls(j)==="err"?"need":stateCls(j)}">${esc(stateLine(j))}</span>`;
 /* which: pick (the moment with 3 seconds either side), strip (the cut clip, nothing on it), pv (opening seconds in a look), v1 v2 … (a render), final */
 function vsrc(c,which){ if(DEMO||!c) return ""; const C=c.copies||{}, O=c.output||{};
@@ -443,7 +443,9 @@ const th=(j,wide)=>`<span class="th${wide?" wide":""}${j&&j.thumb?(tallOf(j)?" p
 const fth=f=>`<i class="fth${f&&f.thumb?"":" none"}"${f&&f.thumb?` style="background-image:url(${f.thumb})"`:""} aria-hidden="true"></i>`;
 const typeName=f=>f==="short"?"Finished short":f==="full"?"Full edit":"Caption clip";
 const clipList=(list,sel)=>list.map(c=>`<div class="it sel${c.id===sel?" on":""}" data-clip="${c.id}">${th(c)}<button class="plain" data-a="pick"><b>${esc(titleOf(c))}</b><span class="st ${stateCls(c)}">${esc(stateLine(c))}</span>${bar(c)}</button></div>`).join("");
-const failBtn=j=>j&&j.status==="failed"?`<button class="btn" data-a="retry">Try again</button>`:"";
+const canStop=j=>j&&(WORKING.includes(j.status)||(j.status==="queued"&&!["archive","restore","delete"].includes(j.todo)));
+const stopBtns=(j,ids,sm)=>{ const k=sm?"btn sm":"btn"; return !canStop(j)?"":j.stopAsked?`<button class="${k}" disabled>Stopping…</button>`:`${j.status==="queued"&&!j.priority?`<button class="${k}" ${ids?'id="vNext"':'data-a="next"'}>Do this next</button>`:""}<button class="${k}" ${ids?'id="vStop"':'data-a="stop"'}>Stop</button>`; };
+const failBtn=j=>j&&j.status==="failed"?`<button class="btn" data-a="retry">Try again</button>`:stopBtns(j);
 const empty=t=>`<div class="empty">${t}</div>`;
 const needText=()=>videos().length?"Pick a client and a long-form video at the top of the page.":"No videos yet. Bring one in on the Ingest page.";
 const needVideo=()=>empty(needText());
@@ -1031,7 +1033,7 @@ function ingestHtml(v){
   if(!v) return ingestNewHtml()+grid+attic;
   return ingestNewHtml()+grid+attic+`<div class="cols top"><section class="pn grow2"><div class="ph">${esc(base(v.name))}</div><div class="pb">
       <div class="it">${th(v,true)}<span class="grow">${esc(v.name)}<span class="mu">${esc({frameio:"From Frame.io",link:"From a link",local:"Dropped on the studio Mac"}[(v.source||{}).kind]||"")}${v.info?" · "+clock(v.info.duration)+" · "+v.info.w+" by "+v.info.h:""}</span></span>${pill(v)}</div>${bar(v)}
-      ${v.status==="failed"?`<div class="msg err">${esc(v.error||"")}</div><div class="row end"><button class="btn" id="vRetry">Try again</button></div>`:""}
+      ${v.status==="failed"?`<div class="msg${v.stopped?"":" err"}">${esc(v.error||"")}</div><div class="row end"><button class="btn" id="vRetry">Try again</button></div>`:canStop(v)?`<div class="row end">${stopBtns(v,true)}</div>`:""}
       <div class="it"><span class="tg">Client</span><span class="grow">${esc(clientOf(v.client).name)}<span class="mu">Sets the caption look, the terms and the brand colors</span></span><a class="btn" href="#clients">Client settings</a></div>
       <div class="it"><span class="tg">Pipeline</span><span class="grow">${t?esc(t.label):"Not linked to a pipeline task"}<span class="mu">Read only. Cody never changes the pipeline.</span></span>${t?`<a class="btn" href="${PIPELINE_URL}" target="_blank" rel="noopener">Open the pipeline</a>`:""}<button class="btn" id="vTask" aria-expanded="${CAL.open}">${CAL.open?"Close the calendar":t?"Change":"Link a task"}</button></div>
       ${CAL.open?calHtml(v):""}
@@ -1045,7 +1047,9 @@ function ingestWire(v){
   $("#pane").querySelectorAll("[data-shelf]").forEach(b=>b.onclick=()=>{ const x=JOBS.find(j=>j.id===b.dataset.id); if(x) shelf(x,b.dataset.shelf); });
   const at=$("#pane").querySelector("details.attic"); if(at) at.ontoggle=()=>{ ATTIC=at.open; };
   if(!v) return;
-  if($("#vRetry")) $("#vRetry").onclick=()=>upd(v.id,{status:"queued",error:"",progress:0});
+  if($("#vRetry")) $("#vRetry").onclick=()=>upd(v.id,{status:"queued",error:"",progress:0,stopped:false,stopAsked:0});
+  if($("#vStop")) $("#vStop").onclick=()=>upd(v.id,{stopAsked:now(),stopBy:ME});
+  if($("#vNext")) $("#vNext").onclick=()=>upd(v.id,{priority:now()});
   $("#vTask").onclick=async()=>{ CAL.open=!CAL.open; CAL.day=""; draw(true);
     if(CAL.open&&TASKS===null){ try{ TASKS=(await api.tasks()).filter(x=>!x.delivered); }catch(e){ TASKS="The pipeline could not be read ("+(e.code||e.message)+")."; } draw(true); } };
   $("#pane").querySelectorAll("[data-cal]").forEach(b=>b.onclick=()=>{ const k=b.dataset.cal, d=new Date(); if(k==="today"){ CAL.y=d.getFullYear(); CAL.m=d.getMonth(); } else { const x=new Date(CAL.y,CAL.m+(k==="next"?1:-1),1); CAL.y=x.getFullYear(); CAL.m=x.getMonth(); } CAL.day=""; draw(true); });
@@ -1162,7 +1166,7 @@ function editHtml(v,list,c){
   const tk=TICK[v.id]||(TICK[v.id]=new Set(live.filter(x=>x.status==="picked").map(x=>x.id))), ticked=live.filter(x=>tk.has(x.id)&&canRender(x));
   const nRev=live.filter(x=>x.status==="edit-check").length, d=draftOf(c), b=brandOf(v.client), S=SPEC[c.id];
   const working=c.status==="queued"||WORKING.includes(c.status);
-  const rail=live.map(x=>{ const dx=draftOf(x); return `<div class="it sel${x.id===c.id?" on":""}" data-clip="${x.id}" style="align-items:flex-start">${mode==="setup"?`<input type="checkbox" data-tick="${x.id}"${tk.has(x.id)?" checked":""}${canRender(x)?"":" disabled"} aria-label="Pick ${esc(titleOf(x))}">`:""}${th(x)}<button class="plain" data-a="pick"><b>${esc(titleOf(x))}</b><span class="mu">${esc(mode==="setup"||!x.ver?lookOfD(dx):(x.format==="full"&&x.look?x.look:"Title and captions"))}</span><span class="st ${stateCls(x)}">${esc(stateLine(x))}${x.status==="edit-check"&&(x.comments||[]).some(k=>!k.fixedIn)?" · "+(x.comments||[]).filter(k=>!k.fixedIn).length+" open comment"+((x.comments||[]).filter(k=>!k.fixedIn).length===1?"":"s"):""}</span>${bar(x)}</button></div>`; }).join("");
+  const rail=live.map(x=>{ const dx=draftOf(x); return `<div class="it sel${x.id===c.id?" on":""}" data-clip="${x.id}" style="align-items:flex-start">${mode==="setup"?`<input type="checkbox" data-tick="${x.id}"${tk.has(x.id)?" checked":""}${canRender(x)?"":" disabled"} aria-label="Pick ${esc(titleOf(x))}">`:""}${th(x)}<button class="plain" data-a="pick"><b>${esc(titleOf(x))}</b><span class="mu">${esc(mode==="setup"||!x.ver?lookOfD(dx):(x.format==="full"&&x.look?x.look:"Title and captions"))}</span><span class="st ${stateCls(x)}">${esc(stateLine(x))}${x.status==="edit-check"&&(x.comments||[]).some(k=>!k.fixedIn)?" · "+(x.comments||[]).filter(k=>!k.fixedIn).length+" open comment"+((x.comments||[]).filter(k=>!k.fixedIn).length===1?"":"s"):""}</span>${bar(x)}</button>${stopBtns(x,false,true)}</div>`; }).join("");
   let centre, insp;
   if(mode==="setup"){
     const pvBusy=c.status==="previewing"||(c.status==="queued"&&c.todo==="preview"), hasPv=c.pv&&c.pv.key===keyOfD(d);
@@ -1312,7 +1316,9 @@ $("#pane").addEventListener("click",async e=>{
     await feedback("sendback",j,{reasons:why,note:(WNOTE[j.id]||"").trim().slice(0,500),to:to==="suggested"?"clips":"edit",graphics:spec&&spec.g?JSON.stringify(spec.g).slice(0,6000):"",range:j.range||[],title:titleOf(j)});
     upd(j.id,{status:to,editOk:false,sentBack:{reasons:why,note:(WNOTE[j.id]||"").trim().slice(0,500),by:ME,at:now()}}); WHY[j.id]=new Set(); WNOTE[j.id]=""; }
   if(a==="link") upd(j.id,{status:"queued",todo:"link",progress:0});
-  if(a==="retry") upd(j.id,{status:"queued",todo:j.failedAt||j.todo||"edit",error:"",progress:0});
+  if(a==="retry") upd(j.id,{status:"queued",todo:j.failedAt||j.todo||"edit",error:"",progress:0,stopped:false,stopAsked:0});
+  if(a==="stop") upd(j.id,{stopAsked:now(),stopBy:ME});
+  if(a==="next") upd(j.id,{priority:now()});
 });
 
 /* ───────── client settings ───────── */
