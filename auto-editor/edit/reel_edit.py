@@ -27,7 +27,7 @@ Graphics (drawn by clinical_light.py; the full table of 17 types is in ../SKILL.
 "word" = the first time that word is said inside the range (or give "start" in source seconds).
 "sparse": true in the spec turns off the "too bare / too many cut-aways / repeated type" checks.
 """
-import argparse, array, json, math, os, re, shutil, subprocess, sys, tempfile
+import argparse, array, json, math, os, re, shutil, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -336,10 +336,27 @@ def prepare(spec_path):
     return spec, words, ranges, gfx
 
 
+def sweep_scratch(hours=6):
+    """Clear working folders left by renders that were killed. The runner stops a render after an hour, so nothing this old is in use."""
+    root = tempfile.gettempdir()
+    for n in os.listdir(root):
+        p = os.path.join(root, n)
+        try:
+            if re.fullmatch(r'(reel|reeltest)_[a-z0-9_]{8}', n) and os.path.isdir(p) and not os.path.islink(p) and time.time() - os.path.getmtime(p) > hours * 3600:
+                shutil.rmtree(p, ignore_errors=True)
+        except OSError: pass
+
+
 def render(spec_path):
+    sweep_scratch(); tmp = tempfile.mkdtemp(prefix='reel_')
+    try: return render_in(spec_path, tmp)
+    finally: shutil.rmtree(tmp, ignore_errors=True)      # the frames run to several GB a render
+
+
+def render_in(spec_path, tmp):
     spec, words, ranges, gfx = prepare(spec_path)
     ff = tool('ffmpeg'); info = probe(spec['source']); brand = spec['brand']; fmt = spec.get('format', 'full')
-    dur = snap(sum(b - a for a, b in ranges)); tmp = tempfile.mkdtemp(prefix='reel_')
+    dur = snap(sum(b - a for a, b in ranges))
     os.makedirs(os.path.dirname(spec['out']) or '.', exist_ok=True)
     print(f'source {info["width"]}x{info["height"]} ({"vertical" if info["vertical"] else "horizontal"}, rotate {info["rotation"]}) · {fmt} · {len(ranges)} pieces · {dur:.2f}s')
     # 1. cut + join (10 ms audio fades at every cut), framed per the orientation rule
@@ -483,9 +500,15 @@ def qa(spec_path):
 
 # ----------------------------------------------------------------------------- storyboard + transcript
 def storyboard(spec_path):
+    tmp = tempfile.mkdtemp(prefix='sb_')
+    try: return storyboard_in(spec_path, tmp)
+    finally: shutil.rmtree(tmp, ignore_errors=True)
+
+
+def storyboard_in(spec_path, tmp):
     from PIL import Image, ImageDraw
     spec, words, ranges, gfx = prepare(spec_path); ff = tool('ffmpeg'); brand = spec['brand']
-    caps, _ = cc.build_captions(words, ranges); tmp = tempfile.mkdtemp(prefix='sb_'); info = probe(spec['source'])
+    caps, _ = cc.build_captions(words, ranges); info = probe(spec['source'])
     panels = []
     hook = os.path.join(tmp, 'hook.png')
     subprocess.run([ff, '-v', 'error', '-y', '-ss', f'{ranges[0][0] + 0.5:.3f}', '-i', spec['source'], '-frames:v', '1', '-vf', f'scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2', hook], check=True)
