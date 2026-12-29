@@ -196,7 +196,7 @@ details.attic>summary{cursor:pointer;list-style:none} details.attic>summary::aft
 .longbar .tip{position:absolute;top:-7px;width:0;height:0;border:6px solid transparent;border-top-color:var(--rev);border-bottom:0;transform:translateX(-50%)}
 .lead{border:1px solid var(--line);border-left:3px solid var(--rev);border-radius:8px;padding:12px 14px;display:grid;gap:8px} .lead .ln{font-size:15px;color:var(--ink)}
 .lead .ctx{font-size:13px;color:var(--muted);grid-column:1/-1} .lead .ctx b{color:var(--ink)} .lead .cand{display:grid;grid-template-columns:1fr auto;gap:5px 12px;align-items:center;padding-top:9px;border-top:1px solid var(--line)}
-.tg.bad{background:#f8e9e5;color:var(--red)}
+.tg.bad{background:#f8e9e5;color:var(--red)} .trim .tw.moved,.trim .tw.moved.kept{color:var(--rev-ink);text-decoration:line-through}
 .lead .brief{display:grid;gap:6px;font-size:13px;color:var(--ink-2);background:var(--canvas);border-radius:6px;padding:9px 11px} .lead .brief em{font-style:normal;font-weight:700;color:var(--ink);margin-right:7px} .lead .src{text-decoration:underline;color:var(--ink-2)}
 </style>
 </head>
@@ -225,7 +225,7 @@ details.attic>summary{cursor:pointer;list-style:none} details.attic>summary::aft
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="3.8.0";
+const APP_VERSION="3.8.3";
 const P=new URLSearchParams(location.search);
 const ON_LOCALHOST=location.hostname==="localhost"||location.hostname==="127.0.0.1";
 /* A browser, or the hub's frame, can hold an old copy of this page for a while after a release. So on every load the page
@@ -1106,7 +1106,7 @@ function clipsHtml(v,list,c){
       ${gradeHtml(c)}
       ${c.hook?`<div class="quote">“${esc(c.hook)}”</div>`:""}<div class="mu big">${esc(c.why||"")}</div>
       ${leadHtml(v,c,Ls,L,busy||c.status==="skipped")}
-      ${trimHtml(c,W,T,busy||c.status==="skipped")}
+      ${trimHtml(c,W,T,busy||c.status==="skipped",L)}
       <div class="grid2"><label class="fl"><span class="mu">Start (seconds into the long-form)</span><span class="row nowrap"><button class="btn sm" data-nudge="cA" data-by="-0.5" aria-label="Start half a second earlier">−</button><input class="in" id="cA" type="number" step="0.1" value="${T.a}"><button class="btn sm" data-nudge="cA" data-by="0.5" aria-label="Start half a second later">+</button></span></label>
         <label class="fl"><span class="mu">End</span><span class="row nowrap"><button class="btn sm" data-nudge="cB" data-by="-0.5" aria-label="End half a second earlier">−</button><input class="in" id="cB" type="number" step="0.1" value="${T.b}"><button class="btn sm" data-nudge="cB" data-by="0.5" aria-label="End half a second later">+</button></span></label></div>
       <div class="mu">The player holds ${clock(P.from)} to ${clock(P.to)}. Move a time further than that and save it to get a new copy to watch.</div>
@@ -1117,16 +1117,18 @@ function clipsHtml(v,list,c){
 function clipTimes(){ const a=+$("#cA").value, b=+$("#cB").value; return b>a?{range:[+a.toFixed(2),+b.toFixed(2)],seconds:+(b-a).toFixed(1)}:{}; }
 function clipsWire(v,list,c){
   list=list.filter(x=>!isShort(x)); if(!list.length) return; if(!list.includes(c)) c=list.find(x=>x.status==="suggested")||list[0];
-  const vid=$("#pane video"), P=c.pick||{from:c.range[0]}, pre=+P.pre||0, A=()=>(+$("#cA").value||c.range[0])-P.from+pre, B=()=>(+$("#cB").value||c.range[1])-P.from+pre; let stop=0, hop=false;
+  const vid=$("#pane video"), P=c.pick||{from:c.range[0]}, pre=+P.pre||0, G=(P.gap||[]).length===2?P.gap:null,
+    toV=t=>t-P.from+pre-(G?Math.max(0,Math.min(t,G[1])-G[0]):0), toT=x=>{ const t=x-pre+P.from; return G&&t>=G[0]?t+G[1]-G[0]:t; },      // long-form time to the small copy's time and back: the line plays first and is left out of its own place
+    A=()=>toV(+$("#cA").value||c.range[0]), B=()=>toV(+$("#cB").value||c.range[1]); let stop=0, hop=false;
   if(vid){ vid.addEventListener("loadedmetadata",()=>{ vid.currentTime=Math.max(0,A()); });
     vid.addEventListener("timeupdate",()=>{ if(hop&&vid.currentTime>=pre-0.04){ hop=false; vid.currentTime=Math.max(0,A()); }      // the opening line has played: on to the clip's own start
-      if(stop&&!hop&&vid.currentTime>=stop){ vid.pause(); stop=0; } if(trim&&vid.currentTime>=pre) trim.now(vid.currentTime-pre+P.from); }); }
+      if(stop&&!hop&&vid.currentTime>=stop){ vid.pause(); stop=0; } if(trim&&vid.currentTime>=pre) trim.now(toT(vid.currentTime)); }); }
   if(vid) vid.defaultPlaybackRate=vid.playbackRate=CSPEED;
   $("#pane").querySelectorAll("[data-rate]").forEach(b=>b.onclick=()=>{ CSPEED=+b.dataset.rate; if(vid) vid.defaultPlaybackRate=vid.playbackRate=CSPEED; $("#pane").querySelectorAll("[data-rate]").forEach(x=>x.classList.toggle("on",x===b)); });
   $("#pane").querySelectorAll("[data-play]").forEach(b=>b.onclick=()=>{ if(!vid) return; const k=b.dataset.play, a=Math.max(0,A()), e=B();
     hop=pre>0&&k!=="end"; vid.currentTime=k==="end"?Math.max(a,e-3):hop?0:a; stop=k==="start"?Math.min(e,a+3):e; vid.play().catch(()=>{}); });
   const T=trimOf(c), dirty=()=>{ const s=$("#cSave"), a=+$("#cA").value, b=+$("#cB").value; if(s) s.disabled=a===c.range[0]&&b===c.range[1]; if($("#cLen")&&b>a) $("#cLen").textContent=(b-a).toFixed(1)+" seconds"; };
-  const trim=trimWire(c,(VW[v.id]||{}).words,T,dirty,t=>{ if(!vid||t<P.from||t>(P.to||1e9)) return; stop=0; hop=false; vid.currentTime=Math.max(0,t-P.from+pre); vid.play().catch(()=>{}); });
+  const trim=trimWire(c,(VW[v.id]||{}).words,T,dirty,t=>{ if(!vid||t<P.from||t>(P.to||1e9)) return; stop=0; hop=false; vid.currentTime=G&&t>=G[0]&&t<G[1]?Math.max(0,t-G[0]):Math.max(0,toV(t)); vid.play().catch(()=>{}); });
   const typed=()=>{ const a=+$("#cA").value, b=+$("#cB").value; if(a>=0) T.a=a; if(b>0) T.b=b; if(trim) trim.typed(); dirty(); };
   $("#cA").oninput=$("#cB").oninput=typed; dirty();
   $("#pane").querySelectorAll("[data-nudge]").forEach(b=>b.onclick=()=>{ const i=$("#"+b.dataset.nudge); i.value=Math.max(0,+(+i.value+ +b.dataset.by).toFixed(2)); typed(); });
@@ -1156,7 +1158,7 @@ function pullHtml(c,L,dur){ const x1=((L.range[0]+L.range[1])/2/dur*100).toFixed
   return `<i class="pull" style="left:${(L.range[0]/dur*100).toFixed(2)}%;width:${((L.range[1]-L.range[0])/dur*100).toFixed(2)}%"></i><svg class="arc" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><path d="M${x1} 24 C${x1} 0 ${x0} 0 ${x0} 19" vector-effect="non-scaling-stroke"/></svg><b class="tip" style="left:${x0}%"></b>`; }
 function leadHtml(v,c,Ls,L,locked){ if(!Ls.length) return ""; const B=briefOf(v), old=(gradeOf(c)||{}).opening;
   const ctx=x=>`<span class="ctx">Said at ${clock(x.range[0])}: ${esc(x.before||"")} <b>${esc(x.text)}</b> ${esc(x.after||"")}</span>`;
-  const why=x=>`<span class="ctx">${esc(x.note||"")}${x.inside?" It is heard again at its own place in the clip.":""}</span>${x.warn?`<span class="ctx">${esc(x.research||"")}${(x.src||[]).length?" Sources: "+x.src.map(t=>t.url?`<a class="src" href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.title||t.url)}</a>`:`<a class="src">${esc(t.title||"")}</a>`).join(", "):""}</span>`:""}`;
+  const why=x=>`<span class="ctx">${esc(x.note||"")}${x.inside?" It is cut out of its own place in the clip, so it is heard once.":""}</span>${x.warn?`<span class="ctx">${esc(x.research||"")}${(x.src||[]).length?" Sources: "+x.src.map(t=>t.url?`<a class="src" href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.title||t.url)}</a>`:`<a class="src">${esc(t.title||"")}</a>`).join(", "):""}</span>`:""}`;
   const tags=x=>`${x.ok?`<span class="tg ok">Agrees with the video</span>${x.warn?`<span class="tg bad">Research warning</span>`:B.found?`<span class="tg ok">Agrees with the research</span>`:""}${old&&x.opening?`<span class="tg">Hook ${old} to ${x.opening}</span>`:""}`:`<span class="tg bad">Blocked</span>`}`;
   return `<div class="lead"><div class="row"><b>Opening line</b><span class="spacer"></span>${L&&!locked?`<button class="link" data-lead="">Remove it</button>`:""}</div>
     ${B.argues?`<div class="brief"><span><em>This video argues</em>${esc(B.argues)}</span>${B.found?`<span><em>Research found</em>${esc(B.found)}</span>`:""}</div>`:""}
@@ -1169,9 +1171,9 @@ function vidWords(v,dur){ const k=v.id; if(VW[k]) return VW[k].words; VW[k]={wor
     if(DEMO&&!ws.length){ const say="Most people think sleep is the first thing to cut. It is not. Your melatonin drops, and everything runs low. So protect your seven hours. Here is how I do it. I stop screens an hour before bed. I keep the room cold and dark. And I wake up at the same time every day.".split(" "); let t=0.4; for(let i=0;t<dur;i++){ const x=say[i%say.length]; ws.push({w:x,s:+t.toFixed(2),e:+(t+0.3).toFixed(2)}); t+=/[.!?]$/.test(x)?0.9:0.36; } }
     VW[k].words=ws.map(x=>({w:x.w,s:+x.s,e:+x.e})); }).catch(()=>{ VW[k].words=[]; }).then(again);
   return null; }
-function trimHtml(c,W,T,locked){ if(!W) return `<div class="trim mu">Loading the words</div>`; if(!W.length) return "";
+function trimHtml(c,W,T,locked,L){ if(!W) return `<div class="trim mu">Loading the words</div>`; if(!W.length) return "";
   let lo=W.findIndex(w=>w.e>Math.min(T.a,c.range[0])-12), hi=-1; W.forEach((w,i)=>{ if(w.s<Math.max(T.b,c.range[1])+12) hi=i; }); if(lo<0||hi<lo) return "";
-  return `${locked?"":`<div class="mu">Drag a marker to move the start or the end. Click a word to play from it.</div>`}<div class="trim${locked?" locked":""}" id="cTrim">${W.slice(lo,hi+1).map((w,k)=>`<span class="tw" data-i="${lo+k}">${esc(w.w)}</span>`).join(" ")}<button class="hd a" id="hA" role="slider" aria-label="Start of the clip. The arrow keys move it one word."></button><button class="hd b" id="hB" role="slider" aria-label="End of the clip. The arrow keys move it one word."></button></div>`; }
+  return `${locked?"":`<div class="mu">Drag a marker to move the start or the end. Click a word to play from it.${L&&L.range[0]>=c.range[0]-0.05&&L.range[1]<=c.range[1]+0.05?" The crossed-out words are the opening line: they play first and are cut from here.":""}</div>`}<div class="trim${locked?" locked":""}" id="cTrim">${W.slice(lo,hi+1).map((w,k)=>`<span class="tw${L&&w.s>=L.range[0]-0.01&&(w.s+w.e)/2<=L.range[1]?" moved":""}" data-i="${lo+k}">${esc(w.w)}</span>`).join(" ")}<button class="hd a" id="hA" role="slider" aria-label="Start of the clip. The arrow keys move it one word."></button><button class="hd b" id="hB" role="slider" aria-label="End of the clip. The arrow keys move it one word."></button></div>`; }
 function trimWire(c,W,T,dirty,play){ const box=$("#cTrim"); if(!box||!W||!W.length) return null;
   const sp=[...box.querySelectorAll(".tw")], lo=+sp[0].dataset.i, hi=lo+sp.length-1, hA=$("#hA"), hB=$("#hB"), locked=box.classList.contains("locked"); let iA=lo, iB=hi, was=null; const mid=(x,a,b)=>Math.max(a,Math.min(b,x));
   const fromT=()=>{ let a=W.findIndex(w=>w.s>=T.a-0.01), b=-1; W.forEach((w,i)=>{ if((w.s+w.e)/2<=T.b) b=i; }); iA=mid(a<0?hi:a,lo,hi); iB=mid(b,iA,hi); };
