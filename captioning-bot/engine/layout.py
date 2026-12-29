@@ -13,8 +13,46 @@ PAUSE = 0.55          # seconds of silence that always starts a new page
 HOLD = 0.35           # how long a page stays after its last word when nothing follows straight away
 
 
+# Curse words are starred out on screen for every client (Daniel, 2026-12-28): fuck -> f*ck, shit -> sh**.
+# The saved words keep the real spelling; only what is drawn changes. Longest stems first.
+CURSES = (("motherfuck", "motherf*ck"), ("bullshit", "bullsh**"), ("asshole", "a**hole"), ("bastard", "b*stard"),
+          ("goddamn", "g*ddamn"), ("bitch", "b*tch"), ("pussy", "p***y"), ("fuck", "f*ck"), ("shit", "sh**"),
+          ("cunt", "c*nt"), ("dick", "d*ck"), ("cock", "c*ck"), ("piss", "p*ss"))
+WHOLE_CURSES = {"ass": "a**", "asses": "a**es", "badass": "bada**", "dumbass": "dumba**", "jackass": "jacka**",
+                "smartass": "smarta**", "kickass": "kicka**"}
+NOT_CURSES = re.compile(r"^(dick(ens|inson|son|erson|ey|ie)|cock(pit|tail|tails|pits|roach|roaches|atoo|er|ney|erel)|"
+                        r"(pea|wood|game|shuttle|wea?ther|han|hitch|bab)cock.*|pussy(cat|foot|willow).*|scunthorpe)$", re.I)
+_LETTERS = re.compile(r"[A-Za-z']+")
+
+
+def censor(text):
+    """Star out a curse word, keeping the capitals and any punctuation around it."""
+    def fix(m):
+        word = m.group(0)
+        low = word.lower().replace("'", "")
+        if "'" in word and low not in WHOLE_CURSES:      # keep endings like fuckin' working
+            low = word.lower()
+        if NOT_CURSES.match(low) or word == "Dick":      # the name, as whisper writes it
+            return word
+        new = WHOLE_CURSES.get(low)
+        if new is None:
+            new = word.lower()
+            for stem, starred in CURSES:
+                new = new.replace(stem, starred)
+            if new == word.lower():
+                return word
+        elif "'" in word:
+            return word
+        if len(new) != len(word):
+            return new.upper() if word.isupper() else new
+        return "".join(c if c == "*" else (o if o.lower() == c else c) for c, o in zip(new, word))
+    return _LETTERS.sub(fix, text)
+
+
 def style_word(text, look):
     """Apply the look's casing and punctuation choice to one word."""
+    if look.get("censor") is not False:
+        text = censor(text)
     if look.get("punctuation") == "hide":
         text = re.sub(r"[.,;:!?\"“”]+$", "", text)
         text = re.sub(r"^[\"“”]+", "", text)
