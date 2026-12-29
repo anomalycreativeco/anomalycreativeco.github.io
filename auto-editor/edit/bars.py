@@ -11,6 +11,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 W, H = 1080, 1920
 WIN_H = 732                      # the footage band
+SQ_H = 1080                      # Black Bars Square: the band is a square, so faces are bigger and the bars thinner
 TOP = (H - WIN_H) // 2           # 594
 GAP = 30                         # from the title's last baseline to the footage
 SIZE = 74                        # title size at 1080 wide
@@ -43,13 +44,21 @@ def face(style, size):
     _F[key] = f; return f
 
 
-def filter_for(info, focus_x=0.5):
+def band(square=False):
+    """(where the footage band starts, how tall it is)."""
+    h = SQ_H if square else WIN_H
+    return (H - h) // 2, h
+
+
+def filter_for(info, focus_x=0.5, square=False):
     """The FFmpeg chain that puts any source into the band: filled edge to edge, cropped on the speaker, never stretched."""
-    if info['width'] / info['height'] >= W / WIN_H:
-        fit = f'scale=-2:{WIN_H},crop={W}:{WIN_H}:(iw-{W})*{focus_x}:0'
+    top, tall = band(square)
+    if info['width'] / info['height'] >= W / tall:
+        left = f"'{focus_x}'" if isinstance(focus_x, str) else f'(iw-{W})*{focus_x}'   # a string is the speaker's path from follow.py
+        fit = f'scale=-2:{tall},crop={W}:{tall}:{left}:0'
     else:                        # vertical or squarish footage: keep the upper part, where the face is
-        fit = f'scale={W}:-2,crop={W}:{WIN_H}:0:(ih-{WIN_H})*0.28'
-    return f'{fit},pad={W}:{H}:0:{TOP}:0x000000'
+        fit = f'scale={W}:-2,crop={W}:{tall}:0:(ih-{tall})*0.28'
+    return f'{fit},pad={W}:{H}:0:{top}:0x000000'
 
 
 def star(text):
@@ -123,7 +132,7 @@ def title_png(title, path):
     lines, size = lay_out(title); full = bool(title.get('full'))
     lt, bd = face('Light', size), face('Bold', size); space = lt.getlength(' ')
     drop = (len(lines) - 1) * size * LEAD; at = title.get('at') if full else ''
-    base = (FULL_BASE if full else TOP - GAP) - drop          # the first line's baseline
+    base = (FULL_BASE if full else band(title.get('square'))[0] - GAP) - drop          # the first line's baseline
     if at: base = H * float(at) / 100 - drop / 2 + size * .36 # a person moved the Full Screen title: its middle sits this far down the frame, in percent
 
     def draw(fill, off=0):

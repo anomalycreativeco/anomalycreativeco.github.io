@@ -305,7 +305,8 @@ def frame_filter(info, fmt, bg, focus_x=0.5):
         return f'scale={sw}:-2,crop={W}:ih:(iw-{W})/2:0,pad={W}:{H}:0:(oh-ih)/2:{bg}'
     sh = H                    # full edit: 320% of the fit-to-width size, cropped on the speaker
     tall = max(sh, int(W / info["width"] * info["height"] * 3.2) // 2 * 2)   # footage wider than 16:9 still has to fill the frame's height
-    return f'scale=-2:{tall},crop={W}:{sh}:(iw-{W})*{focus_x}:(ih-{sh})/2'
+    left = f"'{focus_x}'" if isinstance(focus_x, str) else f'(iw-{W})*{focus_x}'   # a string is the speaker's path from follow.py
+    return f'scale=-2:{tall},crop={W}:{sh}:{left}:(ih-{sh})/2'
 
 
 def measure(ff, path):
@@ -368,16 +369,25 @@ def render_in(spec_path, tmp):
     jump = float(max(0, int(ranges[0][0]) - 2)); reach = ranges[-1][1] - jump + 2
     for i, (a, b) in enumerate(ranges):
         fc.append(f'[0:v]trim={a - jump:.4f}:{b - jump:.4f},setpts=PTS-STARTPTS[v{i}]')
-        fc.append(f'[0:a]atrim={a - jump:.4f}:{b - jump:.4f},asetpts=PTS-STARTPTS,afade=t=in:d=0.01,afade=t=out:st={max(0, b - a - 0.01):.4f}:d=0.01[a{i}]')
-    fc.append(''.join(f'[v{i}][a{i}]' for i in range(len(ranges))) + f'concat=n={len(ranges)}:v=1:a=1[vc][ac]')
+        fc.append(f'[0:a]atrim={a - jump:.4f}:{b - jump:.4f},asetpts=PTS-STARTPTS,afade=t=in:d=0.01,afade=t=out:st={max(0, b - a - 0.01):.4f}:d=0.01[a    focus = spec.get('focus_x', 0.5)
+    if not info['vertical'] and fmt != 'captioned' and spec.get('follow', True) and 'focus_x' not in spec:
+        import follow as follow_                                # AUTO EDITOR: horizontal footage is cropped on whoever is speaking
+        found = follow_.follow(ff, spec['source'], ranges, W, jump, os.path.dirname(spec.get('words') or ''))
+        if found: focus = found[0]; print(f'following the speaker · {len(found[1])} framings')
     if spec.get('bars') and not spec['bars'].get('full'):       # AUTO EDITOR: Black Bars. The footage sits in a band across the middle, whatever shape it came in
         import bars as bars_
-        framing = bars_.filter_for(info, spec.get('focus_x', 0.5))
+        framing = bars_.filter_for(info, focus, bool(spec['bars'].get('square')))
     elif spec.get('bars'):     # AUTO EDITOR: Full Screen. The footage is framed as usual and the same title sits over it
         import bars as bars_
-        framing = frame_filter(info, fmt, bg, spec.get('focus_x', 0.5))
+        framing = frame_filter(info, fmt, bg, focus)
     else:
-        framing = frame_filter(info, fmt, bg, spec.get('focus_x', 0.5))
+        framing = frame_filter(info, fmt, bg, focus)
+    if isinstance(focus, str):                                  # following the speaker: each piece is framed before it is joined, while it
+        # still carries the video's own times, so the crop moves on the video's own frames and lands on the camera's cuts
+        fc = [x.replace(',setpts=PTS-STARTPTS[v', f',{framing},setpts=PTS-STARTPTS[v') if x.startswith('[0:v]trim') else x for x in fc]
+        fc.append(f'[vc]fps={FPS},setsar=1,format=yuv420p[vf]')
+    else:
+        fc.append(f'[vc]fps={FPS},{framing},setsar=1,format=yuv420p[vf]')e_filter(info, fmt, bg, spec.get('focus_x', 0.5))
     fc.append(f'[vc]fps={FPS},{framing},setsar=1,format=yuv420p[vf]')
     cut = os.path.join(tmp, 'cut.mov')
     run([ff, '-v', 'error', '-y', '-ss', f'{jump:.3f}', '-t', f'{reach:.3f}', '-i', spec['source'], '-filter_complex', ';'.join(fc), '-map', '[vf]', '-map', '[ac]',

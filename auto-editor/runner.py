@@ -67,7 +67,7 @@ from engine import correct, layout, looks, render, transcribe   # noqa: E402
 import brain                       # noqa: E402
 
 shared.sc.APP = "auto-editor"
-VERSION = "3.8.4"
+VERSION = "3.9.0"
 SAFE_WIDTH = 72        # percent of the frame width inside the Instagram Reel safe sides
 CAPTION_BAND = 71.5    # percent down the frame: the middle of the caption band the graphics are laid out around
 PORT = int(os.environ.get("AUTOEDIT_PORT", "8772"))
@@ -144,11 +144,14 @@ HOOK_LOOK, HOOK_PAIRINGS = "fifth-horseman", ("signature", "elegant", "bold", "c
 READY_LOOKS |= {(HOOK_LOOK, v, t) for v in HOOK_PAIRINGS + ("light", "dark") for t in ("basic", "moderate", "premium")}
 BARS_LOOK = "black-bars"            # footage in a band across the middle, black above and below, the title in the top bar
 READY_LOOKS |= {(BARS_LOOK, v, t) for v in HOOK_PAIRINGS + ("light", "dark") for t in ("basic", "moderate", "premium")}
+SQUARE_LOOK = "black-bars-square"   # Black Bars with a square band: the footage is cropped closer, on whoever is speaking
+READY_LOOKS |= {(SQUARE_LOOK, v, t) for v in HOOK_PAIRINGS + ("light", "dark") for t in ("basic", "moderate", "premium")}
+BARRED = (BARS_LOOK, SQUARE_LOOK)
 FULL_LOOK = "full-screen"           # the footage fills the frame and the Black Bars captions are the only thing drawn on it
 READY_LOOKS |= {(FULL_LOOK, v, t) for v in HOOK_PAIRINGS + ("light", "dark") for t in ("basic", "moderate", "premium")}
 
 
-OFFERED = (BARS_LOOK, FULL_LOOK)     # Daniel, Dec 28: only these two looks for now. The others stay built; add them here to offer them again
+OFFERED = (BARS_LOOK, SQUARE_LOOK, FULL_LOOK)     # Daniel, Dec 28: only these two looks for now. The others stay built; add them here to offer them again
 
 
 def title_at(job):
@@ -1090,7 +1093,7 @@ class Runner:
         spec_path = os.path.join(cdir, "spec.json")
         saved = (self.db.get("%s/%s/data/spec" % (JOBS, jid)) or {}) if record else {}
         hooked = fmt == "full" and look[0] == HOOK_LOOK
-        barred = fmt == "full" and look[0] == BARS_LOOK
+        barred = fmt == "full" and look[0] in BARRED
         plain = fmt == "full" and look[0] == FULL_LOOK
         titled = barred or (plain and bool(job.get("showTitle")) and bool(title))      # these draw the light and bold title
         if plain:                                            # no graphics: the footage, its captions and (if asked for) the title are the whole look
@@ -1149,7 +1152,8 @@ class Runner:
                 self.step(jid, "writing" if record else "previewing")
                 bars, usage = brain.write_bar_title(line, mine, ccfg["name"], shared.claude_key(), comments=problems, previous=json.loads(saved["bars"]) if saved.get("bars") else None)
                 cost += self.cost(usage)
-            spec["bars"] = dict(bars, full=True, at=title_at(job)) if plain else {k: v for k, v in bars.items() if k not in ("full", "at")}
+            bars = {k: v for k, v in bars.items() if k not in ("full", "at", "square")}
+            spec["bars"] = dict(bars, full=True, at=title_at(job)) if plain else dict(bars, square=True) if look[0] == SQUARE_LOOK else bars
             check(graphics)
         elif plain:
             graphics = []
@@ -1211,7 +1215,7 @@ class Runner:
         return {"edit": edit_path, "graphics": graphics, "made": made, "cost": cost, "notes": notes, "fmt": fmt, "look": look,
                 "cap": self.clip_words(words, made, a, b), "client": ccfg, "brand": brand}
 
-    def burn(self, jid, ccfg, brand, edit_path, words, breaks, out_path, status, band=False, bars=False, plain=False):
+    def burn(self, jid, ccfg, brand, edit_path, words, breaks, out_path, status, band=False, bars=False, plain=False, square=False):
         """Draw the captions in the client's look, inside the safe sides. Returns (output, look name)."""
         words, breaks = correct.tidy(words or [], breaks or [])
         if not words:
@@ -1221,7 +1225,7 @@ class Runner:
         look["maxWidth"] = min(float(look.get("maxWidth") or SAFE_WIDTH), SAFE_WIDTH)      # captions stay inside the safe sides
         if bars:                                             # Black Bars has its own captions: small, bold, tight, low on the footage
             from edit import bars as bars_look
-            look = looks.merged(dict(bars_look.CAPTIONS, name="Black Bars")); look["waitForTitle"] = False
+            look = looks.merged(dict(bars_look.CAPTIONS, name="Black Bars Square" if square else "Black Bars")); look["waitForTitle"] = False
         elif plain:                                          # Full Screen: the same captions, in the caption band of the whole frame
             from edit import bars as bars_look
             look = looks.merged(dict(bars_look.CAPTIONS, name="Full Screen", position=CAPTION_BAND, positionBars=CAPTION_BAND)); look["waitForTitle"] = False
@@ -1233,7 +1237,8 @@ class Runner:
         BURN_LOCK.acquire()
         found = render.footage_area
         if bars:                                             # the band is known exactly, so dark footage is never mistaken for bar
-            render.footage_area = lambda video, info: (int(bars_look.TOP * info["h"] / bars_look.H), int((bars_look.TOP + bars_look.WIN_H) * info["h"] / bars_look.H))
+            top, tall = bars_look.band(square)
+            render.footage_area = lambda video, info: (int(top * info["h"] / bars_look.H), int((top + tall) * info["h"] / bars_look.H))
         try:
             res = render.burn(edit_path, pages, look, out_path, progress=lambda p, lane=self.lane(): self.step(jid, status, p, force=False, lane=lane),
                               log_path=os.path.join(DATA, "logs", "ffmpeg.log"))
@@ -1312,7 +1317,7 @@ class Runner:
             return
         copies = dict(job.get("copies") or {}, pv=self.hub_copy(jid, "pv", out, pdir))
         self.jset(jid, status=back, todo="", progress=1, copies=copies, cost=round(float(job.get("cost") or 0) + B["cost"], 4),
-                  pv={"key": self.look_key(B["fmt"], B["look"]) + ("/t" if B["fmt"] != "full" or j2.get("showTitle") else "") + ("/b" + ".".join(str(i) for i in bold_marks(j2)) if B["fmt"] == "full" and (B["look"][0] == BARS_LOOK or (B["look"][0] == FULL_LOOK and j2.get("showTitle"))) and bold_marks(j2) else "") + ("/p%s" % title_at(j2) if B["fmt"] == "full" and B["look"][0] == FULL_LOOK and j2.get("showTitle") and title_at(j2) else ""), "at": ST.now_ms(), "seconds": round(B["made"]["duration"], 1)})
+                  pv={"key": self.look_key(B["fmt"], B["look"]) + ("/t" if B["fmt"] != "full" or j2.get("showTitle") else "") + ("/b" + ".".join(str(i) for i in bold_marks(j2)) if B["fmt"] == "full" and (B["look"][0] in BARRED or (B["look"][0] == FULL_LOOK and j2.get("showTitle"))) and bold_marks(j2) else "") + ("/p%s" % title_at(j2) if B["fmt"] == "full" and B["look"][0] == FULL_LOOK and j2.get("showTitle") and title_at(j2) else ""), "at": ST.now_ms(), "seconds": round(B["made"]["duration"], 1)})
         log("preview made for %s" % job.get("name"))
 
     def save_storyboard(self, jid, png):
@@ -1341,7 +1346,7 @@ class Runner:
         fmt, look = self.kind_of(job, brand)
         out_path, name = self.final_path(job, ccfg, fmt)
         old = moved((job.get("output") or {}).get("path"))
-        output, look_name = self.burn(jid, ccfg, brand, edit_path, saved.get("words"), saved.get("breaks"), out_path, "captioning", band=fmt == "full", bars=fmt == "full" and look[0] == BARS_LOOK, plain=fmt == "full" and look[0] == FULL_LOOK)
+        output, look_name = self.burn(jid, ccfg, brand, edit_path, saved.get("words"), saved.get("breaks"), out_path, "captioning", band=fmt == "full", bars=fmt == "full" and look[0] in BARRED, plain=fmt == "full" and look[0] == FULL_LOOK, square=look[0] == SQUARE_LOOK)
         if old and old != out_path and os.path.realpath(old).startswith(os.path.realpath(WORK)) and os.path.exists(old):
             os.remove(old)
         ver = int(job.get("ver") or 0) or 1

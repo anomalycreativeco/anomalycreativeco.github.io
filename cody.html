@@ -225,7 +225,7 @@ details.attic>summary{cursor:pointer;list-style:none} details.attic>summary::aft
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="3.8.4";
+const APP_VERSION="3.9.0";
 const P=new URLSearchParams(location.search);
 const ON_LOCALHOST=location.hostname==="localhost"||location.hostname==="127.0.0.1";
 /* A browser, or the hub's frame, can hold an old copy of this page for a while after a release. So on every load the page
@@ -258,10 +258,12 @@ let ROUTE={view:"home"}, SEL={}, TICK={}, CUR=localStorage.getItem("codyVideo")|
 
 /* The looks on offer. Daniel, Dec 28: only Black Bars and Full Screen for now. The others (Clinical Flat, Explainer, Signal,
    Glass Lab, 3D Science, The Fifth Horseman) are still built on the studio Mac and still drawn below; add them back here to offer them. */
-const LOOKS=[["black-bars","Black Bars"],["full-screen","Full Screen"]];
+const LOOKS=[["black-bars","Black Bars"],["black-bars-square","Black Bars Square"],["full-screen","Full Screen"]];
 const keptLook=k=>LOOKS.some(l=>l[0]===k)?k:"full-screen";      // a clip or client still set to a look that is not offered gets Full Screen
 const FULL_LOOK="full-screen";      // the footage fills the frame with the Black Bars title and captions on it; no variants and no tiers
 const BARS_LOOK="black-bars";       // footage in a band, black above and below, the title in the top bar; no variants and no tiers
+const SQUARE_LOOK="black-bars-square";   // Black Bars with a square band: cropped closer, on whoever is speaking
+const isBars=k=>k===BARS_LOOK||k===SQUARE_LOOK;
 const HOOK_LOOK="fifth-horseman";   // hook text over the opening seconds; its "variant" is a type pairing and it has no tiers
 const variantsOf=look=>look===HOOK_LOOK?[["signature","Signature"],["elegant","Elegant"],["bold","Bold"],["clean","Clean"]]:[["light","Light"],["dark","Dark"]];
 const TIERS=[["basic","Basic"],["moderate","Moderate"],["premium","Premium"]];
@@ -328,7 +330,7 @@ function demoApi(){
   put(BRANDS_COL+"/demo-clinic",{accent:"#2A9D8F",warning:"#E76F51",title2:"#2A9D8F",favor:"One named topic, one mechanism, one fix",avoid:"Business and mindset talk",hooks:"Open on the mistake, then name the fix."});
   put(BRANDS_COL+"/demo-builder",{accent:"#C9A24A",warning:"#D0631E",title2:"#C9A24A",titleOn:true,defaultFormat:"captioned"});
   put("autoEditSettings/rules",{hooks:"The first line names the topic. No greetings."});
-  put(RUNNER_DOC,{at:t,version:"3.1.0",state:"idle",mode:"demo",mac:"Studio M3 (pretend)",connections:{claude:true,frameio:true,slack:true,hub:true},looks:["clinical-flat","glass-lab","3d-science","signal","explainer"].flatMap(l=>["light","dark"].flatMap(v=>["basic","moderate","premium"].map(t=>l+"/"+v+"/"+t))).concat(["signature","elegant","bold","clean"].flatMap(v=>["basic","moderate","premium"].map(t=>"fifth-horseman/"+v+"/"+t))).concat(["light","dark"].flatMap(v=>["basic","moderate","premium"].map(t=>"black-bars/"+v+"/"+t))).concat(["light","dark"].flatMap(v=>["basic","moderate","premium"].map(t=>"full-screen/"+v+"/"+t))),fonts:["Inter Tight Bold","Avenir Next Heavy","Futura Bold"]});
+  put(RUNNER_DOC,{at:t,version:"3.1.0",state:"idle",mode:"demo",mac:"Studio M3 (pretend)",connections:{claude:true,frameio:true,slack:true,hub:true},looks:["clinical-flat","glass-lab","3d-science","signal","explainer"].flatMap(l=>["light","dark"].flatMap(v=>["basic","moderate","premium"].map(t=>l+"/"+v+"/"+t))).concat(["signature","elegant","bold","clean"].flatMap(v=>["basic","moderate","premium"].map(t=>"fifth-horseman/"+v+"/"+t))).concat(["light","dark"].flatMap(v=>["basic","moderate","premium"].map(t=>"black-bars/"+v+"/"+t))).concat(["light","dark"].flatMap(v=>["basic","moderate","premium"].map(t=>"black-bars-square/"+v+"/"+t))).concat(["light","dark"].flatMap(v=>["basic","moderate","premium"].map(t=>"full-screen/"+v+"/"+t))),fonts:["Inter Tight Bold","Avenir Next Heavy","Futura Bold"]});
   const req={format:"full",clips:6,minLength:40,maxLength:65,look:"clinical-flat",variant:"light",tier:"basic"};
   const vid=(id,client,name,status,more)=>put(JOBS_COL+"/"+id,{kind:"video",client,name,status,progress:1,by:"demo@anomalycreativestudio.com",createdAt:t-3*day,request:req,source:{kind:"frameio"},...more});
   const clip=(id,client,video,n,title,status,more)=>{ const one=title.join(" ");
@@ -515,6 +517,7 @@ const SCHEMES = {
   '3d-science': { draw: science }, 'signal': { draw: signal }, 'explainer': { draw: explainer },   // these draw themselves
   'fifth-horseman': { draw: horseman },   // hook text; its "tier" is the type pairing
   'black-bars': { draw: blackbars },      // one layout: no tiers, no light or dark
+  'black-bars-square': { draw: (ctx, tier, time, b) => blackbars(ctx, tier, time, b, true) },   // the same, with a square band
   'full-screen': { draw: fullscreen },    // one layout: the footage and its captions
 };
 function draw(ctx, lookId, tier, time, b) {
@@ -749,16 +752,19 @@ function bar(ctx, s, F, t, a, b, bg, fg, al) {   // label bar: clip-wipes in fro
   ctx.save(); ctx.globalAlpha = al; ctx.beginPath(); ctx.rect(180 - w / 2, 277, w * easeOut(pr(t, a, .28)), 32); ctx.clip(); ctx.fillStyle = bg; ctx.fillRect(180 - w / 2, 277, w, 32); ctx.fillStyle = fg; ctx.fillText(s, 180, 294); ctx.restore();
 }
 /* Black Bars: the footage in a band across the middle, black above and below, the title in the top bar for the whole clip. */
-function blackbars(ctx, tier, time, b) {
-  const W = 360, H = 640, TOP = 198, WH = 244, HEL = '"Helvetica Neue",Inter,Arial,sans-serif', t = time % 6;
+function blackbars(ctx, tier, time, b, square) {
+  const W = 360, H = 640, TOP = square ? 140 : 198, WH = square ? 360 : 244, HEL = '"Helvetica Neue",Inter,Arial,sans-serif', t = time % 6;
   ctx.save(); ctx.clearRect(0, 0, W, H); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
   ctx.beginPath(); ctx.rect(0, TOP, W, WH); ctx.clip();
+  ctx.save(); if (square) { ctx.translate(W / 2, TOP); ctx.scale(WH / 244, WH / 244); ctx.translate(-W / 2, -TOP); }   // the square band shows the speaker closer
+  { const WH = 244;
   const g = ctx.createLinearGradient(0, TOP, W, TOP + WH); g.addColorStop(0, '#2A211C'); g.addColorStop(.5, '#3B2E27'); g.addColorStop(1, '#1B1614'); ctx.fillStyle = g; ctx.fillRect(0, TOP, W, WH);
   ctx.fillStyle = '#B98A5E'; ctx.fillRect(0, TOP + WH - 38, W, 38);                                   // the desk
   const bob = Math.sin(time * 1.6) * 1.2, cx = W / 2 + 6;
   ctx.fillStyle = '#16151A'; ctx.beginPath(); ctx.moveTo(cx - 78, TOP + WH - 30); ctx.quadraticCurveTo(cx - 76, TOP + 128, cx - 22, TOP + 118 + bob); ctx.lineTo(cx + 22, TOP + 118 + bob); ctx.quadraticCurveTo(cx + 76, TOP + 128, cx + 78, TOP + WH - 30); ctx.fill();
   ctx.fillStyle = '#C9A183'; ctx.beginPath(); ctx.ellipse(cx, TOP + 92 + bob, 24, 29, 0, 0, 7); ctx.fill();
   ctx.fillStyle = '#16151A'; ctx.beginPath(); ctx.ellipse(cx, TOP + 74 + bob, 26, 16, 0, Math.PI, 0); ctx.fill(); ctx.fillRect(cx - 30, TOP + 72 + bob, 46, 5);   // cap
+  } ctx.restore();
   const caps = ['so that we', 'can train', 'without pain'], cap = caps[Math.floor(t / 2) % 3];
   ctx.font = `700 18px ${HEL}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 5; ctx.shadowOffsetY = 1; ctx.fillStyle = '#FFF'; ctx.fillText(cap, W / 2, TOP + WH * .87);
   ctx.restore(); ctx.save(); ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#FFF';
@@ -1205,7 +1211,7 @@ const gText=g=>g[gKey(g)]||(g.items||[]).map(i=>["chips","count"].includes(g.typ
 function draftOf(c){ const b=brandOf(c.client), r=c.request||{};
   return DR[c.id]||(DR[c.id]={format:r.format||(c.format&&c.ver?c.format:"")||b.defaultFormat||"full",look:keptLook(r.look||b.look),variant:r.variant||b.variant,tier:r.tier||b.tier,amt:r.graphics||"",title:titleOf(c),showTitle:!!c.showTitle,bold:(r.bold||[]).slice(),titleAt:r.titleAt||""}); }
 const wordsOfD=d=>d.title.trim().split(/\s+/).filter(Boolean).slice(0,10);
-const titledD=d=>d.format==="full"&&(d.look===BARS_LOOK||(d.look===FULL_LOOK&&d.showTitle));   // the looks whose title mixes light and bold words
+const titledD=d=>d.format==="full"&&(isBars(d.look)||(d.look===FULL_LOOK&&d.showTitle));   // the looks whose title mixes light and bold words
 const boldOfD=d=>titledD(d)?[...new Set(d.bold||[])].filter(i=>i<wordsOfD(d).length).sort((a,b)=>a-b):[];
 const boldChips=d=>wordsOfD(d).map((w,i)=>`<button type="button" class="btn sm" data-bw="${i}" aria-pressed="${(d.bold||[]).includes(i)}" style="font-weight:${(d.bold||[]).includes(i)?800:300}">${esc(w)}</button>`).join("");
 const AT_MIN=15, AT_MAX=80, AT_REC=63;   // how far down the frame the Full Screen title may sit, in percent; the recommended place is about 63
@@ -1213,7 +1219,7 @@ const atOfD=d=>d.format==="full"&&d.look===FULL_LOOK&&d.showTitle&&+d.titleAt?Ma
 const atWord=a=>a?a+"% down the frame":"Recommended";
 const builtD=d=>d.format!=="full"||canBuild(d.look,d.variant,d.tier);
 const keyOfD=d=>(d.format!=="full"?"captioned":"full/"+[d.look,d.variant,d.tier].join("/"))+(d.format!=="full"||d.showTitle?"/t":"")+(boldOfD(d).length?"/b"+boldOfD(d).join("."):"")+(atOfD(d)?"/p"+atOfD(d):"");
-const lookOfD=d=>d.format!=="full"?"Title and captions":d.look===BARS_LOOK||d.look===FULL_LOOK?lookName(d.look):d.look===HOOK_LOOK?lookName(d.look)+" · "+(variantsOf(d.look).find(o=>o[0]===d.variant)||variantsOf(d.look)[0])[1]:lookName(d.look)+(d.look==="clinical-flat"?" · "+(d.variant==="dark"?"Dark":"Light"):"")+" · "+(TIERS.find(t=>t[0]===d.tier)||TIERS[0])[1];
+const lookOfD=d=>d.format!=="full"?"Title and captions":isBars(d.look)||d.look===FULL_LOOK?lookName(d.look):d.look===HOOK_LOOK?lookName(d.look)+" · "+(variantsOf(d.look).find(o=>o[0]===d.variant)||variantsOf(d.look)[0])[1]:lookName(d.look)+(d.look==="clinical-flat"?" · "+(d.variant==="dark"?"Dark":"Light"):"")+" · "+(TIERS.find(t=>t[0]===d.tier)||TIERS[0])[1];
 const fieldsOfD=(c,d)=>({request:{...(c.request||{}),format:d.format,look:d.look,variant:d.variant,tier:d.tier,graphics:d.amt,bold:boldOfD(d),titleAt:atOfD(d)},title:two(d.title.trim().split(/\s+/).slice(0,10).join(" ")||titleOf(c)),showTitle:d.format!=="full"||d.showTitle});
 const editLive=list=>list.filter(x=>!isShort(x)&&!["suggested","skipped"].includes(x.status)&&!(x.status==="queued"&&x.todo==="pick")&&!(x.status==="failed"&&x.failedAt==="pick"));
 const canRender=x=>["picked","edit-check","failed"].includes(x.status);
@@ -1241,13 +1247,13 @@ function editHtml(v,list,c){
     insp=`<div class="ph">Edit this clip</div><div class="pb" data-clip="${c.id}">
       ${d.format==="full"?`<label class="fl"><span class="lb">Look</span><select class="in" id="eLook">${LOOKS.map(l=>`<option value="${l[0]}"${l[0]===d.look?" selected":""}>${l[1]}${canBuild(l[0],d.variant,"basic")?"":" · not built yet"}</option>`).join("")}</select></label>
       ${ticked.filter(x=>x.id!==c.id).length?`<span class="mu">The look you pick is set on this clip and on every ticked clip.</span>`:""}
-      ${d.look===BARS_LOOK||d.look===FULL_LOOK?"":`<div class="grid2"><label class="fl"><span class="lb">${d.look===HOOK_LOOK?"Type pairing":"Light or dark"}</span><select class="in" id="eVar"${d.look==="clinical-flat"||d.look===HOOK_LOOK?"":" disabled"}>${variantsOf(d.look).map(o=>`<option value="${o[0]}"${o[0]===d.variant?" selected":""}>${o[1]}</option>`).join("")}</select></label><label class="fl"><span class="lb">3D graphics tier</span><select class="in" id="eTier"${d.look===HOOK_LOOK||d.look===BARS_LOOK||d.look===FULL_LOOK?" disabled":""}>${TIERS.map(t=>`<option value="${t[0]}"${t[0]===d.tier?" selected":""}>${t[1]}</option>`).join("")}</select></label></div>
+      ${isBars(d.look)||d.look===FULL_LOOK?"":`<div class="grid2"><label class="fl"><span class="lb">${d.look===HOOK_LOOK?"Type pairing":"Light or dark"}</span><select class="in" id="eVar"${d.look==="clinical-flat"||d.look===HOOK_LOOK?"":" disabled"}>${variantsOf(d.look).map(o=>`<option value="${o[0]}"${o[0]===d.variant?" selected":""}>${o[1]}</option>`).join("")}</select></label><label class="fl"><span class="lb">3D graphics tier</span><select class="in" id="eTier"${d.look===HOOK_LOOK||isBars(d.look)||d.look===FULL_LOOK?" disabled":""}>${TIERS.map(t=>`<option value="${t[0]}"${t[0]===d.tier?" selected":""}>${t[1]}</option>`).join("")}</select></label></div>
       <label class="fl"><span class="lb">Graphics</span><select class="in" id="eAmt">${[["","Usual amount"],["5 or fewer","Only a few"],["as many as fit","As many as fit"]].map(o=>`<option value="${o[0]}"${o[0]===d.amt?" selected":""}>${o[1]}</option>`).join("")}</select></label>`}
       ${c.suggest&&c.suggest!==d.look&&LOOKS.some(l=>l[0]===c.suggest)?`<span class="tip">${esc(lookName(c.suggest))} would suit this clip${c.suggestWhy?", "+esc(c.suggestWhy):""}</span>`:""}
       ${builtD(d)?"":`<div class="msg err">${esc(lookOfD(d))} is not built on the studio Mac yet. The example shows what it will look like.</div>`}`:`<div class="mu">${esc(clientOf(c.client).name)} is set to caption clips: the clip sits between black bars, with the title on top and captions underneath. Change that in Client settings.</div>`}
       <label class="fl"><span class="lb">Title</span>${opts.length>1?`<select class="in" id="eTitleSel"><option value="">Pick one of the suggested titles</option>${opts.map(t=>`<option${t===d.title?" selected":""}>${esc(t)}</option>`).join("")}</select>`:""}<input class="in" id="eTitle" value="${esc(d.title)}" aria-label="Title, 10 words or fewer"></label>
       ${titledD(d)?`<div class="fl"><span class="lb">Bold words</span><div class="row" id="eBold" style="flex-wrap:wrap;gap:6px">${boldChips(d)}</div><span class="mu">Click a word to make it bold. With none picked, Cody chooses the bold phrase.</span></div>`:""}
-      <label class="check"><input type="checkbox" id="eShow"${d.format!=="full"||d.showTitle||d.look===BARS_LOOK?" checked":""}${d.format!=="full"||d.look===BARS_LOOK?" disabled":""}>Show the title on screen</label>
+      <label class="check"><input type="checkbox" id="eShow"${d.format!=="full"||d.showTitle||isBars(d.look)?" checked":""}${d.format!=="full"||isBars(d.look)?" disabled":""}>Show the title on screen</label>
       ${d.format==="full"&&d.look===FULL_LOOK&&d.showTitle?`<label class="fl"><span class="lb">Title position</span><input type="range" id="eAt" min="${AT_MIN}" max="${AT_MAX}" step="1" value="${atOfD(d)||AT_REC}" aria-label="Title position, percent down the frame" style="width:100%"><span class="row" style="justify-content:space-between;gap:8px"><b id="eAtWord">${atWord(atOfD(d))}</b><button type="button" class="btn sm" id="eAtRec"${atOfD(d)?"":" disabled"}>Back to recommended</button></span><span class="mu">Drag to move the title up or down. Recommended sits on the chest, clear of the face.</span></label>`:""}
       <div class="row"><button class="btn grow" id="ePv"${builtD(d)&&["picked","edit-check"].includes(c.status)?"":" disabled"}>Make a preview of this clip</button></div>
       ${c.pv&&c.pv.error?`<div class="msg err">The preview could not be made: ${esc(c.pv.error)}</div>`:""}
@@ -1412,7 +1418,7 @@ function clientsHtml(){
 }
 /* the usual look at each tier: Tyler's animated previews in this client's colors, or his example clips where a look has none */
 function looksRow(b){ if(b.look===FULL_LOOK) return `<div class="looksrow"><figure>${lookCanvas(b.look,b.variant,"basic",b)}<figcaption>One layout</figcaption></figure></div><span class="mu">Always white. The title and captions do not use the client's colors or fonts.</span>`;
-  if(b.look===BARS_LOOK) return `<div class="looksrow"><figure>${lookCanvas(b.look,b.variant,"basic",b)}<figcaption>One layout</figcaption></figure></div><span class="mu">Always white on black. The title and captions do not use the client's colors or fonts.</span>`;
+  if(isBars(b.look)) return `<div class="looksrow"><figure>${lookCanvas(b.look,b.variant,"basic",b)}<figcaption>One layout</figcaption></figure></div><span class="mu">Always white on black. The title and captions do not use the client's colors or fonts.</span>`;
   if(b.look===HOOK_LOOK) return `<div class="looksrow">${variantsOf(b.look).map(o=>`<figure>${lookCanvas(b.look,b.variant,o[0],b)}<figcaption>${o[1]}</figcaption></figure>`).join("")}</div>`;
   return `<div class="looksrow">${TIERS.map(t=>`<figure>${hasAnim(b.look,b.variant)?lookCanvas(b.look,b.variant,t[0],b):`<video class="stylepv" src="${esc(exampleOf(b.look,b.variant,t[0]))}" muted loop autoplay playsinline preload="metadata"></video>`}<figcaption>${t[1]}${canBuild(b.look,b.variant,t[0])?"":" · not built yet"}</figcaption></figure>`).join("")}</div><span class="mu">${hasAnim(b.look,b.variant)?"Drawn in this client's colors and font. They follow the color boxes above as you change them.":"An example in sample colors. This look has no preview in the client's own colors yet."}</span>`; }
 function clientsWire(){

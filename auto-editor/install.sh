@@ -44,6 +44,17 @@ if [[ ! -x "$APP/auto-editor/bin/matte" || "$HERE/edit/matte.swift" -nt "$APP/au
   fi
 fi
 
+# The face finder, so a vertical crop of a podcast stays on whoever is speaking. Optional: without it the crop sits on the middle.
+if [[ ! -x "$APP/auto-editor/bin/faces" || "$HERE/edit/faces.swift" -nt "$APP/auto-editor/bin/faces" ]] && command -v swiftc >/dev/null; then
+  mkdir -p "$APP/auto-editor/bin"
+  if ! swiftc -O "$HERE/edit/faces.swift" -o "$APP/auto-editor/bin/faces" 2>/dev/null; then
+    WORK=$(mktemp -d); : > "$WORK/empty.modulemap"
+    print -r -- '{ "version": 0, "roots": [ { "name": "/Library/Developer/CommandLineTools/usr/include/swift", "type": "directory", "contents": [ { "name": "module.modulemap", "type": "file", "external-contents": "'"$WORK"'/empty.modulemap" } ] } ] }' > "$WORK/overlay.yaml"
+    swiftc -O -vfsoverlay "$WORK/overlay.yaml" "$HERE/edit/faces.swift" -o "$APP/auto-editor/bin/faces" 2>/dev/null || echo "   (the face finder could not be built; clips are framed on the middle)"
+    rm -rf "$WORK"
+  fi
+fi
+
 echo "4/4 Start at login"
 PLIST="$HOME/Library/LaunchAgents/com.anomaly.auto-editor.plist"
 # Start the runner with the real Python program, not the /usr/bin/python3 stand-in: macOS decides what a background
