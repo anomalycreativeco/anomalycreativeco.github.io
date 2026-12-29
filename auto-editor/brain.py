@@ -193,6 +193,192 @@ def pick_moments(words, request, client_name, api_key):
     return out, usage
 
 
+# ---------------------------------------------------------------- 1b. a stronger opening line
+# One whole sentence from elsewhere in the video, played before the clip. Three separate steps, so the one that
+# likes a line is never the one that clears it: propose (an editor), check (a sceptic who reads only the words),
+# and for clients marked for it, research (what published sources say about the topic).
+OPEN_SYSTEM = """You are a short-form video editor. Clips were already picked from a long talking-head video. For each clip, decide whether one whole sentence from somewhere else in the video, or from later in the same clip, would open the clip better than the clip's own first sentence. That sentence would be played first, exactly as it was spoken, and then the clip plays from its normal start.
+
+- Most clips need nothing. Propose a line only when it is clearly a stronger first line than the one the clip has: it would stop a stranger from scrolling, and the clip then delivers what the line promises.
+- The line must be the speaker's own claim, said in earnest, about the same point this clip makes. Never a claim the speaker goes on to reject, a myth they are about to correct, someone else's view, a joke, or a question they answer the other way.
+- It must make full sense on its own: nothing that leans on a sentence left behind ("it", "that", "this", "they", "which is why").
+- One whole sentence, about 1.5 to 8 seconds long. Never a greeting or credentials, and never a sentence that starts on a filler ("Uh", "Um", "So, like"). Never the clip's own first sentence.
+- At most two proposals per clip, the better one first. Returning no proposals for a clip is the normal answer.
+- "opening": grade the proposed line from 1 to 10 as a first line, the way a working editor would: would it stop a stranger from scrolling. A solid opening is a 7 or an 8; keep 9 and 10 for the standout. The clip's own opening grade is given for comparison.
+- "why": one plain sentence on why it opens this clip better."""
+
+OPEN_SCHEMA = {
+    "type": "object",
+    "properties": {"lines": {"type": "array", "items": {
+        "type": "object",
+        "properties": {"clip": {"type": "integer"}, "sentence": {"type": "integer"}, "opening": {"type": "integer"}, "why": {"type": "string"}},
+        "required": ["clip", "sentence", "opening", "why"], "additionalProperties": False}}},
+    "required": ["lines"], "additionalProperties": False,
+}
+
+CHECK_SYSTEM = """You are the accuracy checker for a video studio. An editor wants to move one sentence to the front of a short clip, as its opening line. Moving a sentence can change what it seems to mean. Your job is to stop any moved line that would mislead a viewer about what the speaker believes or recommends.
+
+You judge only the words. How confidently, loudly or emphatically something was said is not evidence of anything, and a line being catchy is not a reason to pass it.
+
+You get the whole transcript as numbered sentences, the clips, and the proposed lines.
+
+First write "argues": in two or three plain sentences, what this video as a whole argues, including its main recommendations.
+
+Then for each proposed line, read the sentences just before and just after it in the transcript, and the clip it would open, and give:
+- claims: what the line states when it is heard alone, first, by someone who has seen nothing else. One plain sentence.
+- verdict, the first of these that applies:
+  "setup": the speaker says it in order to knock it down, or is voicing a myth, a critic, a patient, a common belief or their own past belief, or it is sarcasm or a joke, or it is a question they answer the other way.
+  "contradicts": heard alone, it says something the video or this clip argues against.
+  "dangling": it leans on words left behind (it, that, this, they, a missing subject, "which is why"), so alone it is unclear or points at the wrong thing.
+  "qualifier": a nearby sentence limits it (a dose, a time span, "for some people", "under supervision", "in this study", "in mice"), so alone it reads as a broader promise than the speaker made.
+  "agrees": none of the above. The speaker means it, it matches what the video argues and what this clip goes on to say, and it means the same alone as it did in place.
+- note: one or two plain sentences for the editor saying why, written about the speaker, with no jargon.
+
+When you are unsure, do not answer "agrees"."""
+
+CHECK_SCHEMA = {
+    "type": "object",
+    "properties": {"argues": {"type": "string"}, "lines": {"type": "array", "items": {
+        "type": "object",
+        "properties": {"id": {"type": "integer"}, "claims": {"type": "string"},
+                       "verdict": {"type": "string", "enum": ["setup", "contradicts", "dangling", "qualifier", "agrees"]}, "note": {"type": "string"}},
+        "required": ["id", "claims", "verdict", "note"], "additionalProperties": False}}},
+    "required": ["argues", "lines"], "additionalProperties": False,
+}
+
+RESEARCH_SYSTEM = """You are a research assistant for a video studio that makes short clips for health and life sciences clients. You are given what a video argues and a few sentences from it that an editor wants to use as opening lines. Search the web for what published, reputable sources say about the topic: clinical guidelines, regulators, systematic reviews, major medical centers. Prefer those over news, blogs and anyone selling a product.
+
+Then write a short plain-language note of what you found: where the evidence backs the video, and any limits a careful clinician would attach (who it applies to, dose, duration, how strong the evidence is). Name the source for each point. Do not judge the speaker. If the sources you found do not cover a point, say so."""
+
+RESEARCH_JUDGE = """You are checking opening lines for short health and life sciences clips against research notes. Each line will be heard alone, first, by a stranger.
+
+"found": two short plain sentences on what the sources say about this video's topic, for an editor to read at a glance. Do not mention the lines, the notes or the search in it. If the topic has no health or science claim to check, say only that.
+For each line, "warn" is true only when the notes give a specific reason that the line, heard alone, would mislead: the sources contradict it, or they attach a limit (who, dose, duration, strength of evidence) that the line drops. If the notes do not cover the line, or they support it, warn is false. "note" is one or two plain sentences for the editor saying what the sources say; "" when warn is false."""
+
+RESEARCH_SCHEMA = {
+    "type": "object",
+    "properties": {"found": {"type": "string"}, "lines": {"type": "array", "items": {
+        "type": "object", "properties": {"id": {"type": "integer"}, "warn": {"type": "boolean"}, "note": {"type": "string"}},
+        "required": ["id", "warn", "note"], "additionalProperties": False}}},
+    "required": ["found", "lines"], "additionalProperties": False,
+}
+GAIN, LEAD_SHORTEST, LEAD_LONGEST = 2, 1.2, 9.0           # a line is put in place only when it lifts the opening grade by GAIN or more; shorter or longer sentences are never moved
+BLOCKED = {"setup": "The speaker says this to knock it down.", "contradicts": "Alone, it says the opposite of the clip.",
+           "dangling": "It leans on a sentence left behind.", "qualifier": "A limit in a nearby sentence is lost."}
+
+
+def _research(api_key, topic, argues, lines):
+    """What published sources say about the topic: (notes, [{"title", "url"}], usage). Empty notes when nothing was found."""
+    import anthropic
+    client = anthropic.Anthropic(api_key=api_key, max_retries=2, timeout=600.0)
+    msgs = [{"role": "user", "content": "Video: %s\nWhat it argues: %s\n\nOpening lines to check:\n%s" % (topic, argues, "\n".join("- " + t for t in lines))}]
+    text, src, used = "", [], {"in": 0, "out": 0, "model": MODEL}
+    for _ in range(4):                                        # a long search can pause; sending the turn back resumes it
+        try:
+            resp = client.messages.create(model=MODEL, max_tokens=8000, system=RESEARCH_SYSTEM, messages=msgs, output_config={"effort": "low"},
+                                          tools=[{"type": "web_search_20260318", "name": "web_search", "max_uses": 5}])
+        except anthropic.APIError:
+            return "", [], used
+        used["in"] += resp.usage.input_tokens or 0
+        used["out"] += resp.usage.output_tokens or 0
+        for b in resp.content:
+            if b.type == "text":
+                text += b.text
+            elif b.type == "web_search_tool_result" and isinstance(b.content, list):      # a failed search comes back as one error object, not a list
+                src += [{"title": (getattr(r, "title", "") or "")[:120], "url": getattr(r, "url", "") or ""} for r in b.content]
+        if resp.stop_reason != "pause_turn":
+            break
+        msgs.append({"role": "assistant", "content": resp.content})
+    seen, out = set(), []
+    for x in src:
+        if x["url"].startswith("https://") and x["url"] not in seen and x["url"] in text:      # only the pages the note actually names
+            seen.add(x["url"]); out.append(x)
+    if not out:
+        for x in src:
+            if x["url"].startswith("https://") and x["url"] not in seen:
+                seen.add(x["url"]); out.append(x)
+    return text.strip(), out[:6], used
+
+
+def find_openers(words, picks, client_name, api_key, topic="", research=False):
+    """Adds to each pick: "leads", the lines that could open it (each checked, with where it was said), and "lead", the
+    one put in place (an index into leads) or None. Returns ({"argues", "found", "sources"}, [usage]). Never raises:
+    a clip with no opening line is the normal case."""
+    for p in picks:
+        p["leads"], p["lead"] = [], None
+    sents = sentences(words)
+    if not api_key or len(sents) < 8 or not picks:
+        return {}, []
+    span = []
+    for p in picks:
+        inside = [s["n"] for s in sents if s["s"] >= p["range"][0] - 0.05 and s["e"] <= p["range"][1] + 0.05]
+        span.append((inside[0], inside[-1]) if inside else None)
+    listing = "\n".join("%d  %s  %s" % (s["n"], _clock(s["s"]), s["text"]) for s in sents)
+    clips = "\n".join("Clip %d: sentences %d to %d. Its own opening is graded %s." % (i, a[0], a[1], (p.get("score") or {}).get("opening", "?"))
+                      for i, (p, a) in enumerate(zip(picks, span)) if a)
+    usages = []
+    try:
+        data, u = _ask(api_key, OPEN_SYSTEM, "Client: %s\n\nThe clips:\n%s\n\nTranscript:\n%s" % (client_name, clips, listing), OPEN_SCHEMA)
+        usages.append(u)
+    except BrainError:
+        return {}, usages
+    cands, per = [], {}
+    for c in data.get("lines") or []:
+        i, n = c.get("clip"), c.get("sentence")
+        if not (isinstance(i, int) and isinstance(n, int) and 0 <= i < len(picks) and span[i] and 0 <= n < len(sents)):
+            continue
+        s, old = sents[n], int((picks[i].get("score") or {}).get("opening") or 0)
+        new = max(1, min(10, int(c.get("opening") or 1)))
+        if n == span[i][0] or not LEAD_SHORTEST <= s["e"] - s["s"] <= LEAD_LONGEST or per.get(i, 0) >= 2 or (old and new <= old) or any(x["clip"] == i and x["n"] == n for x in cands):
+            continue
+        per[i] = per.get(i, 0) + 1
+        cands.append({"clip": i, "n": n, "opening": new, "gain": new - old if old else 0, "why": (c.get("why") or "")[:240]})
+    if not cands:
+        return {}, usages
+    asked = "\n".join("Line %d: sentence %d, to open clip %d (sentences %d to %d)." % (k, c["n"], c["clip"], span[c["clip"]][0], span[c["clip"]][1]) for k, c in enumerate(cands))
+    try:
+        chk, u = _ask(api_key, CHECK_SYSTEM, "The proposed lines:\n%s\n\nTranscript:\n%s" % (asked, listing), CHECK_SCHEMA)
+        usages.append(u)
+    except BrainError:
+        return {}, usages                                      # no check, no moved lines
+    verdict = {v.get("id"): v for v in chk.get("lines") or [] if isinstance(v.get("id"), int)}
+    brief = {"argues": (chk.get("argues") or "")[:600], "found": "", "sources": []}
+    for k, c in enumerate(cands):
+        v = verdict.get(k) or {"verdict": "dangling", "claims": "", "note": "This line could not be checked, so it is not offered."}
+        c.update(ok=v["verdict"] == "agrees", verdict=v["verdict"], claims=(v.get("claims") or "")[:240], note=(v.get("note") or "")[:400], warn=False, src=[])
+    good = [k for k, c in enumerate(cands) if c["ok"]]
+    if research and good:
+        notes, sources, u = _research(api_key, topic or client_name, brief["argues"], [sents[cands[k]["n"]]["text"] for k in good])
+        usages.append(u)
+        if notes:
+            try:
+                j, u = _ask(api_key, RESEARCH_JUDGE, "What the video argues: %s\n\nResearch notes:\n%s\n\nThe lines:\n%s" % (
+                    brief["argues"], notes, "\n".join("Line %d: %s" % (k, sents[cands[k]["n"]]["text"]) for k in good)), RESEARCH_SCHEMA, effort="low")
+                usages.append(u)
+                brief["found"], brief["sources"] = (j.get("found") or "")[:500], sources
+                for r in j.get("lines") or []:
+                    if r.get("id") in good and r.get("warn"):
+                        cands[r["id"]].update(warn=True, research=(r.get("note") or "")[:400], src=sources[:3])
+            except BrainError:
+                notes = ""
+        if not notes:                                          # asked for research and got none: say so, and put nothing in place
+            brief["found"] = "The research step did not finish for this video, so no opening line was put in place on its own."
+            for k in good:
+                cands[k].update(warn=True, research="This line was not checked against outside sources.")
+    for i, p in enumerate(picks):
+        mine = sorted([c for c in cands if c["clip"] == i], key=lambda c: (not c["ok"], c["warn"], -c["opening"]))
+        for c in mine:
+            s = sents[c["n"]]
+            p["leads"].append({"range": [round(s["s"], 2), round(s["e"], 2)], "text": s["text"][:300],
+                               "before": sents[c["n"] - 1]["text"][:300] if c["n"] else "", "after": sents[c["n"] + 1]["text"][:300] if c["n"] + 1 < len(sents) else "",
+                               "inside": span[i][0] < c["n"] <= span[i][1], "opening": c["opening"], "gain": c["gain"], "why": c["why"],
+                               "ok": c["ok"], "verdict": c["verdict"], "claims": c["claims"], "note": c["note"],
+                               "warn": c["warn"], "research": c.get("research", ""), "src": c["src"]})
+        if p["leads"] and p["leads"][0]["ok"] and not p["leads"][0]["warn"] and p["leads"][0]["gain"] >= GAIN:
+            p["lead"] = 0
+    return brief, usages
+
+
 # ---------------------------------------------------------------- 2. write one edit
 ICONS = "moon heart bolt check cross plus dumbbell clock drop sun person people brain doc chart up down lock warn question money building pill calendar search chat fire target phone food shield sad smile".split()
 TYPES = "stat people chips count list strike versus compare trend meter level timeline note word name hero photo reveal blocks hologram page behind".split()

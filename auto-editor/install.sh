@@ -12,7 +12,9 @@ REPO="${HERE:h}"
 PY=/usr/bin/python3
 APP="$HOME/Applications/Auto Editor"
 DATA="$HOME/Library/Application Support/Anomaly Studio Hub/auto-editor"
-mkdir -p "$APP/auto-editor" "$APP/captioning-bot" "$DATA/logs" "$HOME/Library/LaunchAgents" "$HOME/Movies/Auto Editor"
+mkdir -p "$APP/auto-editor" "$APP/captioning-bot" "$DATA/logs" "$HOME/Library/LaunchAgents"
+T9WORK="/Volumes/T9/Studio Hub/Cody"      # every working file lives on the T9 drive; nothing is made under /Volumes when it is unplugged
+OLDWORK="$HOME/Movies/Auto Editor"
 
 echo "1/4 Python packages (your user only)"
 $PY -c "import faster_whisper, PIL, anthropic" 2>/dev/null || $PY -m pip install --user -q --upgrade faster-whisper pillow anthropic
@@ -46,6 +48,14 @@ echo "4/4 Start at login"
 PLIST="$HOME/Library/LaunchAgents/com.anomaly.auto-editor.plist"
 sed -e "s#__RUNNER__#$APP/auto-editor/runner.py#g" -e "s#__LOGS__#$DATA/logs#g" "$HERE/com.anomaly.auto-editor.plist" > "$PLIST"
 launchctl unload "$PLIST" 2>/dev/null || true
+if [[ -d "$OLDWORK" ]]; then                # the move to the T9: bring over anything made since the last copy, while the runner is stopped
+  if mount | grep -q " on /Volumes/T9 "; then
+    echo "   Bringing Cody's working files up to date on the T9"
+    mkdir -p "$T9WORK" && rsync -a "$OLDWORK/" "$T9WORK/"
+  else
+    echo "   The T9 drive is not plugged in. Cody will start, and every job will say so until it is."
+  fi
+fi
 launchctl load "$PLIST"
 sleep 4
 curl -s http://localhost:8772/health && echo "\nDone. Cody is running. Open it in the Studio Hub (Post > Cody)."

@@ -225,7 +225,7 @@ details.attic>summary{cursor:pointer;list-style:none} details.attic>summary::aft
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="3.7.0";
+const APP_VERSION="3.8.0";
 const P=new URLSearchParams(location.search);
 const ON_LOCALHOST=location.hostname==="localhost"||location.hostname==="127.0.0.1";
 /* A browser, or the hub's frame, can hold an old copy of this page for a while after a release. So on every load the page
@@ -1094,7 +1094,7 @@ function clipsHtml(v,list,c){
   if(!list.length) return BLANK.clips(v.captionOnly?"This is a finished short. It goes straight to Caption.":v.status==="done"?"No clips were picked from this video.":"Clips show up here once the video has been listened to.");
   if(!list.includes(c)) c=list.find(x=>x.status==="suggested")||list[0];
   const dur=(v.info&&v.info.duration)||Math.max(60,...list.map(x=>x.range[1])), open=list.filter(x=>x.status==="suggested").length, P=c.pick||{from:c.range[0],to:c.range[1]}, T=trimOf(c), W=vidWords(v,dur), Ls=leadsOf(c,dur), L=leadOf(c,Ls);
-  const busy=c.status==="queued"||WORKING.includes(c.status), low=x=>x.below&&x.status==="skipped", row=x=>`<div class="it sel${x.id===c.id?" on":""}" data-clip="${x.id}">${th(x)}<button class="plain" data-a="pick"><b>${esc(titleOf(x))}</b><span class="mu">${clock(x.range[0])} to ${clock(x.range[1])}</span>${gradeOf(x)?`<span class="gr ${gTone(gradeOf(x).total)}">${gradeOf(x).total.toFixed(1)}</span>`:""}<span class="st ${x.status==="suggested"?"need":x.status==="skipped"?"":"ok"}">${x.status==="suggested"?"Approve or skip":x.status==="skipped"?(x.below?"":"Skipped"):pageOf(x)==="clips"?esc(stateLine(x)):"Approved"}</span>${pageOf(x)==="clips"?bar(x):""}</button></div>`;
+  const busy=c.status==="queued"||WORKING.includes(c.status), low=x=>x.below&&x.status==="skipped", row=x=>`<div class="it sel${x.id===c.id?" on":""}" data-clip="${x.id}">${th(x)}<button class="plain" data-a="pick"><b>${esc(titleOf(x))}</b><span class="mu">${clock(x.range[0])} to ${clock(x.range[1])}</span>${gradeOf(x)?`<span class="gr ${gTone(gradeOf(x).total)}">${gradeOf(x).total.toFixed(1)}</span>`:""}${leadOf(x,leadsOf(x,dur))?`<span class="tg need" style="justify-self:start;align-self:flex-start">New opening</span>`:""}<span class="st ${x.status==="suggested"?"need":x.status==="skipped"?"":"ok"}">${x.status==="suggested"?"Approve or skip":x.status==="skipped"?(x.below?"":"Skipped"):pageOf(x)==="clips"?esc(stateLine(x)):"Approved"}</span>${pageOf(x)==="clips"?bar(x):""}</button></div>`;
   const graded=list.some(x=>gradeOf(x)), key=x=>graded&&CSORT.by==="grade"?(gradeOf(x)||{total:0}).total:x.range[0], sorted=[...list].sort((x,y)=>((key(x)-key(y))||(x.range[0]-y.range[0]))*(CSORT.up?1:-1));
   return `<section class="pn"><div class="ph row">The long-form video · ${clock(dur)}<span class="spacer"></span>${open>1?`<button class="link" id="cAll">Approve all ${open}</button>`:""}</div><div class="pb"><div class="longbar${L?" haspull":""}" role="img" aria-label="The whole video as a bar, with the picked moments marked">${list.map(x=>`<i class="${x.status==="skipped"?"off":""}${x.id===c.id?" on":""}" style="left:${Math.min(98.8,x.range[0]/dur*100).toFixed(2)}%;width:${Math.max(1.2,Math.min(100-x.range[0]/dur*100,(x.range[1]-x.range[0])/dur*100)).toFixed(2)}%">${x.n}</i>`).join("")}${L?pullHtml(c,L,dur):""}</div>
       <div class="ticks mu">${[0,.25,.5,.75,1].map(f=>`<span>${clock(dur*f)}</span>`).join("")}</div>${L?`<div class="mu">The orange mark at ${clock(L.range[0])} is the opening line. It plays first, then clip ${c.n}.</div>`:""}</div></section>
@@ -1105,7 +1105,7 @@ function clipsHtml(v,list,c){
       <div class="chips">${c.kindOf?`<span class="tg">${c.kindOf==="velocity"?"Quotable moment":"Teaches one thing"}</span>`:""}<span class="tg">${clock(c.range[0])} to ${clock(c.range[1])}</span><span class="tg" id="cLen">${(T.b-T.a).toFixed(1)} seconds</span></div>
       ${gradeHtml(c)}
       ${c.hook?`<div class="quote">“${esc(c.hook)}”</div>`:""}<div class="mu big">${esc(c.why||"")}</div>
-      ${leadHtml(c,Ls,L)}
+      ${leadHtml(v,c,Ls,L,busy||c.status==="skipped")}
       ${trimHtml(c,W,T,busy||c.status==="skipped")}
       <div class="grid2"><label class="fl"><span class="mu">Start (seconds into the long-form)</span><span class="row nowrap"><button class="btn sm" data-nudge="cA" data-by="-0.5" aria-label="Start half a second earlier">−</button><input class="in" id="cA" type="number" step="0.1" value="${T.a}"><button class="btn sm" data-nudge="cA" data-by="0.5" aria-label="Start half a second later">+</button></span></label>
         <label class="fl"><span class="mu">End</span><span class="row nowrap"><button class="btn sm" data-nudge="cB" data-by="-0.5" aria-label="End half a second earlier">−</button><input class="in" id="cB" type="number" step="0.1" value="${T.b}"><button class="btn sm" data-nudge="cB" data-by="0.5" aria-label="End half a second later">+</button></span></label></div>
@@ -1117,19 +1117,22 @@ function clipsHtml(v,list,c){
 function clipTimes(){ const a=+$("#cA").value, b=+$("#cB").value; return b>a?{range:[+a.toFixed(2),+b.toFixed(2)],seconds:+(b-a).toFixed(1)}:{}; }
 function clipsWire(v,list,c){
   list=list.filter(x=>!isShort(x)); if(!list.length) return; if(!list.includes(c)) c=list.find(x=>x.status==="suggested")||list[0];
-  const vid=$("#pane video"), P=c.pick||{from:c.range[0]}, A=()=>(+$("#cA").value||c.range[0])-P.from, B=()=>(+$("#cB").value||c.range[1])-P.from; let stop=0;
+  const vid=$("#pane video"), P=c.pick||{from:c.range[0]}, pre=+P.pre||0, A=()=>(+$("#cA").value||c.range[0])-P.from+pre, B=()=>(+$("#cB").value||c.range[1])-P.from+pre; let stop=0, hop=false;
   if(vid){ vid.addEventListener("loadedmetadata",()=>{ vid.currentTime=Math.max(0,A()); });
-    vid.addEventListener("timeupdate",()=>{ if(stop&&vid.currentTime>=stop){ vid.pause(); stop=0; } if(trim) trim.now(vid.currentTime+P.from); }); }
+    vid.addEventListener("timeupdate",()=>{ if(hop&&vid.currentTime>=pre-0.04){ hop=false; vid.currentTime=Math.max(0,A()); }      // the opening line has played: on to the clip's own start
+      if(stop&&!hop&&vid.currentTime>=stop){ vid.pause(); stop=0; } if(trim&&vid.currentTime>=pre) trim.now(vid.currentTime-pre+P.from); }); }
   if(vid) vid.defaultPlaybackRate=vid.playbackRate=CSPEED;
   $("#pane").querySelectorAll("[data-rate]").forEach(b=>b.onclick=()=>{ CSPEED=+b.dataset.rate; if(vid) vid.defaultPlaybackRate=vid.playbackRate=CSPEED; $("#pane").querySelectorAll("[data-rate]").forEach(x=>x.classList.toggle("on",x===b)); });
   $("#pane").querySelectorAll("[data-play]").forEach(b=>b.onclick=()=>{ if(!vid) return; const k=b.dataset.play, a=Math.max(0,A()), e=B();
-    vid.currentTime=k==="end"?Math.max(a,e-3):a; stop=k==="start"?Math.min(e,a+3):e; vid.play().catch(()=>{}); });
+    hop=pre>0&&k!=="end"; vid.currentTime=k==="end"?Math.max(a,e-3):hop?0:a; stop=k==="start"?Math.min(e,a+3):e; vid.play().catch(()=>{}); });
   const T=trimOf(c), dirty=()=>{ const s=$("#cSave"), a=+$("#cA").value, b=+$("#cB").value; if(s) s.disabled=a===c.range[0]&&b===c.range[1]; if($("#cLen")&&b>a) $("#cLen").textContent=(b-a).toFixed(1)+" seconds"; };
-  const trim=trimWire(c,(VW[v.id]||{}).words,T,dirty,t=>{ if(!vid||t<P.from||t>(P.to||1e9)) return; stop=0; vid.currentTime=Math.max(0,t-P.from); vid.play().catch(()=>{}); });
+  const trim=trimWire(c,(VW[v.id]||{}).words,T,dirty,t=>{ if(!vid||t<P.from||t>(P.to||1e9)) return; stop=0; hop=false; vid.currentTime=Math.max(0,t-P.from+pre); vid.play().catch(()=>{}); });
   const typed=()=>{ const a=+$("#cA").value, b=+$("#cB").value; if(a>=0) T.a=a; if(b>0) T.b=b; if(trim) trim.typed(); dirty(); };
   $("#cA").oninput=$("#cB").oninput=typed; dirty();
   $("#pane").querySelectorAll("[data-nudge]").forEach(b=>b.onclick=()=>{ const i=$("#"+b.dataset.nudge); i.value=Math.max(0,+(+i.value+ +b.dataset.by).toFixed(2)); typed(); });
-  $("#pane").querySelectorAll("[data-lead]").forEach(b=>b.onclick=()=>{ LEAD[c.id]=b.dataset.lead===""?null:+b.dataset.lead; draw(true); });
+  $("#pane").querySelectorAll("[data-lead]").forEach(b=>b.onclick=()=>{ const request={...(c.request||{}),lead:b.dataset.lead===""?-1:+b.dataset.lead};
+    if(c.status==="suggested") upd(c.id,{request,status:"queued",todo:"pick",progress:0,error:""});
+    else if(confirm("Cut this clip again with this opening? Its renders so far are kept, and it goes back to the start of Edit.")){ feedback("retime",c,{reasons:[request.lead<0?"Removed the opening line":"Changed the opening line"],note:""}); upd(c.id,{request,status:"queued",todo:"strip",progress:0,error:"",editOk:false}); } });
   if($("#cSortBy")) $("#cSortBy").onclick=()=>{ CSORT.by=CSORT.by==="grade"?"time":"grade"; draw(true); };
   if($("#cSortUp")) $("#cSortUp").onclick=()=>{ CSORT.up=!CSORT.up; draw(true); };
   if($("#cAll")) $("#cAll").onclick=()=>list.filter(x=>x.status==="suggested").forEach(x=>upd(x.id,{status:"queued",todo:"strip",progress:0}));
@@ -1139,21 +1142,26 @@ const GPARTS=[["opening","Hook"],["payoff","Payoff"],["alone","Stands alone"],["
 function gradeOf(c){ if(c.score&&c.score.total!=null) return c.score; if(!DEMO||c.format==="short") return null; const n=c.n||1, s={opening:6+n%4,payoff:7+(n+1)%3,alone:8+n%2,idea:6+(n+2)%4,feeling:5+n%5}; if(c.below){ s.opening=5; s.alone=6; } s.total=+((s.opening+s.payoff+s.alone+Math.max(s.idea,s.feeling))/4).toFixed(1); return s; }
 function gradeHtml(c){ const s=gradeOf(c); return s?`<div class="rate"><span class="total ${gTone(s.total)}">${s.total.toFixed(1)}</span>${GPARTS.map(([k,l])=>`<span class="part ${gTone(s[k])}"><em>${l}</em>${s[k]??"–"}</span>`).join("")}</div>`:""; }
 /* The words around the clip, with a marker to drag at each end. A marker always sits between two words, which is where the cut can go. */
-let VW={}, TRIM={}, CSORT={by:"time",up:true}, CSPEED=1, LEAD={};
-/* Opening line: one whole sentence from elsewhere in the video, played before the clip. A try-out on made-up records only. */
-function leadsOf(c,dur){ if(!DEMO) return []; const at=(f,len)=>[+(dur*f).toFixed(1),+(dur*f+len).toFixed(1)]; return [
-  {range:at(.74,3.6),ok:true,text:"You can undo years of bad sleep in about three weeks.",before:"People ask me if the damage is permanent.",after:"I have watched it happen with my own patients.",note:"He means it, and the clip ends on the same fix, so the line promises what the clip delivers."},
-  {range:at(.88,3.3),ok:true,warn:true,text:"Ten milligrams of melatonin every night is completely safe.",before:"Some people ask me about the higher doses.",after:"That is for two weeks, with your doctor watching, and not for everyone.",note:"It agrees with the video, but the limits are in his next sentence. Alone, the line reads as a promise for everyone, and the research found says a dose like this is for short, supervised use.",src:["Sleep medicine guideline (demo link)","Review of melatonin dosing (demo link)"]},
-  {range:at(.21,2.9),ok:false,text:"Sleep is the most overrated thing in health.",before:"Here is what I told people for twenty years.",after:"I was wrong, and it cost my patients.",note:"He says this to knock it down. His next sentence takes it back, and the clip argues the opposite."},
-  {range:at(.52,3.1),ok:false,text:"It fixes that faster than anything I can prescribe.",before:"Then we tried a fixed wake-up time for the night-shift nurses.",after:"Most of them were off the pills in a month.",note:"“It” and “that” point at sentences left behind, so on its own the line says nothing true or false."}]; }
-function leadOf(c,Ls){ const i=c.id in LEAD?LEAD[c.id]:c.n%2?0:null; return i==null?null:Ls[i]||null; }
+let VW={}, TRIM={}, CSORT={by:"time",up:true}, CSPEED=1;
+/* Opening line: one whole sentence from elsewhere in the video, played before the clip. The runner finds and checks them (c.leads); c.lead is the one in place. */
+function leadsOf(c,dur){ if(c.leads||!DEMO||c.format==="short") return c.leads||[]; const at=(f,len)=>[+(dur*f).toFixed(1),+(dur*f+len).toFixed(1)]; return [
+  {range:at(.74,3.6),ok:true,opening:9,gain:2,text:"You can undo years of bad sleep in about three weeks.",before:"People ask me if the damage is permanent.",after:"I have watched it happen with my own patients.",note:"He means it, and the clip ends on the same fix, so the line promises what the clip delivers."},
+  {range:at(.88,3.3),ok:true,warn:true,opening:8,gain:1,text:"Ten milligrams of melatonin every night is completely safe.",before:"Some people ask me about the higher doses.",after:"That is for two weeks, with your doctor watching, and not for everyone.",note:"He means it, and it fits the clip.",research:"The sources found say a dose like this is for short, supervised use. Alone, the line reads as a promise for everyone.",src:[{title:"Sleep medicine guideline (demo link)"},{title:"Review of melatonin dosing (demo link)"}]},
+  {range:at(.21,2.9),ok:false,verdict:"setup",text:"Sleep is the most overrated thing in health.",before:"Here is what I told people for twenty years.",after:"I was wrong, and it cost my patients.",note:"He says this to knock it down. His next sentence takes it back, and the clip argues the opposite."},
+  {range:at(.52,3.1),ok:false,verdict:"dangling",text:"It fixes that faster than anything I can prescribe.",before:"Then we tried a fixed wake-up time for the night-shift nurses.",after:"Most of them were off the pills in a month.",note:"\u201cIt\u201d and \u201cthat\u201d point at sentences left behind, so on its own the line says nothing true or false."}]; }
+/* A person's choice is kept on the request (-1: no opening line); else what the studio Mac put in place. */
+function leadOf(c,Ls){ const r=(c.request||{}).lead, i=r!=null?(r<0?null:r):c.lead===undefined&&DEMO?(c.n%2?0:null):c.lead; return i==null||!Ls[i]||!Ls[i].ok?null:Ls[i]; }
+const briefOf=v=>v.brief||(DEMO?{argues:"Sleep is the base of your health, and most of the damage from bad sleep can be repaired with a fixed routine.",found:"Published guidance backs regular sleep and wake times. Supplements are advised for short, supervised use only."}:{});
 function pullHtml(c,L,dur){ const x1=((L.range[0]+L.range[1])/2/dur*100).toFixed(2), x0=(c.range[0]/dur*100).toFixed(2);
   return `<i class="pull" style="left:${(L.range[0]/dur*100).toFixed(2)}%;width:${((L.range[1]-L.range[0])/dur*100).toFixed(2)}%"></i><svg class="arc" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><path d="M${x1} 24 C${x1} 0 ${x0} 0 ${x0} 19" vector-effect="non-scaling-stroke"/></svg><b class="tip" style="left:${x0}%"></b>`; }
-function leadHtml(c,Ls,L){ if(!Ls.length) return ""; const src=x=>`<span class="ctx">${esc(x.note)}${x.src?" Sources: "+x.src.map(t=>`<a class="src">${esc(t)}</a>`).join(", "):""}</span>`, ctx=x=>`<span class="ctx">Said at ${clock(x.range[0])}: ${esc(x.before)} <b>${esc(x.text)}</b> ${esc(x.after)}</span>`;
-  return `<div class="lead"><div class="row"><b>Opening line</b><span class="spacer"></span>${L?`<button class="link" data-lead="">Remove it</button>`:""}</div>
-    <div class="brief"><span><em>This video argues</em>Sleep is the base of your health, and most of the damage from bad sleep can be repaired with a fixed routine.</span><span><em>Research found</em>Published guidance backs regular sleep and wake times. Supplements are advised for short, supervised use only.</span></div>
-    ${L?`<div class="ln">“${esc(L.text)}”</div><div class="chips"><span class="tg need">Moved from ${clock(L.range[0])}</span><span class="tg ok">Agrees with the video</span>${L.warn?`<span class="tg bad">Research warning</span>`:`<span class="tg ok">Agrees with the research</span>`}</div>${ctx(L)}${src(L)}`:`<div class="mu">The clip opens on its own first sentence.</div>`}
-    ${Ls.map((x,i)=>x===L?"":`<div class="cand"><span class="ln">“${esc(x.text)}”</span>${x.ok?`<button class="btn sm" data-lead="${i}">Use this line</button>`:`<span class="tg bad">Blocked</span>`}${x.warn?`<span class="chips" style="grid-column:1/-1"><span class="tg bad">Research warning</span></span>`:""}${ctx(x)}${src(x)}</div>`).join("")}</div>`; }
+function leadHtml(v,c,Ls,L,locked){ if(!Ls.length) return ""; const B=briefOf(v), old=(gradeOf(c)||{}).opening;
+  const ctx=x=>`<span class="ctx">Said at ${clock(x.range[0])}: ${esc(x.before||"")} <b>${esc(x.text)}</b> ${esc(x.after||"")}</span>`;
+  const why=x=>`<span class="ctx">${esc(x.note||"")}${x.inside?" It is heard again at its own place in the clip.":""}</span>${x.warn?`<span class="ctx">${esc(x.research||"")}${(x.src||[]).length?" Sources: "+x.src.map(t=>t.url?`<a class="src" href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.title||t.url)}</a>`:`<a class="src">${esc(t.title||"")}</a>`).join(", "):""}</span>`:""}`;
+  const tags=x=>`${x.ok?`<span class="tg ok">Agrees with the video</span>${x.warn?`<span class="tg bad">Research warning</span>`:B.found?`<span class="tg ok">Agrees with the research</span>`:""}${old&&x.opening?`<span class="tg">Hook ${old} to ${x.opening}</span>`:""}`:`<span class="tg bad">Blocked</span>`}`;
+  return `<div class="lead"><div class="row"><b>Opening line</b><span class="spacer"></span>${L&&!locked?`<button class="link" data-lead="">Remove it</button>`:""}</div>
+    ${B.argues?`<div class="brief"><span><em>This video argues</em>${esc(B.argues)}</span>${B.found?`<span><em>Research found</em>${esc(B.found)}</span>`:""}</div>`:""}
+    ${L?`<div class="ln">\u201c${esc(L.text)}\u201d</div><div class="chips"><span class="tg need">Moved from ${clock(L.range[0])}</span>${tags(L)}</div>${ctx(L)}${why(L)}`:`<div class="mu">The clip opens on its own first sentence.</div>`}
+    ${Ls.map((x,i)=>x===L?"":`<div class="cand"><span class="ln">\u201c${esc(x.text)}\u201d</span>${x.ok&&!locked?`<button class="btn sm" data-lead="${i}">Use this line</button>`:"<span></span>"}<span class="chips" style="grid-column:1/-1">${tags(x)}</span>${ctx(x)}${why(x)}</div>`).join("")}</div>`; }
 function trimOf(c){ const k=c.range.join(); if(!TRIM[c.id]||TRIM[c.id].k!==k) TRIM[c.id]={k,a:c.range[0],b:c.range[1]}; return TRIM[c.id]; }
 function vidWords(v,dur){ const k=v.id; if(VW[k]) return VW[k].words; VW[k]={words:null};
   const again=()=>{ if(ROUTE.view!=="clips"||CUR!==k) return; LASTKEY=""; draw(); if(LASTKEY==="") setTimeout(again,1500); };

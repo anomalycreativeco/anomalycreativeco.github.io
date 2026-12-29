@@ -31,7 +31,7 @@ A clip's status says which page it sits on (Clips, Edit, Caption, Deliver):
 Every finished render is a numbered version (v1, v2 ...) kept beside the work files. Comments on a
 version go to Claude on the next render.
 The runner only ever picks up records whose status is "queued"; `todo` says what to do with one."""
-import base64
+import base64, tempfile
 import datetime as dt
 import http.server
 import io
@@ -67,12 +67,35 @@ from engine import correct, layout, looks, render, transcribe   # noqa: E402
 import brain                       # noqa: E402
 
 shared.sc.APP = "auto-editor"
-VERSION = "3.7.0"
+VERSION = "3.8.0"
 SAFE_WIDTH = 72        # percent of the frame width inside the Instagram Reel safe sides
 CAPTION_BAND = 71.5    # percent down the frame: the middle of the caption band the graphics are laid out around
 PORT = int(os.environ.get("AUTOEDIT_PORT", "8772"))
 DATA = os.environ.get("AUTOEDIT_DATA") or os.path.expanduser("~/Library/Application Support/Anomaly Studio Hub/auto-editor")
-WORK = os.environ.get("AUTOEDIT_WORK") or os.path.expanduser("~/Movies/Auto Editor")
+WORK = os.environ.get("AUTOEDIT_WORK") or "/Volumes/T9/Studio Hub/Cody"      # every working file lives on the T9 drive (Daniel, Dec 28): source, work, finished, inbox, temp
+OLD_WORK = os.path.expanduser("~/Movies/Auto Editor")      # where they lived before: records made then still name it
+DRIVE = "/".join(WORK.split("/")[:3]) if WORK.startswith("/Volumes/") else ""      # the drive that must be plugged in
+UNPLUGGED = "The %s drive is unplugged from the studio Mac, so Cody has nowhere to work. Plug it back in, then press Try again." % (DRIVE.split("/")[-1] or "work")
+
+
+def drive_ready():
+    """True when the drive holding the work folder is mounted. Cody never falls back to the Mac's own disk and never
+    makes a stand-in folder under /Volumes."""
+    return not DRIVE or os.path.ismount(DRIVE)
+
+
+def make_room():
+    """The work folders, and this app's temp folder beside them. Raises when the drive is unplugged."""
+    if not drive_ready():
+        raise RuntimeError(UNPLUGGED)
+    for d in ("inbox", "source", "work", "finished", "temp"):
+        os.makedirs(os.path.join(WORK, d), exist_ok=True)
+    tempfile.tempdir = os.environ["TMPDIR"] = os.path.join(WORK, "temp")      # the renderer's scratch files go there too
+
+
+def moved(path):
+    """A file path saved before the move to the drive, as it is now."""
+    return WORK + path[len(OLD_WORK):] if path and (path + os.sep).startswith(OLD_WORK + os.sep) else path
 PY = "/usr/bin/python3"
 REEL = os.path.join(HERE, "edit", "reel_edit.py")
 ORIGINS = ("https://anomalycreativeco.github.io", "http://localhost:8646", "http://localhost:8647",
@@ -156,6 +179,10 @@ def safe(name):
 
 
 def plain_error(e):
+    if not drive_ready():                                    # pulled out part-way through a job, or never plugged in
+        return UNPLUGGED
+    if isinstance(e, PermissionError) and DRIVE and str(e.filename or "").startswith(DRIVE):
+        return "The studio Mac has not been allowed to use the %s drive yet. On the studio Mac, open System Settings, Privacy & Security, Files and Folders, and turn on Removable Volumes for python3." % DRIVE.split("/")[-1]
     if isinstance(e, (shared.NotConnected, render.RenderError, brain.BrainError)):
         return str(e)
     if isinstance(e, ST.StoreError):
@@ -180,8 +207,10 @@ def map_time(t, ranges):
 
 class Runner:
     def __init__(self):
-        for d in ("inbox", "source", "work", "finished"):
-            os.makedirs(os.path.join(WORK, d), exist_ok=True)
+        try:
+            make_room()
+        except Exception as e:  # noqa: the runner still starts, so the page can say what is wrong
+            log("work folder not ready: %s" % plain_error(e))
         os.makedirs(os.path.join(DATA, "logs"), exist_ok=True)
         self.db, self.mode = shared.hub_store(os.path.join(DATA, "localdb"))
         self.last_beat = 0
@@ -337,6 +366,7 @@ class Runner:
             if job.get("kind") != "video" or job.get("todo") not in SHELF or job.get("status") != "queued":
                 return                                           # already done by the other one
             try:
+                make_room()
                 self.job_shelf(jid, job, job["todo"])
             except Exception as e:  # noqa
                 log("FAILED %s %s:\n%s" % (job.get("todo"), job.get("name"), traceback.format_exc()))
@@ -404,6 +434,7 @@ class Runner:
         log("start %s (%s %s)" % (job.get("name"), kind, todo or ""))
         stopped = False
         try:
+            make_room()                                      # fails this job, in plain words, when the drive is unplugged
             if kind == "video" and todo in SHELF:
                 lane.video = None
                 self.shelf_safely(jid)
@@ -709,9 +740,17 @@ class Runner:
         else:
             picks, usage = brain.pick_moments(words, self.with_notes(req, job.get("client") or "general", brand), ccfg["name"], shared.claude_key())
             cost += self.cost(usage)
+            try:                                                 # a stronger opening line for each clip, checked before it is offered
+                brief, used = brain.find_openers(words, picks, ccfg["name"], shared.claude_key(), topic=os.path.splitext(job.get("name") or "")[0],
+                                                 research=bool(brand.get("research")))
+                cost += sum(self.cost(u) for u in used)
+            except Exception as e:  # noqa: the clips are still picked, each with its own opening
+                log("no opening lines looked for: %s" % e)
             note = "" if shared.claude_key() else "There is no Claude key on the studio Mac, so the opening of the video was taken as the clip."
         if not picks:
             raise RuntimeError("No moment in this video could be picked as a clip.")
+        if not req.get("moments") and locals().get("brief"):
+            self.jset(jid, brief=brief)
         base = os.path.splitext(job.get("name") or "video")[0]
         fmt0 = brand.get("defaultFormat") or "full"
         for n, p in enumerate(picks, 1):
@@ -721,13 +760,14 @@ class Runner:
                 "name": "%s_%s" % (safe(title), "full edit" if fmt0 == "full" else "caption clip"),
                 "format": fmt0, "range": p["range"], "hook": p["hook"], "why": p["why"], "title": p["title"],
                 "titles": p.get("titles") or [], "kindOf": p.get("kindOf") or "", "score": p.get("score") or {}, "below": bool(p.get("below")), "suggest": p.get("suggest") or "", "suggestWhy": p.get("suggestWhy") or "",
+                "leads": p.get("leads") or [], "lead": p.get("lead"),
                 "showTitle": fmt0 != "full" or bool(brand.get("titleOn")),
                 "request": dict(req, format=fmt0), "seconds": round(p["range"][1] - p["range"][0], 1),
                 "status": "skipped" if p.get("below") else "suggested", "todo": "", "progress": 0,      # below the bar: set aside on Clips until a person rescues it
                 "createdAt": ST.now_ms() + n, "updatedAt": ST.now_ms()})
             try:
                 self.step(jid, "picking", 0.5 + 0.5 * n / len(picks))
-                self.pick_copy(cid, {"video": jid, "range": p["range"]}, video=video, duration=info["duration"])
+                self.pick_copy(cid, {"video": jid, "range": p["range"], "leads": p.get("leads") or [], "lead": p.get("lead")}, video=video, duration=info["duration"])
             except Exception as e:  # noqa: the clip is still picked; it just has no small copy to watch
                 log("no small copy for clip %d: %s" % (n, e))
         self.jset(jid, status="done", progress=1, error="", clips=len([p for p in picks if not p.get("below")]), cost=round(cost, 4), note=note, thumb=self.thumb(video, info["duration"] * 0.12, 200),
@@ -823,8 +863,24 @@ class Runner:
         cdir = os.path.join(WORK, "work", safe(jid))
         os.makedirs(cdir, exist_ok=True)
         out = os.path.join(cdir, "pick.mp4")
-        r = subprocess.run([render.FFMPEG, "-y", "-v", "error", "-ss", "%.3f" % a0, "-t", "%.3f" % (b1 - a0), "-i", video,
-                            "-vf", "scale='if(gt(iw,ih),640,360)':-2", "-c:v", "h264_videotoolbox", "-b:v", "900k",
+        pre, lead = 0.0, self.lead_of(job)
+        if lead:                                             # an opening line is in place: it plays first in the small copy too
+            try:
+                saved = self.db.get("%s/%s/data/words" % (JOBS, job["video"])) or {}
+                wpath = os.path.join(cdir, "all-words.json")
+                json.dump([[w["s"], w["e"], w["w"]] for w in saved.get("words") or []], open(wpath, "w"))
+                l0, l1 = self.sound_bounds(video, wpath, *lead)
+                pre = round(l1 - l0, 3)
+            except Exception as e:  # noqa: the small copy is still made, without the line
+                log("opening line left out of the small copy: %s" % e)
+                pre = 0.0
+        size = "scale='if(gt(iw,ih),640,360)':-2"
+        cut = ["-ss", "%.3f" % a0, "-t", "%.3f" % (b1 - a0), "-i", video]
+        if pre:
+            cmd = ["-ss", "%.3f" % l0, "-t", "%.3f" % pre, "-i", video] + cut + ["-filter_complex", "[0:v]%s,setsar=1[v0];[1:v]%s,setsar=1[v1];[v0][0:a][v1][1:a]concat=n=2:v=1:a=1[v][a]" % (size, size), "-map", "[v]", "-map", "[a]"]
+        else:
+            cmd = cut + ["-vf", size]
+        r = subprocess.run([render.FFMPEG, "-y", "-v", "error"] + cmd + ["-c:v", "h264_videotoolbox", "-b:v", "900k",
                             "-c:a", "aac_at", "-b:a", "96k", "-movflags", "+faststart", out], capture_output=True, text=True, timeout=900)
         if r.returncode != 0 or not os.path.exists(out):
             raise RuntimeError("The small copy of this moment could not be made.")
@@ -832,7 +888,7 @@ class Runner:
         url = ""
         if self.mode != "local":
             url = self.hub_copy(jid, "pick", out, cdir, 360, "700k")
-        self.jset(jid, pick={"from": round(a0, 2), "to": round(b1, 2)}, thumb=self.thumb(video, a + 1.0),
+        self.jset(jid, pick={"from": round(a0, 2), "to": round(b1, 2), "pre": pre}, thumb=self.thumb(video, a + 1.0),
                   copies=dict(old.get("copies") or {}, pick=url))
 
     # ---------------------------------------------------------- 3. edit: cut, title, graphics
@@ -845,7 +901,68 @@ class Runner:
             raise RuntimeError("This clip's video has not been listened to yet. Run the video again from Ingest.")
         cdir = os.path.join(WORK, "work", safe(jid))
         os.makedirs(cdir, exist_ok=True)
-        return video, saved["words"], saved.get("breaks") or [], cdir
+        words, breaks = saved["words"], saved.get("breaks") or []
+        a, b = [float(x) for x in job["range"]]
+        lead = self.lead_of(job)
+        if lead and job.get("format") != "short":
+            video, words, a, b = self.with_opening(video, words, cdir, lead, a, b)
+            breaks = []
+        if job.get("upto"):                                  # a preview of the look: only the opening seconds
+            b = min(b, a + float(job["upto"]))
+        return video, words, breaks, cdir, a, b
+
+    def lead_of(self, job):
+        """The opening line put in place on this clip, as [start, end] in the long-form video. None when the clip opens on its own first sentence."""
+        leads, mine = job.get("leads") or [], (job.get("request") or {}).get("lead")      # a person's choice on Clips is kept on the request; -1 means no opening line
+        try:
+            i = int(job.get("lead") if mine is None else mine)
+        except (TypeError, ValueError):
+            return None
+        if not 0 <= i < len(leads) or not leads[i].get("ok"):
+            return None
+        return [float(x) for x in leads[i]["range"]]
+
+    def sound_bounds(self, video, words_json, a, b):
+        """Where the words from a to b really start and stop in the sound, so a cut never lands on a word. The cutter's own rule, asked of the cutter."""
+        code = ("import sys,json;sys.path.insert(0,sys.argv[1]);import reel_edit as r;"
+                "print(json.dumps(r.kept_ranges(json.load(open(sys.argv[2])),float(sys.argv[3]),float(sys.argv[4]),False,sys.argv[5])))")
+        r = subprocess.run([PY, "-c", code, os.path.dirname(REEL), words_json, "%.3f" % a, "%.3f" % b, video], capture_output=True, text=True,
+                           env=dict(os.environ, FFMPEG=render.FFMPEG, FFPROBE=render.FFPROBE), timeout=600)
+        try:
+            x, y = json.loads(r.stdout.strip().splitlines()[-1])[0]
+        except Exception:  # noqa
+            raise RuntimeError("The opening line could not be found in the sound: %s" % ((r.stderr.strip().splitlines() or ["no answer"])[-1][:200]))
+        return float(x), float(y)
+
+    def with_opening(self, video, words, cdir, lead, a, b):
+        """The clip with its opening line in front, as one file: (file, its words in the file's own time, start, end).
+        Everything after this works on that file as if it were the footage, so the cutter, the graphics and the captions need no special case."""
+        key = [round(float(x), 2) for x in (lead[0], lead[1], a, b)]
+        out, note = os.path.join(cdir, "opening.mov"), os.path.join(cdir, "opening.json")
+        try:
+            old = json.load(open(note))
+            if old["key"] == key and os.path.exists(out):
+                return out, old["words"], old["a"], old["b"]
+        except Exception:  # noqa: not made yet
+            pass
+        wpath = os.path.join(cdir, "all-words.json")
+        json.dump([[w["s"], w["e"], w["w"]] for w in words], open(wpath, "w"))
+        l0, l1 = self.sound_bounds(video, wpath, lead[0], lead[1])
+        c0, c1 = self.sound_bounds(video, wpath, a, b)
+        r = subprocess.run([render.FFMPEG, "-y", "-v", "error", "-ss", "%.3f" % l0, "-t", "%.3f" % (l1 - l0), "-i", video, "-ss", "%.3f" % c0, "-t", "%.3f" % (c1 - c0), "-i", video,
+                            "-filter_complex", "[0:v]setsar=1[v0];[1:v]setsar=1[v1];[v0][0:a][v1][1:a]concat=n=2:v=1:a=1[v][a]", "-map", "[v]", "-map", "[a]",
+                            "-c:v", "h264_videotoolbox", "-b:v", "45M", "-profile:v", "high", "-c:a", "pcm_s16le", "-ar", "48000", out], capture_output=True, text=True, timeout=1800)
+        if r.returncode != 0 or not os.path.exists(out):
+            raise RuntimeError("The opening line could not be joined to the clip: %s" % ((r.stderr.strip().splitlines() or ["FFmpeg stopped"])[-1][:200]))
+        shift = lambda w, by: dict(w, s=round(w["s"] + by, 3), e=round(w["e"] + by, 3))
+        first = [shift(w, -l0) for w in words if w["s"] >= lead[0] - 0.01 and (w["s"] + w["e"]) / 2 <= lead[1]]
+        rest = [shift(w, l1 - l0 - c0) for w in words if w["s"] >= a - 0.01 and (w["s"] + w["e"]) / 2 <= b]
+        if not first or not rest:
+            raise RuntimeError("There are no words in the opening line or in the clip. Check the clip's start and end.")
+        made = first + rest
+        a2, b2 = made[0]["s"], made[-1]["e"]
+        json.dump({"key": key, "words": made, "a": a2, "b": b2}, open(note, "w"))
+        return out, made, a2, b2
 
     def font_file(self, name):
         hit = render._faces().get((name or "").lower()) or render._faces().get("inter tight bold")
@@ -892,9 +1009,8 @@ class Runner:
         """Approved on Clips: cut the moment out of the long-form video, with the pauses tightened and
         nothing drawn on it. This is the source the Edit page shows."""
         self.step(jid, "stripping")
-        video, words, _, cdir = self.clip_parts(jid, job)
+        video, words, _, cdir, a, b = self.clip_parts(jid, job)
         brand, req = self.brand(job.get("client") or "general"), job.get("request") or {}
-        a, b = [float(x) for x in job["range"]]
         if not [w for w in words if w["s"] >= a - 0.01 and (w["s"] + w["e"]) / 2 <= b]:
             raise RuntimeError("There are no words between those two times. Check the clip's start and end.")
         out = os.path.join(cdir, "strip.mp4")
@@ -915,13 +1031,12 @@ class Runner:
     def build(self, jid, job, cdir, rewrite=True, record=True, problems=None, extra_note=""):
         """Cut the clip and draw its title and graphics (no captions yet). With record=False nothing
         is saved on the clip: that is how a preview of the opening seconds is made."""
-        video, words, _, _ = self.clip_parts(jid, job)
+        video, words, _, _, a, b = self.clip_parts(jid, job)
         os.makedirs(cdir, exist_ok=True)
         ccfg, brand, req = self.client(job.get("client") or "general"), self.brand(job.get("client") or "general"), dict(job.get("request") or {})
         fmt, look = self.kind_of(job, brand)
         if fmt == "full" and look not in READY_LOOKS:
             raise RuntimeError("The %s look at the %s tier is not built on the studio Mac yet." % (look[0], look[2]))
-        a, b = [float(x) for x in job["range"]]
         mine = [w for w in words if w["s"] >= a - 0.01 and (w["s"] + w["e"]) / 2 <= b]
         if not mine:
             raise RuntimeError("There are no words between those two times. Check the clip's start and end.")
@@ -1143,9 +1258,8 @@ class Runner:
         """The opening seconds of this clip in the look picked on Edit, as a real render, so the look
         can be judged before a full render is spent on it."""
         self.step(jid, "previewing")
-        a, b = [float(x) for x in job["range"]]
         pdir = os.path.join(WORK, "work", safe(jid), "pv")
-        j2 = dict(job, range=[a, min(b, a + 7.0)])
+        j2 = dict(job, upto=7.0)
         back = "edit-check" if job.get("ver") else "picked"
         try:
             B = self.build(jid, j2, pdir, rewrite=True, record=False,
@@ -1185,7 +1299,7 @@ class Runner:
         self.step(jid, "captioning")
         fmt, look = self.kind_of(job, brand)
         out_path, name = self.final_path(job, ccfg, fmt)
-        old = (job.get("output") or {}).get("path")
+        old = moved((job.get("output") or {}).get("path"))
         output, look_name = self.burn(jid, ccfg, brand, edit_path, saved.get("words"), saved.get("breaks"), out_path, "captioning", band=fmt == "full", bars=fmt == "full" and look[0] == BARS_LOOK, plain=fmt == "full" and look[0] == FULL_LOOK)
         if old and old != out_path and os.path.realpath(old).startswith(os.path.realpath(WORK)) and os.path.exists(old):
             os.remove(old)
@@ -1198,7 +1312,7 @@ class Runner:
 
     # ---------------------------------------------------------- 6. deliver: only ever after Approve
     def approved_file(self, job):
-        out = job.get("output") or {}
+        out = dict(job.get("output") or {}); out["path"] = moved(out.get("path"))
         if not job.get("approvedBy") or not job.get("approvedAt"):
             raise RuntimeError("This clip has not been approved, so it was not sent anywhere.")
         if not os.path.exists(out.get("path") or "") or not os.path.realpath(out["path"]).startswith(os.path.realpath(WORK)):
@@ -1237,6 +1351,8 @@ class Runner:
     def cleanup(self):
         """Source copies, dropped files and work files go after a week. Finished videos are kept.
         Only ever deletes inside the work folder."""
+        if not drive_ready():
+            return
         cutoff = time.time() - KEEP_DAYS * 86400
         for sub in ("source", "inbox", "work"):
             root = os.path.join(WORK, sub)
@@ -1293,7 +1409,7 @@ def make_handler(runner):
             q = dict(urllib.parse.parse_qsl(u.query))
             try:
                 if u.path == "/health":
-                    return self._send(200, {"ok": True, "app": "auto-editor", "version": VERSION, "mode": runner.mode})
+                    return self._send(200, {"ok": True, "app": "auto-editor", "version": VERSION, "mode": runner.mode, "work": WORK, "drive": drive_ready()})
                 if u.path == "/api/list" and runner.mode == "local":
                     return self._send(200, [dict(d, id=i) for i, d in runner.db.list(q["col"])])
                 if u.path == "/api/get" and runner.mode == "local":
@@ -1317,7 +1433,7 @@ def make_handler(runner):
 
         def video(self, jid, which):
             job = runner.db.get("%s/%s" % (JOBS, jid)) or {}
-            path = (job.get("output") or {}).get("path") or ""
+            path = moved((job.get("output") or {}).get("path") or "")
             cdir = os.path.join(WORK, "work", safe(jid))
             if which in ("pick", "strip"):
                 path = os.path.join(cdir, which + ".mp4")
@@ -1368,6 +1484,7 @@ def make_handler(runner):
                     if not name.lower().endswith(VIDEO_EXT):
                         self.rfile.read(n)
                         return self._send(400, {"error": "Only MP4 and MOV videos can be edited."})
+                    make_room()
                     d = os.path.join(WORK, "inbox", batch)
                     os.makedirs(d, exist_ok=True)
                     with open(os.path.join(d, name + ".part"), "wb") as out:
@@ -1383,7 +1500,7 @@ def make_handler(runner):
                 body = json.loads(self.rfile.read(n) or b"{}")
                 if u.path == "/reveal":
                     job = runner.db.get("%s/%s" % (JOBS, body.get("job", ""))) or {}
-                    path = (job.get("output") or {}).get("path") or ""
+                    path = moved((job.get("output") or {}).get("path") or "")
                     if path and os.path.realpath(path).startswith(os.path.realpath(WORK)) and os.path.exists(path):
                         subprocess.run(["open", "-R", path])
                         return self._send(200, {"ok": True})
