@@ -369,7 +369,9 @@ def render_in(spec_path, tmp):
     jump = float(max(0, int(ranges[0][0]) - 2)); reach = ranges[-1][1] - jump + 2
     for i, (a, b) in enumerate(ranges):
         fc.append(f'[0:v]trim={a - jump:.4f}:{b - jump:.4f},setpts=PTS-STARTPTS[v{i}]')
-        fc.append(f'[0:a]atrim={a - jump:.4f}:{b - jump:.4f},asetpts=PTS-STARTPTS,afade=t=in:d=0.01,afade=t=out:st={max(0, b - a - 0.01):.4f}:d=0.01[a    focus = spec.get('focus_x', 0.5)
+        fc.append(f'[0:a]atrim={a - jump:.4f}:{b - jump:.4f},asetpts=PTS-STARTPTS,afade=t=in:d=0.01,afade=t=out:st={max(0, b - a - 0.01):.4f}:d=0.01[a{i}]')
+    fc.append(''.join(f'[v{i}][a{i}]' for i in range(len(ranges))) + f'concat=n={len(ranges)}:v=1:a=1[vc][ac]')
+    focus = spec.get('focus_x', 0.5)
     if not info['vertical'] and fmt != 'captioned' and spec.get('follow', True) and 'focus_x' not in spec:
         import follow as follow_                                # AUTO EDITOR: horizontal footage is cropped on whoever is speaking
         found = follow_.follow(ff, spec['source'], ranges, W, jump, os.path.dirname(spec.get('words') or ''))
@@ -387,8 +389,7 @@ def render_in(spec_path, tmp):
         fc = [x.replace(',setpts=PTS-STARTPTS[v', f',{framing},setpts=PTS-STARTPTS[v') if x.startswith('[0:v]trim') else x for x in fc]
         fc.append(f'[vc]fps={FPS},setsar=1,format=yuv420p[vf]')
     else:
-        fc.append(f'[vc]fps={FPS},{framing},setsar=1,format=yuv420p[vf]')e_filter(info, fmt, bg, spec.get('focus_x', 0.5))
-    fc.append(f'[vc]fps={FPS},{framing},setsar=1,format=yuv420p[vf]')
+        fc.append(f'[vc]fps={FPS},{framing},setsar=1,format=yuv420p[vf]')
     cut = os.path.join(tmp, 'cut.mov')
     run([ff, '-v', 'error', '-y', '-ss', f'{jump:.3f}', '-t', f'{reach:.3f}', '-i', spec['source'], '-filter_complex', ';'.join(fc), '-map', '[vf]', '-map', '[ac]',
          '-c:v', 'h264_videotoolbox', '-b:v', '45M', '-profile:v', 'high', '-c:a', 'pcm_s16le', '-ar', '48000', cut])
