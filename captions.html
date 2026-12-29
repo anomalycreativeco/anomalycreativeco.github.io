@@ -166,6 +166,7 @@ input[type=range]{accent-color:#6f8a85}
 .w{display:inline-block;border-radius:6px;padding:0 3px;margin:0 1px;outline:none;border-bottom:2px solid transparent;cursor:text;min-width:8px}
 .w:hover{background:var(--canvas)} .w:focus{background:var(--sage-tint);box-shadow:0 0 0 1.5px var(--sage)}
 .w.sp2{font-style:italic;color:#a67c00;background:#fdf3cf} .w.fixed{border-bottom-color:var(--sage)} .w.flag{background:var(--amber-soft)} .w.mine{border-bottom-color:var(--rev)} .w.now{background:var(--sage-soft)}
+.w.pre{opacity:.42} .startmark{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;line-height:1.5;padding:1px 8px;margin:0 4px;border-radius:999px;background:var(--ink,#1c1c1c);color:#fff;user-select:none;white-space:nowrap} .key i.p{opacity:.42;background:var(--muted)}
 .key{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--ink-2)}
 .key i{display:inline-block;width:14px;height:0;border-bottom:2px solid var(--sage);vertical-align:middle;margin-right:5px}
 .key i.s{height:10px;border:0;background:#f7c531;border-radius:3px} .key i.a{border-color:var(--rev)} .key i.f{height:10px;border:0;background:var(--amber-soft);border-radius:3px}
@@ -221,7 +222,7 @@ input[type=range]{accent-color:#6f8a85}
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="2.5.1";
+const APP_VERSION="2.5.2";
 const HELPER=location.hostname==="localhost"&&/^87\d\d$/.test(location.port)?location.origin:"http://localhost:8769";                       // the runner on the studio Mac
 const P=new URLSearchParams(location.search);
 /* LOCAL: the runner's own copy of the page, or ?local=1 on a preview. Everything stays on the studio Mac:
@@ -458,7 +459,7 @@ async function openEdit(j){
   const body=`<div class="edit"><div>${vsrc?`<video id="ev" src="${esc(vsrc)}" controls playsinline></video>`:O.url?`<a class="btn sm" href="${esc(O.url)}" target="_blank" rel="noopener">Open the video in Frame.io</a>`:`<div class="empty">This video can only be watched at the studio Mac.</div>`}
       <div class="fld" style="margin-top:14px"><span class="lbl">Start captions at (seconds)</span><input class="inp" id="startAt" type="number" min="0" step="0.1" value="${j.startAt||0}" style="width:110px;max-width:110px"></div></div>
     <div style="display:flex;flex-direction:column;gap:12px">
-      <div class="key"><span><i></i>fixed by the bot</span><span><i class="a"></i>changed by you</span><span><i class="f"></i>listen to this</span><span><i class="s"></i>second speaker</span></div>
+      <div class="key"><span><i></i>fixed by the bot</span><span><i class="a"></i>changed by you</span><span><i class="f"></i>listen to this</span><span><i class="s"></i>second speaker</span><span id="preKey" hidden><i class="p"></i>said under the title, no caption</span></div>
       ${flags.map(f=>`<div class="flagrow" data-t="${f.at}">${clock(f.at)} · ${esc(f.note)}</div>`).join("")}
       <div class="words" id="words">${W.map((w,i)=>`<span class="w${w.sp===2?" sp2":""}${fixedAt.has(w.s)?" fixed":""}${flagged(w)?" flag":""}${w.b?" brk":""}" contenteditable="plaintext-only" spellcheck="false" data-i="${i}" title="${clock(w.s)}${heardAt[w.s]?" · heard: "+esc(heardAt[w.s]):""}">${esc(w.w)}</span>`).join(" ")}</div>
       <div class="learn" id="learn"></div></div></div>`;
@@ -475,6 +476,22 @@ async function openEdit(j){
     const i=+el.dataset.i, on=W[i].sp===2?0:2, a=e.shiftKey&&lastSp!==null?Math.min(lastSp,i):i, b=e.shiftKey&&lastSp!==null?Math.max(lastSp,i):i;
     for(let k=a;k<=b;k++){ const set=e.shiftKey&&lastSp!==null?W[lastSp].sp:on; if(set===2) W[k].sp=2; else delete W[k].sp; words.querySelector(`[data-i="${k}"]`).classList.toggle("sp2",W[k].sp===2); }
     lastSp=i; });
+  /* where captions begin: the words said while the title is up are greyed, and a marker sits before the first captioned word (same rule as the bot's starting_at) */
+  const sentEnd=/[.!?]["')\]]*$/;
+  function markStart(){
+    const start=+s.el.querySelector("#startAt").value||0, L=W.map((w,i)=>({w,i})).filter(x=>x.w.w);
+    let n=0;
+    if(start>0){ n=L.findIndex(x=>(x.w.s+x.w.e)/2>=start); if(n<0) n=L.length;
+      if(n>0&&n<L.length){ const w=L[n-1].w, opens=n===1||sentEnd.test(L[n-2].w.w);
+        if(!sentEnd.test(w.w)&&(w.e>start||(opens&&w.s>=start-0.4))) n--; } }
+    const old=words.querySelector(".startmark"); if(old) old.remove();
+    const first=n<L.length?L[n].i:-1;
+    W.forEach((w,i)=>{ const el=words.querySelector(`[data-i="${i}"]`); if(el) el.classList.toggle("pre",n>0&&(first<0||i<first)); });
+    s.el.querySelector("#preKey").hidden=!n;
+    if(n>0&&first>=0){ const m=document.createElement("span"); m.className="startmark"; m.contentEditable="false"; m.textContent="Captions start · "+clock(start);
+      words.insertBefore(m,words.querySelector(`[data-i="${first}"]`)); }
+  }
+  markStart(); s.el.querySelector("#startAt").addEventListener("input",markStart);
   words.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); e.target.blur(); } });
   words.addEventListener("input",e=>{ const el=e.target.closest(".w"); if(!el) return; const w=W[+el.dataset.i]; w.w=el.textContent.replace(/\s+/g," ").trim(); el.classList.toggle("mine",w.w!==w.was); drawLearn(); });
   if(v) v.addEventListener("timeupdate",()=>{ const t=v.currentTime; words.querySelectorAll(".w.now").forEach(x=>x.classList.remove("now")); const i=W.findIndex(w=>t>=w.s&&t<w.e); if(i>=0&&document.activeElement.className.indexOf("w")!==0){ const el=words.querySelector(`[data-i="${i}"]`); if(el) el.classList.add("now"); } });
