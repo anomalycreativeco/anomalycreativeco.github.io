@@ -199,11 +199,14 @@ def pick_moments(words, request, client_name, api_key):
 # and for clients marked for it, research (what published sources say about the topic).
 OPEN_SYSTEM = """You are a short-form video editor. Clips were already picked from a long talking-head video. For each clip, decide whether one whole sentence from somewhere else in the video, or from later in the same clip, would open the clip better than the clip's own first sentence. That sentence would be played first, exactly as it was spoken, and then the clip plays from its normal start.
 
-- Most clips need nothing. Propose a line only when it is clearly a stronger first line than the one the clip has: it would stop a stranger from scrolling, and the clip then delivers what the line promises.
+- A clip whose own opening is graded 8 or higher needs nothing. For those, propose a line only when it is clearly stronger still.
+- A clip whose own opening is graded 6 or lower has a weak first line, and that is where a moved line helps most. Look hard for one: read every sentence in that clip, then the rest of the video where the speaker makes the same point, and propose the strongest whole sentence that passes the rules below. Return nothing for such a clip only when no sentence in the video would open it better.
+- A proposed line must be a stronger first line than the one the clip has: it would stop a stranger from scrolling, and the clip then delivers what the line promises.
 - The line must be the speaker's own claim, said in earnest, about the same point this clip makes. Never a claim the speaker goes on to reject, a myth they are about to correct, someone else's view, a joke, or a question they answer the other way.
 - It must make full sense on its own: nothing that leans on a sentence left behind ("it", "that", "this", "they", "which is why").
+- A line taken from inside the clip is cut out of its own place, so it is heard once. Propose one only when the clip still reads cleanly with that sentence gone from where it was, and never the clip's last sentence.
 - One whole sentence, about 1.5 to 8 seconds long. Never a greeting or credentials, and never a sentence that starts on a filler ("Uh", "Um", "So, like"). Never the clip's own first sentence.
-- At most two proposals per clip, the better one first. Returning no proposals for a clip is the normal answer.
+- At most two proposals per clip, the better one first.
 - "opening": grade the proposed line from 1 to 10 as a first line, the way a working editor would: would it stop a stranger from scrolling. A solid opening is a 7 or an 8; keep 9 and 10 for the standout. The clip's own opening grade is given for comparison.
 - "why": one plain sentence on why it opens this clip better."""
 
@@ -262,7 +265,7 @@ RESEARCH_SCHEMA = {
         "required": ["id", "warn", "note"], "additionalProperties": False}}},
     "required": ["found", "lines"], "additionalProperties": False,
 }
-GAIN, LEAD_SHORTEST, LEAD_LONGEST = 2, 1.2, 9.0           # a line is put in place only when it lifts the opening grade by GAIN or more; shorter or longer sentences are never moved
+GAIN, WEAK, LEAD_SHORTEST, LEAD_LONGEST = 2, 6, 1.2, 9.0     # a line is put in place when it lifts the opening grade by GAIN or more, or by 1 when the clip's own opening is graded WEAK or lower; shorter or longer sentences are never moved
 BLOCKED = {"setup": "The speaker says this to knock it down.", "contradicts": "Alone, it says the opposite of the clip.",
            "dangling": "It leans on a sentence left behind.", "qualifier": "A limit in a nearby sentence is lost."}
 
@@ -329,7 +332,7 @@ def find_openers(words, picks, client_name, api_key, topic="", research=False):
             continue
         s, old = sents[n], int((picks[i].get("score") or {}).get("opening") or 0)
         new = max(1, min(10, int(c.get("opening") or 1)))
-        if n == span[i][0] or not LEAD_SHORTEST <= s["e"] - s["s"] <= LEAD_LONGEST or per.get(i, 0) >= 2 or (old and new <= old) or any(x["clip"] == i and x["n"] == n for x in cands):
+        if n == span[i][0] or (n == span[i][1] and span[i][0] < n) or not LEAD_SHORTEST <= s["e"] - s["s"] <= LEAD_LONGEST or per.get(i, 0) >= 2 or (old and new <= old) or any(x["clip"] == i and x["n"] == n for x in cands):
             continue
         per[i] = per.get(i, 0) + 1
         cands.append({"clip": i, "n": n, "opening": new, "gain": new - old if old else 0, "why": (c.get("why") or "")[:240]})
@@ -374,7 +377,8 @@ def find_openers(words, picks, client_name, api_key, topic="", research=False):
                                "inside": span[i][0] < c["n"] <= span[i][1], "opening": c["opening"], "gain": c["gain"], "why": c["why"],
                                "ok": c["ok"], "verdict": c["verdict"], "claims": c["claims"], "note": c["note"],
                                "warn": c["warn"], "research": c.get("research", ""), "src": c["src"]})
-        if p["leads"] and p["leads"][0]["ok"] and not p["leads"][0]["warn"] and p["leads"][0]["gain"] >= GAIN:
+        old = int((p.get("score") or {}).get("opening") or 0)
+        if p["leads"] and p["leads"][0]["ok"] and not p["leads"][0]["warn"] and (p["leads"][0]["gain"] >= GAIN or (0 < old <= WEAK and p["leads"][0]["gain"] >= 1)):
             p["lead"] = 0
     return brief, usages
 

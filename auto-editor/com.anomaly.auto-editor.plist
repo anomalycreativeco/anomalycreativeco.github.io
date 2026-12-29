@@ -5,7 +5,7 @@
   <key>Label</key><string>com.anomaly.auto-editor</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/usr/bin/python3</string>
+    <string>__PYTHON__</string>
     <string>-u</string>
     <string>__RUNNER__</string>
   </array>

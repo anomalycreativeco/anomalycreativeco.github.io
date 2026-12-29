@@ -67,12 +67,13 @@ from engine import correct, layout, looks, render, transcribe   # noqa: E402
 import brain                       # noqa: E402
 
 shared.sc.APP = "auto-editor"
-VERSION = "3.8.0"
+VERSION = "3.8.2"
 SAFE_WIDTH = 72        # percent of the frame width inside the Instagram Reel safe sides
 CAPTION_BAND = 71.5    # percent down the frame: the middle of the caption band the graphics are laid out around
 PORT = int(os.environ.get("AUTOEDIT_PORT", "8772"))
 DATA = os.environ.get("AUTOEDIT_DATA") or os.path.expanduser("~/Library/Application Support/Anomaly Studio Hub/auto-editor")
-WORK = os.environ.get("AUTOEDIT_WORK") or "/Volumes/T9/Studio Hub/Cody"      # every working file lives on the T9 drive (Daniel, Dec 28): source, work, finished, inbox, temp
+T9_WORK = "/Volumes/T9/Studio Hub/Cody"      # where the working files are meant to live (Daniel, Dec 28)
+WORK = os.environ.get("AUTOEDIT_WORK") or T9_WORK      # every working file lives on the T9 drive: source, work, finished, inbox, temp. The runner must be started by the real Python program (see install.sh) with Full Disk Access, or macOS refuses it the drive
 OLD_WORK = os.path.expanduser("~/Movies/Auto Editor")      # where they lived before: records made then still name it
 DRIVE = "/".join(WORK.split("/")[:3]) if WORK.startswith("/Volumes/") else ""      # the drive that must be plugged in
 UNPLUGGED = "The %s drive is unplugged from the studio Mac, so Cody has nowhere to work. Plug it back in, then press Try again." % (DRIVE.split("/")[-1] or "work")
@@ -82,6 +83,26 @@ def drive_ready():
     """True when the drive holding the work folder is mounted. Cody never falls back to the Mac's own disk and never
     makes a stand-in folder under /Volumes."""
     return not DRIVE or os.path.ismount(DRIVE)
+
+
+def t9_usable():
+    """Whether this background program may list and make folders on the T9 drive: the test for moving the work there.
+    True, or what was refused at each step."""
+    out = {}
+
+    def tried(name, fn):
+        try:
+            fn(); out[name] = "ok"
+        except Exception as e:  # noqa
+            out[name] = "%s %s" % (type(e).__name__, getattr(e, "errno", ""))
+    p = os.path.join(T9_WORK, "temp", "access-test-%d" % os.getpid())
+    tried("list /Volumes/T9", lambda: os.listdir("/Volumes/T9"))
+    tried("list Cody", lambda: os.listdir(T9_WORK))
+    tried("list source", lambda: os.listdir(os.path.join(T9_WORK, "source")))
+    tried("make folder", lambda: (os.makedirs(p, exist_ok=True), os.rmdir(p)))
+    tried("write file", lambda: (open(p + ".txt", "w").write("x"), os.remove(p + ".txt")))
+    tried("ls by a child program", lambda: subprocess.run(["/bin/ls", os.path.join(T9_WORK, "source")], check=True, capture_output=True))
+    return True if all(v == "ok" for v in out.values()) else out
 
 
 def make_room():
@@ -863,32 +884,32 @@ class Runner:
         cdir = os.path.join(WORK, "work", safe(jid))
         os.makedirs(cdir, exist_ok=True)
         out = os.path.join(cdir, "pick.mp4")
-        pre, lead = 0.0, self.lead_of(job)
-        if lead:                                             # an opening line is in place: it plays first in the small copy too
+        pre, gap, lead = 0.0, [], self.lead_of(job)
+        size = "scale='if(gt(iw,ih),640,360)':-2"
+        small = ["-c:v", "h264_videotoolbox", "-b:v", "900k", "-c:a", "aac_at", "-b:a", "96k", "-movflags", "+faststart"]
+        if lead:                                             # an opening line is in place: it plays first in the small copy too, and is left out of its own place
             try:
                 saved = self.db.get("%s/%s/data/words" % (JOBS, job["video"])) or {}
                 wpath = os.path.join(cdir, "all-words.json")
                 json.dump([[w["s"], w["e"], w["w"]] for w in saved.get("words") or []], open(wpath, "w"))
                 l0, l1 = self.sound_bounds(video, wpath, *lead)
+                rest = self.without(a0, b1, l0, l1)
+                self.join(video, [(l0, l1)] + rest, out, small, size)
                 pre = round(l1 - l0, 3)
+                if len(rest) > 1 or rest[0] != (a0, b1):
+                    gap = [round(max(l0, a0), 3), round(min(l1, b1), 3)]
             except Exception as e:  # noqa: the small copy is still made, without the line
                 log("opening line left out of the small copy: %s" % e)
-                pre = 0.0
-        size = "scale='if(gt(iw,ih),640,360)':-2"
-        cut = ["-ss", "%.3f" % a0, "-t", "%.3f" % (b1 - a0), "-i", video]
-        if pre:
-            cmd = ["-ss", "%.3f" % l0, "-t", "%.3f" % pre, "-i", video] + cut + ["-filter_complex", "[0:v]%s,setsar=1[v0];[1:v]%s,setsar=1[v1];[v0][0:a][v1][1:a]concat=n=2:v=1:a=1[v][a]" % (size, size), "-map", "[v]", "-map", "[a]"]
-        else:
-            cmd = cut + ["-vf", size]
-        r = subprocess.run([render.FFMPEG, "-y", "-v", "error"] + cmd + ["-c:v", "h264_videotoolbox", "-b:v", "900k",
-                            "-c:a", "aac_at", "-b:a", "96k", "-movflags", "+faststart", out], capture_output=True, text=True, timeout=900)
-        if r.returncode != 0 or not os.path.exists(out):
-            raise RuntimeError("The small copy of this moment could not be made.")
+                pre, gap = 0.0, []
+        if not pre:
+            r = subprocess.run([render.FFMPEG, "-y", "-v", "error", "-ss", "%.3f" % a0, "-t", "%.3f" % (b1 - a0), "-i", video, "-vf", size] + small + [out], capture_output=True, text=True, timeout=900)
+            if r.returncode != 0 or not os.path.exists(out):
+                raise RuntimeError("The small copy of this moment could not be made.")
         old = self.db.get("%s/%s" % (JOBS, jid)) or {}
         url = ""
         if self.mode != "local":
             url = self.hub_copy(jid, "pick", out, cdir, 360, "700k")
-        self.jset(jid, pick={"from": round(a0, 2), "to": round(b1, 2), "pre": pre}, thumb=self.thumb(video, a + 1.0),
+        self.jset(jid, pick={"from": round(a0, 2), "to": round(b1, 2), "pre": pre, "gap": gap}, thumb=self.thumb(video, a + 1.0),
                   copies=dict(old.get("copies") or {}, pick=url))
 
     # ---------------------------------------------------------- 3. edit: cut, title, graphics
@@ -949,20 +970,40 @@ class Runner:
         json.dump([[w["s"], w["e"], w["w"]] for w in words], open(wpath, "w"))
         l0, l1 = self.sound_bounds(video, wpath, lead[0], lead[1])
         c0, c1 = self.sound_bounds(video, wpath, a, b)
-        r = subprocess.run([render.FFMPEG, "-y", "-v", "error", "-ss", "%.3f" % l0, "-t", "%.3f" % (l1 - l0), "-i", video, "-ss", "%.3f" % c0, "-t", "%.3f" % (c1 - c0), "-i", video,
-                            "-filter_complex", "[0:v]setsar=1[v0];[1:v]setsar=1[v1];[v0][0:a][v1][1:a]concat=n=2:v=1:a=1[v][a]", "-map", "[v]", "-map", "[a]",
-                            "-c:v", "h264_videotoolbox", "-b:v", "45M", "-profile:v", "high", "-c:a", "pcm_s16le", "-ar", "48000", out], capture_output=True, text=True, timeout=1800)
-        if r.returncode != 0 or not os.path.exists(out):
-            raise RuntimeError("The opening line could not be joined to the clip: %s" % ((r.stderr.strip().splitlines() or ["FFmpeg stopped"])[-1][:200]))
-        shift = lambda w, by: dict(w, s=round(w["s"] + by, 3), e=round(w["e"] + by, 3))
-        first = [shift(w, -l0) for w in words if w["s"] >= lead[0] - 0.01 and (w["s"] + w["e"]) / 2 <= lead[1]]
-        rest = [shift(w, l1 - l0 - c0) for w in words if w["s"] >= a - 0.01 and (w["s"] + w["e"]) / 2 <= b]
-        if not first or not rest:
+        pieces = [(l0, l1)] + self.without(c0, c1, l0, l1)   # the line first, then the clip with the line taken out of its own place: never heard twice
+        if len(pieces) < 2:
+            raise RuntimeError("The opening line is the whole clip. Check the clip's start and end.")
+        self.join(video, pieces, out, ["-c:v", "h264_videotoolbox", "-b:v", "45M", "-profile:v", "high", "-c:a", "pcm_s16le", "-ar", "48000"])
+        is_line = lambda w: w["s"] >= lead[0] - 0.01 and (w["s"] + w["e"]) / 2 <= lead[1]
+        made, at = [], 0.0
+        for n, (x, y) in enumerate(pieces):
+            for w in words:
+                mid = (w["s"] + w["e"]) / 2
+                if x - 0.02 <= mid <= y + 0.02 and (is_line(w) if n == 0 else (w["s"] >= a - 0.01 and mid <= b and not is_line(w))):
+                    made.append(dict(w, s=round(max(0.0, w["s"] - x + at), 3), e=round(w["e"] - x + at, 3)))
+            at += y - x
+        if not made or not any(not is_line(w) for w in words if w["s"] >= a - 0.01 and (w["s"] + w["e"]) / 2 <= b):
             raise RuntimeError("There are no words in the opening line or in the clip. Check the clip's start and end.")
-        made = first + rest
         a2, b2 = made[0]["s"], made[-1]["e"]
         json.dump({"key": key, "words": made, "a": a2, "b": b2}, open(note, "w"))
         return out, made, a2, b2
+
+    def without(self, c0, c1, l0, l1):
+        """The clip from c0 to c1 with the stretch l0 to l1 taken out, as one or two pieces. A line that sits outside the clip changes nothing."""
+        if l1 <= c0 or l0 >= c1:
+            return [(c0, c1)]
+        return [(x, y) for x, y in ((c0, min(l0, c1)), (max(l1, c0), c1)) if y - x >= 0.25]
+
+    def join(self, video, pieces, out, codec, size=""):
+        """Several stretches of one video, end to end, as one file."""
+        cmd, graph = [render.FFMPEG, "-y", "-v", "error"], ""
+        for n, (x, y) in enumerate(pieces):
+            cmd += ["-ss", "%.3f" % x, "-t", "%.3f" % (y - x), "-i", video]
+            graph += "[%d:v]%ssetsar=1[v%d];" % (n, size + "," if size else "", n)
+        graph += "".join("[v%d][%d:a]" % (n, n) for n in range(len(pieces))) + "concat=n=%d:v=1:a=1[v][a]" % len(pieces)
+        r = subprocess.run(cmd + ["-filter_complex", graph, "-map", "[v]", "-map", "[a]"] + codec + [out], capture_output=True, text=True, timeout=1800)
+        if r.returncode != 0 or not os.path.exists(out):
+            raise RuntimeError("The opening line could not be joined to the clip: %s" % ((r.stderr.strip().splitlines() or ["FFmpeg stopped"])[-1][:200]))
 
     def font_file(self, name):
         hit = render._faces().get((name or "").lower()) or render._faces().get("inter tight bold")
@@ -1409,7 +1450,7 @@ def make_handler(runner):
             q = dict(urllib.parse.parse_qsl(u.query))
             try:
                 if u.path == "/health":
-                    return self._send(200, {"ok": True, "app": "auto-editor", "version": VERSION, "mode": runner.mode, "work": WORK, "drive": drive_ready()})
+                    return self._send(200, {"ok": True, "app": "auto-editor", "version": VERSION, "mode": runner.mode, "work": WORK, "drive": drive_ready(), "t9": t9_usable()})
                 if u.path == "/api/list" and runner.mode == "local":
                     return self._send(200, [dict(d, id=i) for i, d in runner.db.list(q["col"])])
                 if u.path == "/api/get" and runner.mode == "local":

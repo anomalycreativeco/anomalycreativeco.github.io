@@ -46,7 +46,10 @@ fi
 
 echo "4/4 Start at login"
 PLIST="$HOME/Library/LaunchAgents/com.anomaly.auto-editor.plist"
-sed -e "s#__RUNNER__#$APP/auto-editor/runner.py#g" -e "s#__LOGS__#$DATA/logs#g" "$HERE/com.anomaly.auto-editor.plist" > "$PLIST"
+# Start the runner with the real Python program, not the /usr/bin/python3 stand-in: macOS decides what a background
+# program may touch (the T9 drive) by the program that was started, and the stand-in is not the one given Full Disk Access.
+REALPY=$($PY -c "import sys,os;p=os.path.join(sys.base_prefix,'Resources','Python.app','Contents','MacOS','Python');print(p if os.path.exists(p) else '/usr/bin/python3')")
+sed -e "s#__PYTHON__#$REALPY#g" -e "s#__RUNNER__#$APP/auto-editor/runner.py#g" -e "s#__LOGS__#$DATA/logs#g" "$HERE/com.anomaly.auto-editor.plist" > "$PLIST"
 launchctl unload "$PLIST" 2>/dev/null || true
 if [[ -d "$OLDWORK" ]]; then                # the move to the T9: bring over anything made since the last copy, while the runner is stopped
   if mount | grep -q " on /Volumes/T9 "; then
