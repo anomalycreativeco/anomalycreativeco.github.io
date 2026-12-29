@@ -191,6 +191,13 @@ details.attic>summary{cursor:pointer;list-style:none} details.attic>summary::aft
 .rate .part{font-size:13.5px;font-weight:700;white-space:nowrap} .rate .part em{font-style:normal;font-weight:500;color:var(--muted);margin-right:5px;font-size:12px}
 .rate .hi,.gr.hi{color:var(--done)} .rate .mid,.gr.mid{color:var(--rev-ink)} .rate .lo,.gr.lo{color:var(--red)} .gr{font-weight:700;font-size:12.5px}
 .trim .hd.a::after{top:-9px} .trim .hd.b::after{bottom:-9px} .trim .hd.drag,.trim .hd:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.longbar.haspull{margin-top:28px} .longbar i.pull{background:var(--rev);top:0;bottom:0;border-radius:3px;min-width:6px}
+.longbar .arc{position:absolute;left:0;top:-25px;width:100%;height:24px;overflow:visible;pointer-events:none} .longbar .arc path{fill:none;stroke:var(--rev);stroke-width:2;stroke-dasharray:5 4}
+.longbar .tip{position:absolute;top:-7px;width:0;height:0;border:6px solid transparent;border-top-color:var(--rev);border-bottom:0;transform:translateX(-50%)}
+.lead{border:1px solid var(--line);border-left:3px solid var(--rev);border-radius:8px;padding:12px 14px;display:grid;gap:8px} .lead .ln{font-size:15px;color:var(--ink)}
+.lead .ctx{font-size:13px;color:var(--muted);grid-column:1/-1} .lead .ctx b{color:var(--ink)} .lead .cand{display:grid;grid-template-columns:1fr auto;gap:5px 12px;align-items:center;padding-top:9px;border-top:1px solid var(--line)}
+.tg.bad{background:#f8e9e5;color:var(--red)}
+.lead .brief{display:grid;gap:6px;font-size:13px;color:var(--ink-2);background:var(--canvas);border-radius:6px;padding:9px 11px} .lead .brief em{font-style:normal;font-weight:700;color:var(--ink);margin-right:7px} .lead .src{text-decoration:underline;color:var(--ink-2)}
 </style>
 </head>
 <body>
@@ -218,7 +225,7 @@ details.attic>summary{cursor:pointer;list-style:none} details.attic>summary::aft
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="3.6.0";
+const APP_VERSION="3.7.0";
 const P=new URLSearchParams(location.search);
 const ON_LOCALHOST=location.hostname==="localhost"||location.hostname==="127.0.0.1";
 /* A browser, or the hub's frame, can hold an old copy of this page for a while after a release. So on every load the page
@@ -231,7 +238,7 @@ if(!ON_LOCALHOST) fetch(location.pathname+"?fresh="+Date.now(),{cache:"no-store"
 const HELPER=ON_LOCALHOST&&location.port==="8772"?location.origin:"http://localhost:8772";     // the runner on the studio Mac
 /* DEMO: localhost only, ?demo=1. No sign-in, no database, no studio Mac: made-up records and a pretend runner.
    LOCAL: the runner's own copy of the page (?local=1), everything stays on that Mac. */
-const DEMO=ON_LOCALHOST&&P.has("demo");
+const DEMO=ON_LOCALHOST&&(P.has("demo")||(location.port!=="8772"&&!P.has("live")&&!P.has("local")));   // a preview copy opens in demo by itself, so it never asks for a sign-in; ?live=1 shows the real page
 const LOCAL=ON_LOCALHOST&&P.has("local")&&!DEMO;
 const JOBS_COL="autoEditJobs", BRANDS_COL="autoEditClients", CLIENTS_COL="captionClients", FEED_COL="autoEditFeedback", RUNNER_DOC="autoEditSettings/runner", QUEUE_DOC="autoEditSettings/queue";
 const PIPELINE_URL="https://anomalycreativeco.github.io/Anomaly-Post-Production-Pipeline/";
@@ -773,9 +780,10 @@ function fullscreen(ctx, tier, time, b) {
   const caps = ['so that we', 'can train', 'without pain'], cap = caps[Math.floor(t / 2) % 3];
   ctx.font = `700 18px ${HEL}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 5; ctx.shadowOffsetY = 1; ctx.fillStyle = '#FFF'; ctx.fillText(cap, W / 2, H * .715 + 6);
   ctx.restore(); ctx.save(); ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#FFF'; ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 6;
-  const lines = [[['How to', 0], ['build muscle', 1]], [['without hurting', 0]], [['your joints', 0]]], size = 24.5, sp = size * .28;
+  const lines = [[['How to', 0], ['build muscle', 1]], [['without hurting', 0]], [['your joints', 0]]], size = 24.5, sp = size * .28, drop = (lines.length - 1) * size * 1.03;
+  const first = +b.titleAt ? H * b.titleAt / 100 - drop / 2 + size * .36 : 417 - drop;      // a chosen height (percent down the frame, to the title's middle), or the recommended place on the chest
   lines.forEach((ln, k) => { const ws = ln.map(([s, bd]) => { ctx.font = `${bd ? 700 : 300} ${size}px ${HEL}`; return ctx.measureText(s).width; }); let x = (W - ws.reduce((a, c) => a + c, 0) - sp * (ln.length - 1)) / 2;
-    ln.forEach(([s, bd], i) => { ctx.font = `${bd ? 700 : 300} ${size}px ${HEL}`; ctx.textAlign = 'left'; ctx.fillText(s, x, 417 - (lines.length - 1 - k) * size * 1.03); x += ws[i] + sp; }); });
+    ln.forEach(([s, bd], i) => { ctx.font = `${bd ? 700 : 300} ${size}px ${HEL}`; ctx.textAlign = 'left'; ctx.fillText(s, x, first + k * size * 1.03); x += ws[i] + sp; }); });
   ctx.restore();
 }
 /* The Fifth Horseman: the opening words typeset as they are said, the big word behind the speaker. */
@@ -916,13 +924,13 @@ return {draw,SCHEMES};
 })();
 const animKey=(look,variant)=>look==="clinical-flat"&&variant==="dark"?"clinical-flat-dark":look;
 const hasAnim=(look,variant)=>!!LOOKANIM.SCHEMES[animKey(look,variant)];
-const lookCanvas=(look,variant,tier,b)=>`<canvas class="lookcv" width="360" height="640" data-look="${esc(animKey(look,variant))}" data-tier="${esc(tier)}" data-accent="${esc(b.accent||"")}" data-warn="${esc(b.warning||"")}" data-font="${esc(b.animationFont||"")}" role="img" aria-label="Animated preview of ${esc(lookName(look))} at the ${esc(tier)} tier"></canvas>`;
+const lookCanvas=(look,variant,tier,b,at)=>`<canvas class="lookcv" width="360" height="640" data-at="${esc(at||"")}" data-look="${esc(animKey(look,variant))}" data-tier="${esc(tier)}" data-accent="${esc(b.accent||"")}" data-warn="${esc(b.warning||"")}" data-font="${esc(b.animationFont||"")}" role="img" aria-label="Animated preview of ${esc(lookName(look))} at the ${esc(tier)} tier"></canvas>`;
 let LOOKRAF=0;
 function startLooks(){
   cancelAnimationFrame(LOOKRAF); const cvs=[...document.querySelectorAll("canvas.lookcv")]; if(!cvs.length) return;
   const hex=v=>/^#[0-9a-f]{6}$/i.test(v||"")?v:"";
   const loop=t=>{ cvs.forEach(cv=>{ if(!cv.isConnected) return; const r=cv.getBoundingClientRect(); if(r.bottom<0||r.top>innerHeight) return; const d=cv.dataset;
-      try{ LOOKANIM.draw(cv.getContext("2d"),d.look,d.tier,t/1000,{colors:{accent:hex(d.accent)||"#8A8A8A",warning:hex(d.warn)||null},fonts:{animation:d.font,caption:d.font}}); }catch(e){ if(!cv.dataset.err){ cv.dataset.err=1; console.error("look preview",e); } } });
+      try{ LOOKANIM.draw(cv.getContext("2d"),d.look,d.tier,t/1000,{colors:{accent:hex(d.accent)||"#8A8A8A",warning:hex(d.warn)||null},fonts:{animation:d.font,caption:d.font},titleAt:d.at||""}); }catch(e){ if(!cv.dataset.err){ cv.dataset.err=1; console.error("look preview",e); } } });
     LOOKRAF=requestAnimationFrame(loop); };
   LOOKRAF=requestAnimationFrame(loop);
 }
@@ -1085,18 +1093,19 @@ function clipsHtml(v,list,c){
   list=list.filter(x=>!isShort(x));
   if(!list.length) return BLANK.clips(v.captionOnly?"This is a finished short. It goes straight to Caption.":v.status==="done"?"No clips were picked from this video.":"Clips show up here once the video has been listened to.");
   if(!list.includes(c)) c=list.find(x=>x.status==="suggested")||list[0];
-  const dur=(v.info&&v.info.duration)||Math.max(60,...list.map(x=>x.range[1])), open=list.filter(x=>x.status==="suggested").length, P=c.pick||{from:c.range[0],to:c.range[1]}, T=trimOf(c), W=vidWords(v,dur);
+  const dur=(v.info&&v.info.duration)||Math.max(60,...list.map(x=>x.range[1])), open=list.filter(x=>x.status==="suggested").length, P=c.pick||{from:c.range[0],to:c.range[1]}, T=trimOf(c), W=vidWords(v,dur), Ls=leadsOf(c,dur), L=leadOf(c,Ls);
   const busy=c.status==="queued"||WORKING.includes(c.status), low=x=>x.below&&x.status==="skipped", row=x=>`<div class="it sel${x.id===c.id?" on":""}" data-clip="${x.id}">${th(x)}<button class="plain" data-a="pick"><b>${esc(titleOf(x))}</b><span class="mu">${clock(x.range[0])} to ${clock(x.range[1])}</span>${gradeOf(x)?`<span class="gr ${gTone(gradeOf(x).total)}">${gradeOf(x).total.toFixed(1)}</span>`:""}<span class="st ${x.status==="suggested"?"need":x.status==="skipped"?"":"ok"}">${x.status==="suggested"?"Approve or skip":x.status==="skipped"?(x.below?"":"Skipped"):pageOf(x)==="clips"?esc(stateLine(x)):"Approved"}</span>${pageOf(x)==="clips"?bar(x):""}</button></div>`;
   const graded=list.some(x=>gradeOf(x)), key=x=>graded&&CSORT.by==="grade"?(gradeOf(x)||{total:0}).total:x.range[0], sorted=[...list].sort((x,y)=>((key(x)-key(y))||(x.range[0]-y.range[0]))*(CSORT.up?1:-1));
-  return `<section class="pn"><div class="ph row">The long-form video · ${clock(dur)}<span class="spacer"></span>${open>1?`<button class="link" id="cAll">Approve all ${open}</button>`:""}</div><div class="pb"><div class="longbar" role="img" aria-label="The whole video as a bar, with the picked moments marked">${list.map(x=>`<i class="${x.status==="skipped"?"off":""}${x.id===c.id?" on":""}" style="left:${Math.min(98.8,x.range[0]/dur*100).toFixed(2)}%;width:${Math.max(1.2,Math.min(100-x.range[0]/dur*100,(x.range[1]-x.range[0])/dur*100)).toFixed(2)}%">${x.n}</i>`).join("")}</div>
-      <div class="ticks mu">${[0,.25,.5,.75,1].map(f=>`<span>${clock(dur*f)}</span>`).join("")}</div></div></section>
+  return `<section class="pn"><div class="ph row">The long-form video · ${clock(dur)}<span class="spacer"></span>${open>1?`<button class="link" id="cAll">Approve all ${open}</button>`:""}</div><div class="pb"><div class="longbar${L?" haspull":""}" role="img" aria-label="The whole video as a bar, with the picked moments marked">${list.map(x=>`<i class="${x.status==="skipped"?"off":""}${x.id===c.id?" on":""}" style="left:${Math.min(98.8,x.range[0]/dur*100).toFixed(2)}%;width:${Math.max(1.2,Math.min(100-x.range[0]/dur*100,(x.range[1]-x.range[0])/dur*100)).toFixed(2)}%">${x.n}</i>`).join("")}${L?pullHtml(c,L,dur):""}</div>
+      <div class="ticks mu">${[0,.25,.5,.75,1].map(f=>`<span>${clock(dur*f)}</span>`).join("")}</div>${L?`<div class="mu">The orange mark at ${clock(L.range[0])} is the opening line. It plays first, then clip ${c.n}.</div>`:""}</div></section>
     <div class="cols top"><section class="pn list"><div class="ph">Picked moments</div><div class="pb"><div class="row" style="gap:14px">${graded?`<button class="link" id="cSortBy" aria-label="Change what the list is sorted by">${CSORT.by==="grade"?"By grade":"By time"}</button>`:""}<button class="link" id="cSortUp" aria-label="Flip the sort order">${CSORT.up?"Ascending":"Descending"}</button></div>${sorted.filter(x=>!low(x)).map(row).join("")||`<div class="mu">Nothing reached the bar in this video.</div>`}</div>${list.some(low)?`<div class="ph">Below the bar</div><div class="pb">${sorted.filter(low).map(row).join("")}</div>`:""}</section>
     <section class="view wide" data-clip="${c.id}">${mon(c,"pick","Clip "+c.n+" · with 3 seconds either side")}
-      <div class="row" style="justify-content:center"><button class="btn" data-play="all">Play the clip</button><button class="btn" data-play="start">Play the start</button><button class="btn" data-play="end">Play the end</button></div><div class="row" style="justify-content:center"><span class="seg" role="group" aria-label="Playback speed">${[1,1.5,2].map(r=>`<button data-rate="${r}" class="${r===CSPEED?"on":""}">${r}x</button>`).join("")}</span></div></section>
+      <div class="row" style="justify-content:center"><button class="btn" data-play="all">Play the clip</button><button class="btn" data-play="start">Play the start</button><button class="btn" data-play="end">Play the end</button></div><div class="row" style="justify-content:center"><span class="seg" role="group" aria-label="Playback speed">${[1,1.25,1.5,2].map(r=>`<button data-rate="${r}" class="${r===CSPEED?"on":""}">${r}x</button>`).join("")}</span></div></section>
     <section class="pn grow2" data-clip="${c.id}"><div class="ph">Clip ${c.n} · why it was picked</div><div class="pb">
       <div class="chips">${c.kindOf?`<span class="tg">${c.kindOf==="velocity"?"Quotable moment":"Teaches one thing"}</span>`:""}<span class="tg">${clock(c.range[0])} to ${clock(c.range[1])}</span><span class="tg" id="cLen">${(T.b-T.a).toFixed(1)} seconds</span></div>
       ${gradeHtml(c)}
       ${c.hook?`<div class="quote">“${esc(c.hook)}”</div>`:""}<div class="mu big">${esc(c.why||"")}</div>
+      ${leadHtml(c,Ls,L)}
       ${trimHtml(c,W,T,busy||c.status==="skipped")}
       <div class="grid2"><label class="fl"><span class="mu">Start (seconds into the long-form)</span><span class="row nowrap"><button class="btn sm" data-nudge="cA" data-by="-0.5" aria-label="Start half a second earlier">−</button><input class="in" id="cA" type="number" step="0.1" value="${T.a}"><button class="btn sm" data-nudge="cA" data-by="0.5" aria-label="Start half a second later">+</button></span></label>
         <label class="fl"><span class="mu">End</span><span class="row nowrap"><button class="btn sm" data-nudge="cB" data-by="-0.5" aria-label="End half a second earlier">−</button><input class="in" id="cB" type="number" step="0.1" value="${T.b}"><button class="btn sm" data-nudge="cB" data-by="0.5" aria-label="End half a second later">+</button></span></label></div>
@@ -1120,6 +1129,7 @@ function clipsWire(v,list,c){
   const typed=()=>{ const a=+$("#cA").value, b=+$("#cB").value; if(a>=0) T.a=a; if(b>0) T.b=b; if(trim) trim.typed(); dirty(); };
   $("#cA").oninput=$("#cB").oninput=typed; dirty();
   $("#pane").querySelectorAll("[data-nudge]").forEach(b=>b.onclick=()=>{ const i=$("#"+b.dataset.nudge); i.value=Math.max(0,+(+i.value+ +b.dataset.by).toFixed(2)); typed(); });
+  $("#pane").querySelectorAll("[data-lead]").forEach(b=>b.onclick=()=>{ LEAD[c.id]=b.dataset.lead===""?null:+b.dataset.lead; draw(true); });
   if($("#cSortBy")) $("#cSortBy").onclick=()=>{ CSORT.by=CSORT.by==="grade"?"time":"grade"; draw(true); };
   if($("#cSortUp")) $("#cSortUp").onclick=()=>{ CSORT.up=!CSORT.up; draw(true); };
   if($("#cAll")) $("#cAll").onclick=()=>list.filter(x=>x.status==="suggested").forEach(x=>upd(x.id,{status:"queued",todo:"strip",progress:0}));
@@ -1129,7 +1139,21 @@ const GPARTS=[["opening","Hook"],["payoff","Payoff"],["alone","Stands alone"],["
 function gradeOf(c){ if(c.score&&c.score.total!=null) return c.score; if(!DEMO||c.format==="short") return null; const n=c.n||1, s={opening:6+n%4,payoff:7+(n+1)%3,alone:8+n%2,idea:6+(n+2)%4,feeling:5+n%5}; if(c.below){ s.opening=5; s.alone=6; } s.total=+((s.opening+s.payoff+s.alone+Math.max(s.idea,s.feeling))/4).toFixed(1); return s; }
 function gradeHtml(c){ const s=gradeOf(c); return s?`<div class="rate"><span class="total ${gTone(s.total)}">${s.total.toFixed(1)}</span>${GPARTS.map(([k,l])=>`<span class="part ${gTone(s[k])}"><em>${l}</em>${s[k]??"–"}</span>`).join("")}</div>`:""; }
 /* The words around the clip, with a marker to drag at each end. A marker always sits between two words, which is where the cut can go. */
-let VW={}, TRIM={}, CSORT={by:"time",up:true}, CSPEED=1;
+let VW={}, TRIM={}, CSORT={by:"time",up:true}, CSPEED=1, LEAD={};
+/* Opening line: one whole sentence from elsewhere in the video, played before the clip. A try-out on made-up records only. */
+function leadsOf(c,dur){ if(!DEMO) return []; const at=(f,len)=>[+(dur*f).toFixed(1),+(dur*f+len).toFixed(1)]; return [
+  {range:at(.74,3.6),ok:true,text:"You can undo years of bad sleep in about three weeks.",before:"People ask me if the damage is permanent.",after:"I have watched it happen with my own patients.",note:"He means it, and the clip ends on the same fix, so the line promises what the clip delivers."},
+  {range:at(.88,3.3),ok:true,warn:true,text:"Ten milligrams of melatonin every night is completely safe.",before:"Some people ask me about the higher doses.",after:"That is for two weeks, with your doctor watching, and not for everyone.",note:"It agrees with the video, but the limits are in his next sentence. Alone, the line reads as a promise for everyone, and the research found says a dose like this is for short, supervised use.",src:["Sleep medicine guideline (demo link)","Review of melatonin dosing (demo link)"]},
+  {range:at(.21,2.9),ok:false,text:"Sleep is the most overrated thing in health.",before:"Here is what I told people for twenty years.",after:"I was wrong, and it cost my patients.",note:"He says this to knock it down. His next sentence takes it back, and the clip argues the opposite."},
+  {range:at(.52,3.1),ok:false,text:"It fixes that faster than anything I can prescribe.",before:"Then we tried a fixed wake-up time for the night-shift nurses.",after:"Most of them were off the pills in a month.",note:"“It” and “that” point at sentences left behind, so on its own the line says nothing true or false."}]; }
+function leadOf(c,Ls){ const i=c.id in LEAD?LEAD[c.id]:c.n%2?0:null; return i==null?null:Ls[i]||null; }
+function pullHtml(c,L,dur){ const x1=((L.range[0]+L.range[1])/2/dur*100).toFixed(2), x0=(c.range[0]/dur*100).toFixed(2);
+  return `<i class="pull" style="left:${(L.range[0]/dur*100).toFixed(2)}%;width:${((L.range[1]-L.range[0])/dur*100).toFixed(2)}%"></i><svg class="arc" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><path d="M${x1} 24 C${x1} 0 ${x0} 0 ${x0} 19" vector-effect="non-scaling-stroke"/></svg><b class="tip" style="left:${x0}%"></b>`; }
+function leadHtml(c,Ls,L){ if(!Ls.length) return ""; const src=x=>`<span class="ctx">${esc(x.note)}${x.src?" Sources: "+x.src.map(t=>`<a class="src">${esc(t)}</a>`).join(", "):""}</span>`, ctx=x=>`<span class="ctx">Said at ${clock(x.range[0])}: ${esc(x.before)} <b>${esc(x.text)}</b> ${esc(x.after)}</span>`;
+  return `<div class="lead"><div class="row"><b>Opening line</b><span class="spacer"></span>${L?`<button class="link" data-lead="">Remove it</button>`:""}</div>
+    <div class="brief"><span><em>This video argues</em>Sleep is the base of your health, and most of the damage from bad sleep can be repaired with a fixed routine.</span><span><em>Research found</em>Published guidance backs regular sleep and wake times. Supplements are advised for short, supervised use only.</span></div>
+    ${L?`<div class="ln">“${esc(L.text)}”</div><div class="chips"><span class="tg need">Moved from ${clock(L.range[0])}</span><span class="tg ok">Agrees with the video</span>${L.warn?`<span class="tg bad">Research warning</span>`:`<span class="tg ok">Agrees with the research</span>`}</div>${ctx(L)}${src(L)}`:`<div class="mu">The clip opens on its own first sentence.</div>`}
+    ${Ls.map((x,i)=>x===L?"":`<div class="cand"><span class="ln">“${esc(x.text)}”</span>${x.ok?`<button class="btn sm" data-lead="${i}">Use this line</button>`:`<span class="tg bad">Blocked</span>`}${x.warn?`<span class="chips" style="grid-column:1/-1"><span class="tg bad">Research warning</span></span>`:""}${ctx(x)}${src(x)}</div>`).join("")}</div>`; }
 function trimOf(c){ const k=c.range.join(); if(!TRIM[c.id]||TRIM[c.id].k!==k) TRIM[c.id]={k,a:c.range[0],b:c.range[1]}; return TRIM[c.id]; }
 function vidWords(v,dur){ const k=v.id; if(VW[k]) return VW[k].words; VW[k]={words:null};
   const again=()=>{ if(ROUTE.view!=="clips"||CUR!==k) return; LASTKEY=""; draw(); if(LASTKEY==="") setTimeout(again,1500); };
@@ -1169,15 +1193,18 @@ async function loadClip(c){ if(!c) return; const key=c.id+":"+(c.editedAt||0)+":
 const gKey=g=>["text","title","label","wrong","left","name"].find(k=>g[k]);
 const gText=g=>g[gKey(g)]||(g.items||[]).map(i=>["chips","count"].includes(g.type)?i[1]:i[0]).join(", ")||"";
 function draftOf(c){ const b=brandOf(c.client), r=c.request||{};
-  return DR[c.id]||(DR[c.id]={format:r.format||(c.format&&c.ver?c.format:"")||b.defaultFormat||"full",look:keptLook(r.look||b.look),variant:r.variant||b.variant,tier:r.tier||b.tier,amt:r.graphics||"",title:titleOf(c),showTitle:!!c.showTitle,bold:(r.bold||[]).slice()}); }
+  return DR[c.id]||(DR[c.id]={format:r.format||(c.format&&c.ver?c.format:"")||b.defaultFormat||"full",look:keptLook(r.look||b.look),variant:r.variant||b.variant,tier:r.tier||b.tier,amt:r.graphics||"",title:titleOf(c),showTitle:!!c.showTitle,bold:(r.bold||[]).slice(),titleAt:r.titleAt||""}); }
 const wordsOfD=d=>d.title.trim().split(/\s+/).filter(Boolean).slice(0,10);
 const titledD=d=>d.format==="full"&&(d.look===BARS_LOOK||(d.look===FULL_LOOK&&d.showTitle));   // the looks whose title mixes light and bold words
 const boldOfD=d=>titledD(d)?[...new Set(d.bold||[])].filter(i=>i<wordsOfD(d).length).sort((a,b)=>a-b):[];
 const boldChips=d=>wordsOfD(d).map((w,i)=>`<button type="button" class="btn sm" data-bw="${i}" aria-pressed="${(d.bold||[]).includes(i)}" style="font-weight:${(d.bold||[]).includes(i)?800:300}">${esc(w)}</button>`).join("");
+const AT_MIN=15, AT_MAX=80, AT_REC=63;   // how far down the frame the Full Screen title may sit, in percent; the recommended place is about 63
+const atOfD=d=>d.format==="full"&&d.look===FULL_LOOK&&d.showTitle&&+d.titleAt?Math.min(AT_MAX,Math.max(AT_MIN,Math.round(+d.titleAt))):"";   // "" is the recommended place
+const atWord=a=>a?a+"% down the frame":"Recommended";
 const builtD=d=>d.format!=="full"||canBuild(d.look,d.variant,d.tier);
-const keyOfD=d=>(d.format!=="full"?"captioned":"full/"+[d.look,d.variant,d.tier].join("/"))+(d.format!=="full"||d.showTitle?"/t":"")+(boldOfD(d).length?"/b"+boldOfD(d).join("."):"");
+const keyOfD=d=>(d.format!=="full"?"captioned":"full/"+[d.look,d.variant,d.tier].join("/"))+(d.format!=="full"||d.showTitle?"/t":"")+(boldOfD(d).length?"/b"+boldOfD(d).join("."):"")+(atOfD(d)?"/p"+atOfD(d):"");
 const lookOfD=d=>d.format!=="full"?"Title and captions":d.look===BARS_LOOK||d.look===FULL_LOOK?lookName(d.look):d.look===HOOK_LOOK?lookName(d.look)+" · "+(variantsOf(d.look).find(o=>o[0]===d.variant)||variantsOf(d.look)[0])[1]:lookName(d.look)+(d.look==="clinical-flat"?" · "+(d.variant==="dark"?"Dark":"Light"):"")+" · "+(TIERS.find(t=>t[0]===d.tier)||TIERS[0])[1];
-const fieldsOfD=(c,d)=>({request:{...(c.request||{}),format:d.format,look:d.look,variant:d.variant,tier:d.tier,graphics:d.amt,bold:boldOfD(d)},title:two(d.title.trim().split(/\s+/).slice(0,10).join(" ")||titleOf(c)),showTitle:d.format!=="full"||d.showTitle});
+const fieldsOfD=(c,d)=>({request:{...(c.request||{}),format:d.format,look:d.look,variant:d.variant,tier:d.tier,graphics:d.amt,bold:boldOfD(d),titleAt:atOfD(d)},title:two(d.title.trim().split(/\s+/).slice(0,10).join(" ")||titleOf(c)),showTitle:d.format!=="full"||d.showTitle});
 const editLive=list=>list.filter(x=>!isShort(x)&&!["suggested","skipped"].includes(x.status)&&!(x.status==="queued"&&x.todo==="pick")&&!(x.status==="failed"&&x.failedAt==="pick"));
 const canRender=x=>["picked","edit-check","failed"].includes(x.status);
 function timeline(c){ const dur=c.seconds||1, cuts=c.cuts||[], marks=c.ver?(c.marks||[]):[];
@@ -1196,7 +1223,7 @@ function editHtml(v,list,c){
     const pvBusy=c.status==="previewing"||(c.status==="queued"&&c.todo==="preview"), hasPv=c.pv&&c.pv.key===keyOfD(d);
     const pvMon=pvBusy?`<div class="mon"><span class="lb">Preview · ${esc(lookOfD(d))}</span><div class="vw"><div class="vn">${esc(stateLine(c))}</div></div></div>`
       :hasPv?mon(c,"pv","Preview · "+lookOfD(d),"Opening seconds of this clip")
-      :d.format==="full"&&hasAnim(d.look,d.variant)?`<div class="mon"><span class="lb">Preview · ${esc(lookOfD(d))}</span><div class="vw"><span class="vtag">${esc(clientOf(c.client).name)}'s colors</span>${lookCanvas(d.look,d.variant,d.look===HOOK_LOOK?d.variant:d.tier,b)}</div></div>`
+      :d.format==="full"&&hasAnim(d.look,d.variant)?`<div class="mon"><span class="lb">Preview · ${esc(lookOfD(d))}</span><div class="vw"><span class="vtag">${esc(clientOf(c.client).name)}'s colors</span>${lookCanvas(d.look,d.variant,d.look===HOOK_LOOK?d.variant:d.tier,b,atOfD(d))}</div></div>`
       :d.format==="full"?`<div class="mon"><span class="lb">Preview · ${esc(lookOfD(d))}</span><div class="vw"><span class="vtag">Example of this look</span><video class="stylepv" src="${esc(exampleOf(d.look,d.variant,d.tier))}" muted loop autoplay playsinline preload="metadata" aria-label="Example of ${esc(lookOfD(d))}"></video></div></div>`
       :`<div class="mon"><span class="lb">Preview · title and captions</span><div class="vw bars"><span class="vtag">How a caption clip is laid out</span><div class="bt1">${esc(d.title)}</div><div class="bt2">captions sit <b>here</b></div></div></div>`;
     centre=`<div class="mons">${c.status==="stripping"||(c.status==="queued"&&c.todo==="strip")?`<div class="mon"><span class="lb">Source · stripped clip</span><div class="vw"><div class="vn">${esc(stateLine(c))}</div></div></div>`:mon(c,"strip","Source · stripped clip")}${pvMon}</div>${timeline(c)}`;
@@ -1211,6 +1238,7 @@ function editHtml(v,list,c){
       <label class="fl"><span class="lb">Title</span>${opts.length>1?`<select class="in" id="eTitleSel"><option value="">Pick one of the suggested titles</option>${opts.map(t=>`<option${t===d.title?" selected":""}>${esc(t)}</option>`).join("")}</select>`:""}<input class="in" id="eTitle" value="${esc(d.title)}" aria-label="Title, 10 words or fewer"></label>
       ${titledD(d)?`<div class="fl"><span class="lb">Bold words</span><div class="row" id="eBold" style="flex-wrap:wrap;gap:6px">${boldChips(d)}</div><span class="mu">Click a word to make it bold. With none picked, Cody chooses the bold phrase.</span></div>`:""}
       <label class="check"><input type="checkbox" id="eShow"${d.format!=="full"||d.showTitle||d.look===BARS_LOOK?" checked":""}${d.format!=="full"||d.look===BARS_LOOK?" disabled":""}>Show the title on screen</label>
+      ${d.format==="full"&&d.look===FULL_LOOK&&d.showTitle?`<label class="fl"><span class="lb">Title position</span><input type="range" id="eAt" min="${AT_MIN}" max="${AT_MAX}" step="1" value="${atOfD(d)||AT_REC}" aria-label="Title position, percent down the frame" style="width:100%"><span class="row" style="justify-content:space-between;gap:8px"><b id="eAtWord">${atWord(atOfD(d))}</b><button type="button" class="btn sm" id="eAtRec"${atOfD(d)?"":" disabled"}>Back to recommended</button></span><span class="mu">Drag to move the title up or down. Recommended sits on the chest, clear of the face.</span></label>`:""}
       <div class="row"><button class="btn grow" id="ePv"${builtD(d)&&["picked","edit-check"].includes(c.status)?"":" disabled"}>Make a preview of this clip</button></div>
       ${c.pv&&c.pv.error?`<div class="msg err">The preview could not be made: ${esc(c.pv.error)}</div>`:""}
       <span class="mu">A preview is a real render of the first seconds of this clip in this look, without captions.</span>
@@ -1250,6 +1278,8 @@ function editWire(v,list,c){
       draw(true); }; });
     if($("#eTitleSel")) $("#eTitleSel").onchange=e=>{ if(e.target.value){ d.title=e.target.value; draw(true); } };
     $("#eTitle").oninput=e=>{ d.title=e.target.value; d.bold=(d.bold||[]).filter(i=>i<wordsOfD(d).length); if($("#eBold")) $("#eBold").innerHTML=boldChips(d); };
+    if($("#eAt")){ $("#eAt").oninput=e=>{ d.titleAt=+e.target.value; $("#eAtWord").textContent=atWord(atOfD(d)); $("#eAtRec").disabled=false; const cv=document.querySelector("canvas.lookcv"); if(cv) cv.dataset.at=atOfD(d); };
+      $("#eAt").onchange=()=>draw(true); $("#eAtRec").onclick=()=>{ d.titleAt=""; draw(true); }; }
     if($("#eShow")) $("#eShow").onchange=e=>{ d.showTitle=e.target.checked; draw(true); };
     if($("#eBold")) $("#eBold").onclick=e=>{ const b=e.target.closest("[data-bw]"); if(!b) return; const i=+b.dataset.bw; d.bold=(d.bold||[]).includes(i)?d.bold.filter(x=>x!==i):[...(d.bold||[]),i]; draw(true); };
     $("#ePv").onclick=()=>upd(c.id,{...fieldsOfD(c,d),status:"queued",todo:"preview",progress:0,error:""});

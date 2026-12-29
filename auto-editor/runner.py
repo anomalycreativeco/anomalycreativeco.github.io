@@ -67,7 +67,7 @@ from engine import correct, layout, looks, render, transcribe   # noqa: E402
 import brain                       # noqa: E402
 
 shared.sc.APP = "auto-editor"
-VERSION = "3.6.0"
+VERSION = "3.7.0"
 SAFE_WIDTH = 72        # percent of the frame width inside the Instagram Reel safe sides
 CAPTION_BAND = 71.5    # percent down the frame: the middle of the caption band the graphics are laid out around
 PORT = int(os.environ.get("AUTOEDIT_PORT", "8772"))
@@ -105,6 +105,12 @@ READY_LOOKS |= {(FULL_LOOK, v, t) for v in HOOK_PAIRINGS + ("light", "dark") for
 
 
 OFFERED = (BARS_LOOK, FULL_LOOK)     # Daniel, Dec 28: only these two looks for now. The others stay built; add them here to offer them again
+
+
+def title_at(job):
+    """Where a person put the Full Screen title: percent down the frame to its middle (15 to 80), or "" for the recommended place on the chest."""
+    at = (job.get("request") or {}).get("titleAt")
+    return min(80, max(15, int(round(at)))) if isinstance(at, (int, float)) and not isinstance(at, bool) and at else ""
 
 
 def bold_marks(job):
@@ -987,7 +993,7 @@ class Runner:
                 self.step(jid, "writing" if record else "previewing")
                 bars, usage = brain.write_bar_title(line, mine, ccfg["name"], shared.claude_key(), comments=problems, previous=json.loads(saved["bars"]) if saved.get("bars") else None)
                 cost += self.cost(usage)
-            spec["bars"] = dict(bars, full=True) if plain else {k: v for k, v in bars.items() if k != "full"}
+            spec["bars"] = dict(bars, full=True, at=title_at(job)) if plain else {k: v for k, v in bars.items() if k not in ("full", "at")}
             check(graphics)
         elif plain:
             graphics = []
@@ -1151,7 +1157,7 @@ class Runner:
             return
         copies = dict(job.get("copies") or {}, pv=self.hub_copy(jid, "pv", out, pdir))
         self.jset(jid, status=back, todo="", progress=1, copies=copies, cost=round(float(job.get("cost") or 0) + B["cost"], 4),
-                  pv={"key": self.look_key(B["fmt"], B["look"]) + ("/t" if B["fmt"] != "full" or j2.get("showTitle") else "") + ("/b" + ".".join(str(i) for i in bold_marks(j2)) if B["fmt"] == "full" and (B["look"][0] == BARS_LOOK or (B["look"][0] == FULL_LOOK and j2.get("showTitle"))) and bold_marks(j2) else ""), "at": ST.now_ms(), "seconds": round(B["made"]["duration"], 1)})
+                  pv={"key": self.look_key(B["fmt"], B["look"]) + ("/t" if B["fmt"] != "full" or j2.get("showTitle") else "") + ("/b" + ".".join(str(i) for i in bold_marks(j2)) if B["fmt"] == "full" and (B["look"][0] == BARS_LOOK or (B["look"][0] == FULL_LOOK and j2.get("showTitle"))) and bold_marks(j2) else "") + ("/p%s" % title_at(j2) if B["fmt"] == "full" and B["look"][0] == FULL_LOOK and j2.get("showTitle") and title_at(j2) else ""), "at": ST.now_ms(), "seconds": round(B["made"]["duration"], 1)})
         log("preview made for %s" % job.get("name"))
 
     def save_storyboard(self, jid, png):

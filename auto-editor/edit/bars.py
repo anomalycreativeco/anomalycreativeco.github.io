@@ -105,7 +105,9 @@ def title_png(title, path):
     over the footage below the face, with a drop shadow down and to the right."""
     lines, size = lay_out(title); full = bool(title.get('full'))
     lt, bd = face('Light', size), face('Bold', size); space = lt.getlength(' ')
-    base = (FULL_BASE if full else TOP - GAP) - (len(lines) - 1) * size * LEAD
+    drop = (len(lines) - 1) * size * LEAD; at = title.get('at') if full else ''
+    base = (FULL_BASE if full else TOP - GAP) - drop          # the first line's baseline
+    if at: base = H * float(at) / 100 - drop / 2 + size * .36 # a person moved the Full Screen title: its middle sits this far down the frame, in percent
 
     def draw(fill, off=0):
         im = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
