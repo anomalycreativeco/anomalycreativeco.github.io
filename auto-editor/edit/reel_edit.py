@@ -304,7 +304,8 @@ def frame_filter(info, fmt, bg, focus_x=0.5):
         sw = int(W * 1.2) // 2 * 2
         return f'scale={sw}:-2,crop={W}:ih:(iw-{W})/2:0,pad={W}:{H}:0:(oh-ih)/2:{bg}'
     sh = H                    # full edit: 320% of the fit-to-width size, cropped on the speaker
-    return f'scale=-2:{int(W / info["width"] * info["height"] * 3.2) // 2 * 2},crop={W}:{sh}:(iw-{W})*{focus_x}:(ih-{sh})/2'
+    tall = max(sh, int(W / info["width"] * info["height"] * 3.2) // 2 * 2)   # footage wider than 16:9 still has to fill the frame's height
+    return f'scale=-2:{tall},crop={W}:{sh}:(iw-{W})*{focus_x}:(ih-{sh})/2'
 
 
 def measure(ff, path):

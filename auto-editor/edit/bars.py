@@ -5,6 +5,7 @@ Measured from the studio's own finished videos (1080 x 1920):
   top bar 594 px, footage 732 px, bottom bar 594 px; the title's last line ends about 38 px above the footage.
 """
 import os
+import sys
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
@@ -51,7 +52,23 @@ def filter_for(info, focus_x=0.5):
     return f'{fit},pad={W}:{H}:0:{TOP}:0x000000'
 
 
+def star(text):
+    """Curse words are starred on the title the way the captions star them: the Captioning Bot's own rule, used as it is."""
+    try:
+        cb = os.path.join(os.path.dirname(os.path.dirname(HERE)), 'captioning-bot')
+        if cb not in sys.path: sys.path.append(cb)
+        from engine.layout import censor
+        return censor(text)
+    except Exception:
+        return text
+
+
 def runs(title):
+    """[(word, is_bold)] with curse words starred. The bold choice is made on the words as typed, then each word is starred."""
+    return [(star(w), b) for w, b in _runs(title)]
+
+
+def _runs(title):
     """title: {"text": "...", "bold": "a phrase inside it", "marks": [word positions]} -> [(word, is_bold)].
     marks, when given, are the words a person chose. Otherwise the bold phrase; with neither, the second half is bold."""
     curl = lambda t: str(t or '').replace("'", '\u2019')      # a typed apostrophe is drawn as a real one
@@ -130,5 +147,4 @@ CAPTIONS = {                     # the caption look that goes with it: small, bo
 }
 
 if __name__ == '__main__':
-    import sys
     title_png({'text': sys.argv[1], 'bold': sys.argv[2] if len(sys.argv) > 2 else ''}, sys.argv[3] if len(sys.argv) > 3 else 'bars_title.png')
