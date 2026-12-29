@@ -87,7 +87,7 @@ def frameio_folder(link):
     """A next.frame.io folder link -> {"account", "project", "folder", "name"}."""
     parts = [x for x in urllib.parse.urlparse(link or "").path.split("/") if x and x != "view"]
     if "frame.io" not in (link or "") or "project" not in parts or len(parts) < parts.index("project") + 2:
-        raise RuntimeError("That is not a Frame.io folder link. Open the folder in Frame.io and copy the address from the browser.")
+        raise RuntimeError("That is not a Frame.io link. Open the folder or the video in Frame.io and copy the address from the browser.")
     i = parts.index("project")
     project_id, folder_id = parts[i + 1], (parts[i + 2] if len(parts) > i + 2 else None)
     acc = _wrap(sc.account_id)
@@ -100,8 +100,38 @@ def frameio_folder(link):
             "name": " / ".join(x for x in (proj.get("name"), f.get("name")) if x)}
 
 
+def frameio_file(link):
+    """A next.frame.io link to one video (.../project/<id>/view/<file id>) -> the same shape
+    frameio_list gives, holding just that video. None when the link is not a single file."""
+    parts = [x for x in urllib.parse.urlparse(link or "").path.split("/") if x]
+    if "frame.io" not in (link or "") or "project" not in parts or "view" not in parts:
+        return None
+    i, v = parts.index("project"), parts.index("view")
+    if len(parts) < i + 2 or len(parts) < v + 2:
+        return None
+    project_id, file_id = parts[i + 1], parts[v + 1]
+    acc = _wrap(sc.account_id)
+    try:
+        k = _wrap(sc.fio, "GET", "/accounts/%s/files/%s" % (acc, file_id)).get("data") or {}
+    except Exception:  # noqa: not a file (the link may be a folder opened in the viewer)
+        return None
+    if k.get("type") != "file":
+        return None
+    if not (k.get("media_type") or "").startswith("video"):
+        raise RuntimeError("That link points at a file that is not a video (%s)." % (k.get("name") or "no name"))
+    proj = _wrap(sc.fio, "GET", "/accounts/%s/projects/%s" % (acc, project_id)).get("data") or {}
+    name = proj.get("name") or ""
+    return {"account": acc, "project": project_id, "folder": k.get("parent_id"), "name": name,
+            "files": [{"id": k["id"], "name": k.get("name"), "size": k.get("file_size"),
+                       "created": k.get("created_at"), "where": name}]}
+
+
 def frameio_list(link, deep=False, limit=400):
-    """Videos in a folder, newest first. With deep, also the folders inside it (three levels down)."""
+    """Videos in a folder, newest first. With deep, also the folders inside it (three levels down).
+    A link to one video gives just that video (Daniel, 2026-12-28)."""
+    one = frameio_file(link)
+    if one:
+        return one
     where = frameio_folder(link)
     files, todo = [], [(where["folder"], where["name"], 0)]
     while todo and len(files) < limit:

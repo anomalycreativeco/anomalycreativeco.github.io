@@ -201,7 +201,7 @@ input[type=range]{accent-color:#6f8a85}
           <select id="client" hidden></select>
           <span class="lbl">Look in</span>
           <div id="folders"></div>
-          <div class="row" style="justify-content:space-between"><button class="link" id="folderAdd">Add another folder</button>
+          <div class="row" style="justify-content:space-between"><button class="link" id="folderAdd">Add another link</button>
             <label class="row" style="gap:6px;cursor:pointer;font-size:12.5px"><input type="checkbox" id="deep">Folders inside too</label></div>
           <button class="drop off" id="drop">Or drop videos or a folder from this Mac</button>
           <input type="file" id="pick" accept="video/mp4,video/quicktime,.mp4,.mov,.m4v" multiple hidden>
@@ -221,7 +221,7 @@ input[type=range]{accent-color:#6f8a85}
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="2.5.0";
+const APP_VERSION="2.5.1";
 const HELPER=location.hostname==="localhost"&&/^87\d\d$/.test(location.port)?location.origin:"http://localhost:8769";                       // the runner on the studio Mac
 const P=new URLSearchParams(location.search);
 /* LOCAL: the runner's own copy of the page, or ?local=1 on a preview. Everything stays on the studio Mac:
@@ -306,7 +306,7 @@ $("#clientChips").onclick=e=>{ const b=e.target.closest("button"); if(!b) return
 /* folder rows: one Frame.io link each; the first is the client's usual folder */
 let FOLDERS=[""], TYPED=false, OUT_TYPED=false, FOUND=[], LOCALS=[];
 function drawFolders(){
-  $("#folders").innerHTML=FOLDERS.map((f,i)=>`<div class="frow"><input class="inp" data-i="${i}" value="${esc(f)}" placeholder="Paste a Frame.io folder's link">${FOLDERS.length>1?`<button class="x" data-i="${i}" aria-label="Remove">×</button>`:""}</div>`).join("");
+  $("#folders").innerHTML=FOLDERS.map((f,i)=>`<div class="frow"><input class="inp" data-i="${i}" value="${esc(f)}" placeholder="Paste a Frame.io folder or single video link">${FOLDERS.length>1?`<button class="x" data-i="${i}" aria-label="Remove">×</button>`:""}</div>`).join("");
 }
 function syncFolder(){ const c=client().frameio||{};
   if(!TYPED){ FOLDERS=[c.source||""]; drawFolders(); }
@@ -321,8 +321,8 @@ $("#client").onchange=()=>{ localStorage.setItem("capClient",$("#client").value)
 const say=(t,err)=>{ $("#addMsg").textContent=t||""; $("#addMsg").className="msg"+(err?" err":""); };
 const sayRun=(t,err)=>{ $("#runMsg").textContent=t||""; $("#runMsg").className="msg"+(err?" err":""); };
 $("#find").onclick=async()=>{
-  const links=FOLDERS.map(f=>f.trim()).filter(Boolean); if(!links.length) return say("Paste a Frame.io folder link first.",true);
-  say("Looking in "+(links.length===1?"the folder":links.length+" folders")+"…"); FOUND=[]; drawFound();
+  const links=FOLDERS.map(f=>f.trim()).filter(Boolean); if(!links.length) return say("Paste a Frame.io folder or video link first.",true);
+  say("Looking in Frame.io…"); FOUND=[]; drawFound();
   LISTING=await api.add("captionJobs",{kind:"list",client:client().id,folders:links,deep:$("#deep").checked,status:"queued",name:"Looking in Frame.io",createdAt:now(),by:ME});
 };
 function takeListing(){
@@ -330,6 +330,7 @@ function takeListing(){
   if(j.status==="failed"){ say(j.error,true); api.del("captionJobs/"+j.id); LISTING=null; return; }
   if(j.status!=="listed") return;
   FOUND=(j.files||[]).map(f=>({...f,src:"frameio",account:j.account,on:false}));
+  if(FOUND.length===1) FOUND[0].on=true;   /* a single video link: ready to run */
   say(FOUND.length?"":"No videos were found there."); api.del("captionJobs/"+j.id); LISTING=null; drawFound();
 }
 function drawFound(){
