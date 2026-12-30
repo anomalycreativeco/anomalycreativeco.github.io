@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import socket
 import time
 import urllib.error
 import urllib.parse
@@ -31,7 +32,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-APP_VERSION = "1.28"  # bump whenever a route changes so an open page can ask for a restart
+APP_VERSION = "1.29"  # bump whenever a route changes so an open page can ask for a restart
 PORT = int(os.environ.get("MLS_STUDIO_PORT", "8765"))
 DRY_RUN = os.environ.get("MLS_STUDIO_DRYRUN", "") not in ("", "0", "false") or "--dry-run" in sys.argv
 
@@ -251,17 +252,30 @@ def http_call(method, url, headers=None, body=None, timeout=300):
     h = dict(headers or {})
     h.setdefault("User-Agent", USER_AGENT)  # api.frame.io returns an HTML 403 to Python's default agent
     req = urllib.request.Request(url, data=body, method=method, headers=h)
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.status, r.read(), dict(r.headers)
-    except urllib.error.HTTPError as e:
-        return e.code, e.read(), dict(e.headers)
-    except urllib.error.URLError as e:
-        if "CERTIFICATE_VERIFY_FAILED" in str(e.reason):
-            raise ApiError("This Mac's Python cannot verify secure connections (it has no certificate store). "
-                           "Press Control-C in this window and run the install line from the hub's MLS Studio page; "
-                           "it starts MLS Studio with the Mac's built-in Python.")
-        raise
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.status, r.read(), dict(r.headers)
+        except urllib.error.HTTPError as e:
+            return e.code, e.read(), dict(e.headers)
+        except urllib.error.URLError as e:
+            if "CERTIFICATE_VERIFY_FAILED" in str(e.reason):
+                raise ApiError("This Mac's Python cannot verify secure connections (it has no certificate store). "
+                               "Press Control-C in this window and run the install line from the hub's MLS Studio page; "
+                               "it starts MLS Studio with the Mac's built-in Python.")
+            if isinstance(e.reason, socket.gaierror):
+                # The address lookup failed, so nothing was sent: safe to try again. Wi-Fi blips clear in seconds.
+                if attempt < 3:
+                    time.sleep(3 * (attempt + 1))
+                    continue
+                raise ApiError(offline_message(url))
+            raise
+
+
+def offline_message(url):
+    host = urllib.parse.urlsplit(url).hostname or "the internet"
+    return ("This Mac lost its internet connection (it could not reach %s). Check the Wi-Fi, then press Resume. "
+            "Nothing was lost." % host)
 
 
 def http_json(method, url, headers=None, json_body=None, form=None, timeout=120):
@@ -1455,8 +1469,13 @@ def download_photos(job, cfg, hdr, pid):
             if DRY_RUN:
                 shutil.copy2(Path(job["source"]) / srcmap[d["image_uuid"]], dest)
             else:
-                with urllib.request.urlopen(d["url"], timeout=600) as r, open(dest, "wb") as f:
-                    shutil.copyfileobj(r, f)
+                try:
+                    with urllib.request.urlopen(d["url"], timeout=600) as r, open(dest, "wb") as f:
+                        shutil.copyfileobj(r, f)
+                except urllib.error.URLError as e:
+                    if isinstance(e.reason, socket.gaierror):
+                        raise ApiError(offline_message(d["url"]))
+                    raise
             saved.append(str(dest))
             jset(job, progress={"current": len(saved), "total": len(items), "label": "Downloading"})
         if resp.get("credits_charged") is not None:

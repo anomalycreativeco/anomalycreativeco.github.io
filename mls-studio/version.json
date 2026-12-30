@@ -1,7 +1,7 @@
 {
- "version": "1.28",
- "notes": "MLS Studio opens inside the Studio Hub again. If Chrome is blocking it, the hub page now says so and shows the fix instead of asking you to reinstall. Use Google Chrome.",
- "released": "2026-12-28",
+ "version": "1.29",
+ "notes": "If the internet drops for a moment, MLS Studio now tries again by itself. If it still cannot connect, it says so in plain words and you press Resume.",
+ "released": "2026-12-30",
  "files": [
   "server.py",
   "frameio_mcp.py",

@@ -7,7 +7,7 @@
     picked: null, jobs: [], polling: null,
   };
 
-  const APP_VERSION = "1.28";
+  const APP_VERSION = "1.29";
   const params = new URLSearchParams(location.search);
   if (params.get("embedded") === "1") document.body.classList.add("embedded");
   // The Studio Hub page that embeds this one may hand over the signed-in person's sign-in token, once, so this Mac can
