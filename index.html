@@ -424,7 +424,7 @@ const auth=getAuth(app), db=getFirestore(app);
 const AUTH_USER={get getIdToken(){return auth.currentUser?(()=>auth.currentUser.getIdToken()):null;}};
 
 /* Bump on every deploy. GitHub Pages caches at the edge for ~10 minutes. */
-const APP_VERSION="3.15.1", APP_BUILD="2026-12-30";
+const APP_VERSION="3.15.2", APP_BUILD="2026-12-30";
 
 const esc=v=>String(v==null?"":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const cap=s=>{s=String(s||"").trim();return s?s.charAt(0).toUpperCase()+s.slice(1):"";};
@@ -1029,7 +1029,9 @@ function openApp(name,url,skipHash){
   viewer.classList.add("open");
   VAPP=appAt(abs)||{key:"hub",name};
   document.getElementById("vReq").hidden=!canSee("requests")||VAPP.key==="requests";
-  if(!skipHash) location.hash="app="+encodeURIComponent(abs.href)+"&name="+encodeURIComponent(name);
+  /* Short address: #branding, or #branding?c=JOSH for a link into an app. The long form is kept only for pages the hub has no entry for. */
+  const h=VAPP.key!=="hub"&&!abs.hash?VAPP.key+abs.search:"app="+encodeURIComponent(abs.href)+"&name="+encodeURIComponent(name);
+  if(!skipHash) location.hash=h; else if(location.hash!=="#"+h) history.replaceState(null,"",location.pathname+location.search+"#"+h);
 }
 function closeApp(){ rqClose(); viewer.classList.remove("open"); clearHash(); }
 
@@ -1062,7 +1064,9 @@ function clearHash(){ if(location.hash) history.replaceState(null,"",location.pa
 document.getElementById("vClose").onclick=closeApp;
 document.getElementById("brandHome").onclick=e=>{ e.preventDefault(); closeApp(); };
 function restoreFromHash(){
-  const p=new URLSearchParams(location.hash.replace(/^#/,""));
+  const raw=location.hash.replace(/^#/,""), m=raw.match(/^([A-Za-z0-9_-]+)(\?.*)?$/), it=m&&ALLAPPS.find(x=>x.key===m[1]);
+  if(it){ const u=new URL(it.url,location.href); if(m[2]) u.search=m[2]; openApp(it.name,u.href,true); return true; }
+  const p=new URLSearchParams(raw);
   if(p.get("app")){ openApp(p.get("name")||"App",p.get("app"),true); return true; }
   if(location.hash) clearHash();
   return false;
