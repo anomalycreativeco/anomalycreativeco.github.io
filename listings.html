@@ -134,6 +134,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
       <div class="sec"><h3>To do</h3></div><div id="todo"></div>
       <div id="soonWrap" hidden><div class="sec"><h3>Coming up</h3></div><div id="soon"></div></div>
       <div class="sec"><h3>Properties</h3><input id="fq" aria-label="Search properties" placeholder="Search" style="max-width:200px;font-size:12px;padding:5px 8px"></div><div id="rows"></div>
+      <details id="archWrap" hidden style="margin-top:14px"><summary style="cursor:pointer;font-size:13px">Archived (<span id="archN"></span>)</summary><div id="arch" style="margin-top:6px"></div></details>
       <div id="logWrap" hidden><div class="sec"><h3>Recent changes</h3></div><div class="log" id="log" style="padding:0 10px"></div></div>
     </div>
     <div class="hc dt" id="detail"></div>
@@ -191,7 +192,9 @@ const siteTodo=p=>chansOf(p).filter(c=>want(p,c.key)!==live(p,c.key)).map(c=>({p
 /* A date change on a property that's coming up needs reading again, so "Got it" remembers the date it was for. */
 const soonKey=p=>"soon "+(p.availOn||"");
 const servOpen=p=>{const d=(p.servicesDone||"").split("|");return (p.services||[]).filter(s=>!d.includes(s));};
-const todoOf=p=>[...siteTodo(p),...(servOpen(p).length?[{p,serv:1,k:keyOf(p)+"/_services",at:p.createdAt}]:[]),...(p.status==="Coming soon"&&p.seen!==soonKey(p)?[{p,soon:1,k:keyOf(p)+"/_soon",at:p.updatedAt}]:[])];
+/* An archived property only asks for work if a site still doesn't match, which archiving itself never leaves behind. */
+const filed=p=>p.archived===true;
+const todoOf=p=>filed(p)?siteTodo(p):[...siteTodo(p),...(servOpen(p).length?[{p,serv:1,k:keyOf(p)+"/_services",at:p.createdAt}]:[]),...(p.status==="Coming soon"&&p.seen!==soonKey(p)?[{p,soon:1,k:keyOf(p)+"/_soon",at:p.updatedAt}]:[])];
 const privTodo=l=>l.filter(p=>!p.seen).map(p=>({p,soon:1,priv:1,k:"private/"+keyOf(p),at:p.createdAt}));
 const sf=v=>{v=String(v||"").trim();return !v?"":/^[\d,]+$/.test(v)?Number(v.replace(/,/g,"")).toLocaleString("en-US")+" SF":/sf|sq|acre/i.test(v)?v:v+" SF";};
 const date=v=>/^\d{4}-\d\d-\d\d$/.test(v||"")?new Date(v+"T12:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}):"";
@@ -293,7 +296,7 @@ function drawTodo(){
 function drawRows(){
   const q=$("#fq").value.trim().toLowerCase();
   const hit=p=>!q||[p.name,p.city,p.type,p.typeOther,p.status].join(" ").toLowerCase().includes(q), byDate=(a,b)=>String(a.availOn||"9").localeCompare(String(b.availOn||"9"));
-  const all=mine().filter(hit), coming=all.filter(p=>p.status==="Coming soon").sort(byDate), secret=minePriv().filter(hit).sort(byDate);
+  const found=mine().filter(hit), all=found.filter(p=>!filed(p)), old=found.filter(filed).sort((a,b)=>ms(b.archivedAt)-ms(a.archivedAt)), coming=all.filter(p=>p.status==="Coming soon").sort(byDate), secret=minePriv().filter(hit).sort(byDate);
   const rest=all.filter(p=>p.status!=="Coming soon").sort((a,b)=>chansOf(b).some(c=>live(b,c.key))-chansOf(a).some(c=>live(a,c.key))||String(a.name).localeCompare(String(b.name),"en",{numeric:true}));
   const owner=p=>client==="all"?[(portalOf(p.token)||{}).clientName]:[];
   const row=p=>`<button class="row" data-k="${esc(keyOf(p))}" aria-current="${keyOf(p)===sel}"><b>${esc(p.name)}</b><span class="st">${esc(p.status||"")}</span><span class="m">${[...owner(p),...metaOf(p)].map(esc).join(" · ")}</span>
@@ -301,6 +304,7 @@ function drawRows(){
   const prow=p=>`<button class="row" data-k="${esc("private/"+keyOf(p))}" aria-current="${"private/"+keyOf(p)===sel}"><b>${esc(p.name)}</b><span class="st down">Private</span><span class="m">${[...owner(p),...metaOf(p)].map(esc).join(" · ")}</span></button>`;
   $("#soonWrap").hidden=!coming.length&&!secret.length;$("#soon").innerHTML=secret.map(prow).join("")+coming.map(row).join("");
   $("#rows").innerHTML=rest.length?rest.map(row).join(""):`<p class="empty">${portals.length?"No properties here yet.":"No clients yet. Add one to get their link."}</p>`;
+  $("#archWrap").hidden=!old.length;$("#archN").textContent=old.length;$("#arch").innerHTML=old.map(row).join("");if(q&&old.length)$("#archWrap").open=true;
   document.querySelectorAll(".row").forEach(b=>b.onclick=()=>{sel=b.dataset.k;drawRows();drawDetail(true);showDetail();});
 }
 $("#fq").oninput=drawRows;
@@ -334,6 +338,7 @@ function drawDetail(force){
   const files=safeUrl(p.files);
   box.innerHTML=`<h3>${isNew?"Add a property":esc(p.name)}</h3>${safeImg(photoVal)?`<img class="pimg" src="${safeImg(photoVal)}" alt="">`:""}
     ${isPriv?`<div class="msg note"><small>Private${p.by?` · sent by ${esc(shortName(p.by))} ${ago(p.createdAt)}`:""}</small>Only you can see this. It isn't on the client's page.</div>`:""}
+    ${filed(p)?`<div class="msg note"><small>Archived ${ago(p.archivedAt)}</small>It's under Archived on the client's page. Bring it back to list it again.</div>`:""}
     ${isNew||isPriv?"":`<div class="fg" style="gap:5px">${chansOf(p).map(c=>{const s=(p.sent||{})[c.key];return `<div class="chrow"><input type="checkbox" id="lv-${esc(c.key)}" data-live="${esc(c.key)}"${live(p,c.key)?" checked":""}><label for="lv-${esc(c.key)}"><b>${esc(c.label)}</b> <span>client wants it ${want(p,c.key)?"on":"off"}</span></label>${c.kind==="email"?`<button class="mini" data-sent="${esc(c.key)}">Log an email today</button>${s?`<span style="grid-column:1/-1">Last sent ${new Date(ms(s)||Date.now()).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}</span>`:""}`:`<span></span><input class="u" data-url="${esc(c.key)}" aria-label="${esc(c.label)} link" placeholder="Live link" value="${esc((p.links||{})[c.key]||"")}">`}</div>`;}).join("")}<small style="color:var(--faint)">Ticked means it's live there now.</small></div>`}
     ${files?`<a href="${esc(files)}" target="_blank" rel="noopener noreferrer" style="color:inherit">Photos or brochure</a>`:""}
     <div class="two">${FIELDS.map(([k,l,m])=>`<div class="f"><label for="d-${k}">${l}</label><input id="d-${k}" data-f="${k}" maxlength="${m}" value="${esc(p[k]||"")}"></div>`).join("")}</div>
@@ -350,7 +355,7 @@ function drawDetail(force){
     <div class="f"><label for="d-photo">Main photo</label><input id="d-photo" type="file" accept="image/*"></div>
     ${isNew&&isOwner()?`<label class="ck"><input type="checkbox" id="d-priv"> Keep it private. Only you can see it, and it stays off the client's page.</label>`:""}
     <p class="err" id="dErr" hidden></p>
-    <div class="acts">${isPriv?`<button class="mini pri" id="dMove">Put it on their page</button>`:""}<button class="mini ${isPriv?"":"pri"}" id="dSave">${isNew?"Add property":"Save"}</button>${isNew||!LEAD?"":`<button class="mini" id="dDel">Delete</button>`}</div>`;
+    <div class="acts">${isPriv?`<button class="mini pri" id="dMove">Put it on their page</button>`:""}<button class="mini ${isPriv?"":"pri"}" id="dSave">${isNew?"Add property":"Save"}</button>${isNew||isPriv?"":`<button class="mini" id="dArch">${filed(p)?"Bring back":"Archive"}</button>`}${isNew||!LEAD?"":`<button class="mini" id="dDel">Delete</button>`}</div>`;
   const err=t=>{const e=$("#dErr");e.textContent=t;e.hidden=false;};
   box.querySelectorAll("[data-f],[data-url],[data-serv],#d-hide").forEach(i=>i.addEventListener("input",()=>{dirty=true;}));
   box.querySelectorAll("[data-live]").forEach(i=>i.onchange=()=>{const c=chansOf(p).find(x=>x.key===i.dataset.live),on=i.checked;
@@ -388,6 +393,14 @@ function drawDetail(force){
     b.set(doc(collection(db,"listingPortals",token,"changes")),{prop:ref.id,propName:p.name,text:"Added the property to Coming up",by:shortName(MYEMAIL),side:"team",at:serverTimestamp()});
     b.delete(privRef(p));
     try{await b.commit();dirty=false;sel=token+"/"+ref.id;render();}catch(x){wrong(x);}};
+  const ar=$("#dArch");if(ar)ar.onclick=async()=>{
+    if(dirty)return err("Save your changes first.");
+    if(filed(p))return save(p,{archived:false},"Brought it back from the archive").catch(wrong);
+    const up=chansOf(p).filter(c=>live(p,c.key)).map(c=>c.label),open=chansOf(p).filter(c=>want(p,c.key));
+    if(up.length)return err(`It's still live on ${up.join(", ")}. Take it down and untick it, then archive it.`);
+    if(!confirm(`Archive ${p.name}?\n\nIt moves to Archived here and on the client's page.${open.length?` The request to put it on ${open.map(c=>c.label).join(", ")} is cancelled.`:""} You can bring it back any time.`))return;
+    const patch={archived:true,archivedAt:serverTimestamp()};open.forEach(c=>{patch[`want.${c.key}`]=false;});
+    try{await save(p,patch,"Archived the property");}catch(x){wrong(x);}};
   const del=$("#dDel");if(del)del.onclick=async()=>{
     if(isPriv){if(!confirm(`Delete ${p.name}?\n\nThis can't be undone.`))return;const b=writeBatch(db);b.delete(privRef(p));try{await b.commit();dirty=false;sel=null;render();}catch(x){wrong(x);}return;}
     if(!confirm(`Delete ${p.name}?\n\nIt disappears from the client's page too. This can't be undone.`))return;

@@ -185,7 +185,7 @@ const STATUSES=["Coming soon","Available","Under contract","Leased","Sold","Off 
 /* The property questions and their choices. */
 const TYPES=["Land","Warehouse","Commercial Unit","Dealership","Office","Restaurant","Other"], CLASSES=["A","B","C","D"];
 const SERVICES=["Interior Photo","Exterior Photo","Aerial Photo","Twilights","Social Media Reel","Full Length House Tour","Measurements"];
-let portal=null, chans=[], props=[], changes=[], tab="all", histAll=false, ME="", editing=null, loaded=false;
+let portal=null, chans=[], props=[], changes=[], tab="all", histAll=false, ME="", editing=null, loaded=false, TEAM="";   // TEAM: the signed-in Anomaly member's name, or empty for the client
 try{ME=localStorage.getItem("listings-name")||"";}catch(e){}
 
 const ms=v=>v&&v.toMillis?v.toMillis():(typeof v==="number"?v:0);
@@ -202,6 +202,7 @@ function avail(p){if(!/^\d{4}-\d\d-\d\d$/.test(p.availOn||"")||CLOSED.includes(p
 /* A site is live, off, or waiting on Anomaly because what the client wants and what's live don't match yet. */
 const want=(p,k)=>(p.want||{})[k]===true, live=(p,k)=>(p.live||{})[k]===true;
 const stateOf=(p,k)=>want(p,k)?(live(p,k)?"live":"up"):(live(p,k)?"down":"off");
+const filed=p=>p.archived===true;
 const waiting=p=>chans.some(c=>want(p,c.key)!==live(p,c.key));
 const soon=p=>p.status==="Coming soon";
 const listed=p=>chans.some(c=>want(p,c.key)||live(p,c.key));
@@ -223,11 +224,24 @@ function applyBrand(p){
   document.title=`${p.clientName} listings`;
   const logo=typeof b.logo==="string"&&(safeImg(b.logo)||/^logos\/clients\/[\w.\-]+$/.test(b.logo))?b.logo:"";
   $("#logoSlot").innerHTML=logo?`<img src="${esc(safeImg(logo)||"../"+logo)}" alt="${esc(p.clientName)}">`:`<div class="nm">${esc(p.clientName)}</div>`;
-  $("#foot").textContent=`Anyone with this link can change ${p.clientName}'s listings, so share it only with your team. Listings managed by Anomaly Creative & Co.`;
+  $("#foot").textContent=`Anyone with this link can change ${p.clientName}'s listings, so share it only with your team. Listings managed by Anomaly Creative & Co. `;
+}
+
+/* ── Anomaly members: a Hub sign-in in this browser carries over, because both are on the same site ── */
+async function watchTeam(){
+  const A=await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js"), auth=A.getAuth(app), b=document.createElement("button");
+  b.className="link";b.textContent="Anomaly sign-in";b.hidden=true;$("#foot").append(b);
+  b.onclick=()=>A.signInWithPopup(auth,new A.GoogleAuthProvider()).then(r=>{if(!TEAM)toast(`${r.user.email} isn't an Anomaly account.`);}).catch(e=>{if(!/closed|cancelled/.test(e.code||""))toast("Sign-in didn't work. Try again.");});
+  A.onAuthStateChanged(auth,u=>{
+    const m=u&&u.emailVerified&&/^([^@]+)@anomalycreativestudio\.com$/i.exec(u.email||"");
+    TEAM=m?(m[1][0].toUpperCase()+m[1].slice(1)):"";
+    if(TEAM)ME=TEAM+" (Anomaly)";else{ME="";try{ME=localStorage.getItem("listings-name")||"";}catch(e){}}
+    b.hidden=!!TEAM;drawWho();drawRows();
+  });
 }
 
 /* ── who is asking ── */
-function drawWho(){$("#who").innerHTML=ME?`${esc(ME)} · <button class="link" id="chg">Not you?</button>`:"";const b=$("#chg");if(b)b.onclick=()=>askName();}
+function drawWho(){if(TEAM){$("#who").textContent=ME;return;}$("#who").innerHTML=ME?`${esc(ME)} · <button class="link" id="chg">Not you?</button>`:"";const b=$("#chg");if(b)b.onclick=()=>askName();}
 let nameDone=null;
 function askName(){return new Promise(ok=>{nameDone=ok;$("#nm").value=ME;$("#nameDlg").showModal();$("#nm").focus();});}
 $("#nameForm").onsubmit=e=>{e.preventDefault();const v=$("#nm").value.trim();if(!v)return;ME=v;try{localStorage.setItem("listings-name",v);}catch(x){}drawWho();const f=nameDone;nameDone=null;$("#nameDlg").close();if(f)f(true);};
@@ -288,6 +302,25 @@ const andList=a=>a.length>1?a.slice(0,-1).join(", ")+" and "+a.at(-1):a[0];
 function offerUp(p){ask(`Put ${p.name} up now?`,`It's marked available, and it isn't on ${andList(chans.map(c=>c.label)).replace(/ and ([^,]+)$/," or $1")} yet.`,"Put it up everywhere","Not yet",()=>allUp(byId(p.id)||p));}
 function offerDown(p,s){ask(`Take ${p.name} down too?`,`It's marked ${s.toLowerCase()}, and it's still turned on for ${andList(chans.filter(c=>want(p,c.key)).map(c=>c.label))}.`,"Take it down everywhere","Leave it up",()=>allDown(byId(p.id)||p));}
 
+/* ── archive: Anomaly members only. The access rules refuse it from the client's link. ── */
+async function teamSave(p,patch,text){
+  const b=writeBatch(db);
+  b.update(pRef(p.id),{...patch,updatedAt:serverTimestamp(),updatedBy:TEAM});
+  b.set(doc(collection(db,"listingPortals",TOKEN,"changes")),{prop:p.id,propName:p.name,text,by:TEAM,side:"team",at:serverTimestamp()});
+  await b.commit();
+}
+function archive(p){
+  const up=chans.filter(c=>live(p,c.key)), names=a=>andList(a.map(c=>c.label));
+  if(up.some(c=>want(p,c.key)))return ask(`${p.name} is still live`,`It's on ${names(up)}. It has to come down before it can be archived.`,"Take it down everywhere","Cancel",()=>allDown(byId(p.id)||p));
+  if(up.length)return toast(`Still live on ${names(up)}. Mark it taken down in the Hub first.`);
+  const open=chans.filter(c=>want(p,c.key));
+  ask(`Archive ${p.name}?`,`It moves to the Archived tab.${open.length?` The request to put it on ${names(open)} is cancelled.`:""} Anyone at Anomaly can bring it back.`,"Archive","Cancel",async()=>{
+    const patch={archived:true,archivedAt:serverTimestamp()};open.forEach(c=>{patch[`want.${c.key}`]=false;});
+    try{await teamSave(p,patch,"Archived the property");toast(`${p.name} is archived.`,"Undo",()=>bringBack(byId(p.id)||p,open));}catch(x){failed(x);}
+  });
+}
+async function bringBack(p,open=[]){const patch={archived:false};open.forEach(c=>{patch[`want.${c.key}`]=true;});try{await teamSave(p,patch,"Brought it back from the archive");toast(`${p.name} is back on the list.`);}catch(x){failed(x);}}
+
 /* ── list ── */
 function chHtml(p,c){
   const s=stateOf(p,c.key), mail=c.kind==="email", asked=(p.asked||{})[c.key], sent=(p.sent||{})[c.key], url=safeUrl((p.links||{})[c.key]);
@@ -298,25 +331,30 @@ function chHtml(p,c){
 }
 function rowHtml(p){
   const img=safeImg(p.photo), meta=[p.city,p.typeOther||p.type,sf(p.usable||p.bldg),p.cls&&!p.hideCls?"Class "+p.cls:"",p.price,avail(p)].filter(Boolean);
-  return `<article class="p">${img?`<img class="ph" src="${img}" alt="">`:`<div class="ph">No photo</div>`}<div class="pbody">
-    <div class="pt"><div><h2>${esc(p.name)}</h2><p class="meta">${meta.map(esc).join(" · ")}</p></div>
-      <div class="pa"><select aria-label="Status of ${esc(p.name)}" data-status="${esc(p.id)}">${STATUSES.map(s=>`<option${s===p.status?" selected":""}>${s}</option>`).join("")}</select><button class="link" data-edit="${esc(p.id)}">Edit</button>${chans.filter(c=>want(p,c.key)).length>1?`<button class="link" data-down="${esc(p.id)}">Take down everywhere</button>`:""}</div></div>
+  const top=`<article class="p">${img?`<img class="ph" src="${img}" alt="">`:`<div class="ph">No photo</div>`}<div class="pbody">
+    <div class="pt"><div><h2>${esc(p.name)}</h2><p class="meta">${meta.map(esc).join(" · ")}</p>`;
+  if(filed(p))return `${top}<p class="meta">${esc(p.status)} · Archived ${esc(day(p.archivedAt))}${TEAM?"":". Ask Anomaly if you need it back."}</p></div>${TEAM?`<div class="pa"><button class="link" data-back="${esc(p.id)}">Bring back</button></div>`:""}</div></div></article>`;
+  return `${top}</div>
+      <div class="pa"><select aria-label="Status of ${esc(p.name)}" data-status="${esc(p.id)}">${STATUSES.map(s=>`<option${s===p.status?" selected":""}>${s}</option>`).join("")}</select><button class="link" data-edit="${esc(p.id)}">Edit</button>${TEAM?`<button class="link" data-arch="${esc(p.id)}">Archive</button>`:""}${chans.filter(c=>want(p,c.key)).length>1?`<button class="link" data-down="${esc(p.id)}">Take down everywhere</button>`:""}</div></div>
     <div class="chs">${chans.map(c=>chHtml(p,c)).join("")}</div></div></article>`;
 }
-const TABS=[["all","All",()=>true],["wait","Waiting on Anomaly",waiting],["listed","Listed",listed],["soon","Coming up",soon],["off","Not listed",p=>!listed(p)&&!soon(p)]];
+const TABS=[["all","All",()=>true],["wait","Waiting on Anomaly",waiting],["listed","Listed",listed],["soon","Coming up",soon],["off","Not listed",p=>!listed(p)&&!soon(p)]].map(([k,n,f])=>[k,n,p=>!filed(p)&&f(p)]).concat([["arch","Archived",filed]]);
 const byId=id=>props.find(p=>p.id===id);
 function drawRows(){
   if(!loaded)return;
   const a=document.activeElement, keep=a&&a.dataset&&a.dataset.p?`[data-p="${a.dataset.p}"][data-c="${a.dataset.c}"]`:a&&a.dataset&&a.dataset.status?`[data-status="${a.dataset.status}"]`:"";
-  $("#tabs").innerHTML=TABS.map(([k,n,f])=>`<button data-tab="${k}" aria-pressed="${k===tab}">${n} (${props.filter(f).length})</button>`).join("");
+  const any=props.some(filed);if(tab==="arch"&&!any)tab="all";   // the Archived tab only shows when something is in it
+  $("#tabs").innerHTML=TABS.filter(t=>t[0]!=="arch"||any).map(([k,n,f])=>`<button data-tab="${k}" aria-pressed="${k===tab}">${n} (${props.filter(f).length})</button>`).join("");
   $("#tabs").querySelectorAll("button").forEach(b=>b.onclick=()=>{tab=b.dataset.tab;drawRows();$(`[data-tab="${tab}"]`).focus();});
   const f=TABS.find(t=>t[0]===tab)[2];
   const list=props.filter(f).sort((x,y)=>listed(y)-listed(x)||soon(y)-soon(x)||(soon(x)?String(x.availOn||"9").localeCompare(String(y.availOn||"9")):0)||String(x.name).localeCompare(String(y.name),"en",{numeric:true}));
-  $("#rows").innerHTML=list.length?list.map(rowHtml).join(""):`<p class="empty">${props.length?{wait:"Nothing is waiting. Every site matches what you asked for.",listed:"Nothing is listed right now.",soon:"Nothing is coming up. Add a property and choose Not yet to put it here.",off:"Nothing here. Every property is listed or coming up."}[tab]||"":"No properties yet. Add the first one."}</p>`;
+  $("#rows").innerHTML=list.length?list.map(rowHtml).join(""):`<p class="empty">${props.some(p=>!filed(p))||tab!=="all"?{wait:"Nothing is waiting. Every site matches what you asked for.",listed:"Nothing is listed right now.",soon:"Nothing is coming up. Add a property and choose Not yet to put it here.",off:"Nothing here. Every property is listed or coming up."}[tab]||"":"No properties yet. Add the first one."}</p>`;
   $("#rows").querySelectorAll(".sw").forEach(b=>b.onclick=()=>flip(byId(b.dataset.p),chans.find(c=>c.key===b.dataset.c)));
   $("#rows").querySelectorAll("[data-status]").forEach(s=>s.onchange=()=>setStatus(byId(s.dataset.status),s.value));
   $("#rows").querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>openProp(byId(b.dataset.edit)));
   $("#rows").querySelectorAll("[data-down]").forEach(b=>b.onclick=()=>allDown(byId(b.dataset.down)));
+  $("#rows").querySelectorAll("[data-arch]").forEach(b=>b.onclick=()=>archive(byId(b.dataset.arch)));
+  $("#rows").querySelectorAll("[data-back]").forEach(b=>b.onclick=()=>bringBack(byId(b.dataset.back)));
   if(keep){const el=document.querySelector(keep);if(el)el.focus();}
 }
 function drawHist(){
@@ -407,6 +445,7 @@ document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>b.closest("di
   onSnapshot(collection(db,"listingPortals",TOKEN,"listingProps"),s=>{props=s.docs.map(d=>({id:d.id,...d.data()}));loaded=true;drawRows();},
     e=>{console.error(e);$("#rows").innerHTML=`<p class="empty">We couldn't load the properties. Refresh to try again.</p>`;});
   onSnapshot(query(collection(db,"listingPortals",TOKEN,"changes"),orderBy("at","desc"),limit(60)),s=>{changes=s.docs.map(d=>d.data());drawHist();},e=>console.warn(e));
+  watchTeam().catch(e=>console.warn(e));
 })();
 </script>
 </body>
