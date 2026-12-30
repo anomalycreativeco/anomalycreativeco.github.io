@@ -29,6 +29,8 @@ header{grid-column:1/-1;display:flex;align-items:center;gap:14px;padding:14px 22
 .mark{width:34px;height:34px;border-radius:50%;background:#92ABA7;display:grid;place-items:center;flex:none}
 .mark img{width:19px;height:19px;object-fit:contain}
 .who{color:var(--muted);font-size:13px}
+.hubback{color:var(--muted);font-size:13px;text-decoration:none;white-space:nowrap}
+.hubback:hover{color:var(--ink)}
 .who select{width:auto;padding:6px 10px;font-size:13px}
 .sp{flex:1}
 .btn{border:1px solid var(--line);border-radius:999px;padding:8px 15px;color:var(--ink);background:var(--card-2);font-weight:500;white-space:nowrap}
@@ -219,7 +221,7 @@ textarea{resize:vertical;min-height:112px;line-height:1.5}
 <script>
 "use strict";
 (function(){
-const VERSION="1.9.1";
+const VERSION="1.9.2";
 const Q=new URLSearchParams(location.search);
 const LOCAL=["localhost","127.0.0.1"].includes(location.hostname);
 const DEMO=LOCAL&&Q.has("demo");
@@ -681,7 +683,7 @@ function render(){
   const cv=S.view==="client", me=client(lens()||"")||{name:""};
   const y=S.month.getFullYear(), m=S.month.getMonth();
   let h='<div class="app'+(asClient()?" solo":"")+'">';
-  h+='<header><span class="mark"><img src="logomark-white.png" alt=""></span><h1>Client Post Review</h1><span class="who">'+(cv&&(DEMO?S.demoMulti:mineOn().length>1)?'<select data-me aria-label="Choose a calendar"><option value="*"'+(S.me===ALL?" selected":"")+'>All my calendars</option>'+mineOn().map(c=>'<option value="'+esc(c.id)+'"'+(c.id===S.me?" selected":"")+'>'+esc(c.name)+'</option>').join("")+'</select>':esc(cv?me.name:"Anomaly team"))+'</span><span class="sp"></span>'+(asClient()?"":'<button class="btn" data-copylink>Send client link</button><button class="btn pri" data-add="'+TODAY+'"'+(DB.clients.length?"":" disabled style=\"opacity:.4\"")+'>Add post</button>')+themeBtn()+(!DEMO&&!IN_HUB?'<button class="btn sm quiet" data-signout>Sign out</button>':"")+'</header>';
+  h+='<header>'+(!asClient()&&!IN_HUB?'<a class="hubback" href="index.html">&larr; Studio Hub</a>':"")+'<span class="mark"><img src="logomark-white.png" alt=""></span><h1>Client Post Review</h1><span class="who">'+(cv&&(DEMO?S.demoMulti:mineOn().length>1)?'<select data-me aria-label="Choose a calendar"><option value="*"'+(S.me===ALL?" selected":"")+'>All my calendars</option>'+mineOn().map(c=>'<option value="'+esc(c.id)+'"'+(c.id===S.me?" selected":"")+'>'+esc(c.name)+'</option>').join("")+'</select>':esc(cv?me.name:"Anomaly team"))+'</span><span class="sp"></span>'+(asClient()?"":'<button class="btn" data-copylink>Send client link</button><button class="btn pri" data-add="'+TODAY+'"'+(DB.clients.length?"":" disabled style=\"opacity:.4\"")+'>Add post</button>')+themeBtn()+(!DEMO&&!IN_HUB?'<button class="btn sm quiet" data-signout>Sign out</button>':"")+'</header>';
   if(DEMO) h+='<div class="demo">Demo with made-up clients. Look at it as <button data-view="team" class="'+(cv?"":"on")+'">the team</button>'+DB.clients.filter(c=>c.login).map(c=>'<button data-view="client" data-c="'+c.id+'" class="'+(cv&&!S.demoMulti&&S.me===c.id?"on":"")+'">'+esc(c.name)+'</button>').join("")+'<button data-view="client" data-c="*" class="'+(cv&&S.demoMulti?"on":"")+'">one person on both</button><span class="sp" style="flex:1"></span><button data-signin>'+(USER?"Frame.io test: "+esc(USER.email)+". Switch account":"Sign in to test Frame.io")+'</button><button data-reset>Start over</button></div>';
   else h+='<div class="demo" style="display:none"></div>';
   if(!asClient()){
