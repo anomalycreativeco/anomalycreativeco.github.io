@@ -56,7 +56,19 @@ a{color:var(--brand)}
 .btn.sm{padding:7px 12px;font-size:14px}
 .ch{align-content:start}.ch>.btn{grid-column:1/-1;margin-top:8px}
 .ch .link{font-size:14px}
-.need{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;background:var(--wait-bg);border-radius:8px;padding:10px 13px;margin-top:12px;font-size:15px}
+.td{border-top:1px solid var(--line);padding:20px 0 14px}
+.tdh{display:flex;justify-content:space-between;align-items:baseline;gap:16px}
+.td h2{font:600 20px/1.25 var(--head);margin:0;overflow-wrap:anywhere}
+.td ul{list-style:none;margin:8px 0 0;padding:0}
+.td li{display:flex;align-items:center;gap:16px;border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
+.td li:first-child{border-top:0}
+.td label{flex:1;min-width:0;display:flex;gap:13px;align-items:start;padding:10px 0;cursor:pointer}
+.td input{width:20px;height:20px;margin:1px 0 0;flex:none;accent-color:var(--brand);cursor:pointer}
+.td input:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.td label span{display:flex;flex-wrap:wrap;gap:0 12px;align-items:baseline;min-width:0}
+.td label small{font-size:14px;color:var(--muted)}
+.td .ticked label b{font-weight:400;text-decoration:line-through;color:var(--muted)}
+.td b{font-weight:600}.td .link,.td a{font-size:15px;white-space:nowrap}
 .who .link{margin-left:14px}
 .empty{color:var(--muted);padding:26px 0;border-top:1px solid var(--line);margin:0}
 .hist{margin-top:40px;border-top:1px solid var(--line);padding-top:22px}
@@ -226,11 +238,9 @@ const stateOf=(p,k)=>want(p,k)?(live(p,k)?"live":"up"):(live(p,k)?"down":"off");
 const waiting=p=>chans.some(c=>want(p,c.key)!==live(p,c.key));
 const filed=p=>p.archived===true&&!waiting(p);   // a request that crosses paths with archiving keeps the property on the list
 const soon=p=>p.status==="Coming soon";
-/* Anomaly's to-dos: a site that doesn't match, photos or other services, and a property coming up that nobody has read yet. */
 const servOpen=p=>{const d=(p.servicesDone||"").split("|");return (p.services||[]).filter(s=>!d.includes(s));};
 const soonKey=p=>"soon "+(p.availOn||"");   // a new date needs reading again
 const unread=p=>soon(p)&&p.seen!==soonKey(p);
-const todo=p=>waiting(p)||(!filed(p)&&(servOpen(p).length>0||unread(p)));
 const listed=p=>chans.some(c=>want(p,c.key)||live(p,c.key));
 
 function notice(title,text){$("#page").hidden=true;$("#page").style.display="none";const b=$("#blank");b.hidden=false;b.innerHTML=`<h1>${esc(title)}</h1><p>${esc(text)}</p>`;}
@@ -345,12 +355,37 @@ const mail=c=>c.kind==="email", names=a=>andList(a.map(c=>c.label));
 const isDown=c=>mail(c)?`Removed from ${c.label}`:`Taken down from ${c.label}`, isUp=c=>mail(c)?`Added to ${c.label}`:`Now live on ${c.label}`;
 const notUp=c=>mail(c)?`Not in ${c.label} yet`:`Not live on ${c.label} yet`, notDown=c=>mail(c)?`Still in ${c.label}`:`Still live on ${c.label}`;
 /* Marks what's really live. The client's switch is what they want; this is what Anomaly has done. */
+const liveJob=(p,c,on,link)=>{const k=c.key,was={[`live.${k}`]:live(p,k),[`links.${k}`]:(p.links||{})[k]||""};
+  return {patch:{[`live.${k}`]:on,[`links.${k}`]:on?link||"":"",[`done.${k}`]:serverTimestamp()},text:on?isUp(c):isDown(c),undo:()=>was,undoText:on?notUp(c):notDown(c)};};
 async function setLive(p,c,on,link){
-  const k=c.key, before={[`live.${k}`]:live(p,k),[`links.${k}`]:(p.links||{})[k]||""};
+  const j=liveJob(p,c,on,link);
   try{
-    await save(p,{[`live.${k}`]:on,[`links.${k}`]:on?link||"":"",[`done.${k}`]:serverTimestamp()},on?isUp(c):isDown(c));
-    toast(`${p.name}: ${(on?isUp(c):isDown(c)).toLowerCase().replace(c.label.toLowerCase(),c.label)}.`,"Undo",()=>save(byId(p.id)||p,before,on?notUp(c):notDown(c)).catch(failed));
+    await save(p,j.patch,j.text);
+    toast(`${p.name}: ${j.text.toLowerCase().replace(c.label.toLowerCase(),c.label)}.`,"Undo",()=>save(byId(p.id)||p,j.undo(),j.undoText).catch(failed));
   }catch(x){failed(x);}
+}
+/* Anomaly's to-dos. Each one stands alone: every site, photography, every other service, and a property coming up that nobody has read yet. */
+const isPhoto=s=>/Photo$|^Twilights$/.test(s), doneServ=p=>(p.servicesDone||"").split("|").filter(Boolean);
+function tasks(p){
+  const out=chans.map((c,n)=>{const on=want(p,c.key),a=(p.asked||{})[c.key];
+    return on!==live(p,c.key)&&{id:c.key,n,c,label:at(c,on).replace(/^(\w+) it/,(_,v)=>v[0].toUpperCase()+v.slice(1)),sub:a===undefined?"":`Asked ${ago(a)}`,...liveJob(p,c,on)};}).filter(Boolean);
+  if(filed(p))return out;
+  const open=servOpen(p), pics=open.filter(isPhoto), kinds=andList(pics.map(s=>s.replace(/ Photo$/,"").toLowerCase()));
+  const serv=(id,n,label,items,name,sub)=>out.push({id,n,label,sub,patch:{servicesDone:[...new Set([...doneServ(p),...items])].join("|")},text:`Finished ${name}`,
+    undo:q=>({servicesDone:doneServ(q).filter(s=>!items.includes(s)).join("|")}),undoText:`Not finished yet: ${name}`});
+  if(pics.length)serv("photos",100,"Photography",pics,`photography (${kinds})`,kinds[0].toUpperCase()+kinds.slice(1)+({No:". They say it doesn't need new photos.",Yes:". Needs new photos."}[p.newPhotos]||""));
+  open.filter(s=>!isPhoto(s)).forEach((s,i)=>serv(s,101+i,s[0]+s.slice(1).toLowerCase(),[s],s.toLowerCase(),""));
+  if(unread(p))out.push({id:"seen",n:200,label:"New property coming up",sub:"Check it off once you've seen it",patch:{seen:soonKey(p)},text:"",undo:()=>({seen:""}),undoText:""});
+  return out;
+}
+/* A ticked task stays where it is, crossed out, until you leave the list. Unticking it puts it back. */
+const ticked=new Map();
+async function tick(p,id,on){
+  const k=p.id+"|"+id, t=on?tasks(p).find(t=>t.id===id):ticked.get(k);
+  if(!t)return drawRows();
+  if(on)ticked.set(k,t);else ticked.delete(k);
+  try{await save(p,on?t.patch:t.undo(p),on?t.text:t.undoText);}
+  catch(x){if(on)ticked.delete(k);else ticked.set(k,t);drawRows();failed(x);}
 }
 let linkP=null,linkC=null;
 function openLink(p,c){
@@ -370,8 +405,7 @@ const DO={
   down:(p,c)=>setLive(p,c,false),
   link:openLink,
   sent:(p,c)=>save(p,{[`sent.${c.key}`]:serverTimestamp()},`Sent in ${c.label}`).then(()=>toast("Logged for today.")).catch(failed),
-  serv:p=>save(p,{servicesDone:p.services.join("|")},`Finished ${servOpen(p).join(", ").toLowerCase()}`).catch(failed),
-  seen:p=>save(p,{seen:soonKey(p)},"").catch(failed),
+  todo:()=>{tab="wait";drawRows();$(`[data-tab="wait"]`).focus();},
   arch:archive,
   back:p=>bringBack(p),
 };
@@ -417,33 +451,43 @@ function rowHtml(p){
   const top=`<article class="p">${img?`<img class="ph" src="${img}" alt="">`:`<div class="ph">No photo</div>`}<div class="pbody">
     <div class="pt"><div><h2>${esc(p.name)}</h2><p class="meta">${meta.map(esc).join(" · ")}</p>`;
   if(filed(p))return `${top}<p class="meta">${esc(p.status)} · Archived ${esc(day(p.archivedAt))}${TEAM?"":". Ask Anomaly if you need it back."}</p></div>${TEAM?`<div class="pa"><button class="link" data-do="back" data-p="${esc(p.id)}">Bring back</button></div>`:""}</div></div></article>`;
-  return `${top}</div>
+  const n=TEAM?tasks(p).length:0;
+  return `${top}${n?`<p class="meta"><button class="link" data-do="todo" data-p="${esc(p.id)}">${n} to do</button></p>`:""}</div>
       <div class="pa"><select aria-label="Status of ${esc(p.name)}" data-status="${esc(p.id)}">${STATUSES.map(s=>`<option${s===p.status?" selected":""}>${s}</option>`).join("")}</select><button class="link" data-edit="${esc(p.id)}">${TEAM?"Details":"Edit"}</button>${TEAM?`<button class="link" data-do="arch" data-p="${esc(p.id)}">Archive</button>`:""}${chans.filter(c=>want(p,c.key)).length>1?`<button class="link" data-down="${esc(p.id)}">Take down everywhere</button>`:""}</div></div>
-    ${TEAM&&servOpen(p).length?need(p,"serv",`Needs ${esc(andList(servOpen(p)).toLowerCase())}.${p.newPhotos==="No"?" They say it doesn't need new photos.":""}`,"Mark done"):""}${TEAM&&unread(p)?need(p,"seen",`New: this one is coming up.${p.newPhotos==="Yes"?" It needs new photos.":""}`,"Got it"):""}
     <div class="chs">${chans.map(c=>chHtml(p,c)).join("")}</div></div></article>`;
 }
-const need=(p,k,text,btn)=>`<div class="need"><span>${text}</span><button class="btn line sm" data-do="${k}" data-p="${esc(p.id)}">${btn}</button></div>`;
+function todoHtml(p){
+  const open=tasks(p), done=[...ticked].filter(([k,t])=>k===p.id+"|"+t.id&&!open.some(o=>o.id===t.id)).map(([,t])=>({...t,done:true}));
+  const all=[...open,...done].sort((a,b)=>a.n-b.n), note=String(p.desc||"").trim().replace(/\s+/g,' ').replace(/,$/,"");
+  if(!all.length)return "";
+  return `<section class="td"><div class="tdh"><h2>${esc(p.name)}</h2><button class="link" data-edit="${esc(p.id)}">Details</button></div>
+    ${note||avail(p)?`<p class="meta">${esc([avail(p),note?"Their note: "+(note.length>160?note.slice(0,157).trimEnd()+"…":note):""].filter(Boolean).join(" · "))}</p>`:""}
+    <ul>${all.map(t=>{const url=t.c&&safeUrl((p.links||{})[t.c.key]), ref=`data-p="${esc(p.id)}" data-c="${t.c?esc(t.c.key):""}"`;
+      return `<li${t.done?' class="ticked"':""}><label><input type="checkbox" data-p="${esc(p.id)}" data-t="${esc(t.id)}"${t.done?" checked":""}><span><b>${esc(t.label)}</b>${t.done?"":t.sub?`<small>${esc(t.sub)}</small>`:""}</span></label>${!t.c?"":t.done?(live(p,t.c.key)&&!mail(t.c)?`<button class="link" data-do="link" ${ref}>${url?"Change link":"Add link"}</button>`:""):url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">View</a>`:""}</li>`;}).join("")}</ul></section>`;
+}
 function privHtml(p){
   const meta=[p.city,p.typeOther||p.type,sf(p.usable||p.bldg),p.cls?"Class "+p.cls:"",avail({...p,status:"Coming soon"})].filter(Boolean);
   return `<article class="p">${safeImg(p.photo)?`<img class="ph" src="${safeImg(p.photo)}" alt="">`:`<div class="ph">No photo</div>`}<div class="pbody"><div class="pt"><div><h2>${esc(p.name)}</h2><p class="meta">${meta.map(esc).join(" · ")}</p><p class="meta">Only you can see this${p.by?`. Sent by ${esc(p.by.split("@")[0])}, ${esc(day(p.createdAt))}`:""}.</p></div>
     <div class="pa">${p.seen?"":`<button class="link" data-psee="${esc(p.id)}">Got it</button>`}<button class="link" data-pedit="${esc(p.id)}">Details</button><button class="link" data-pout="${esc(p.id)}">Put it on the page</button></div></div></div></article>`;
 }
-const TABS=[["all","All",()=>true],["wait","Waiting on Anomaly",p=>TEAM?todo(p):waiting(p)],["listed","Listed",listed],["soon","Coming up",soon],["off","Not listed",p=>!listed(p)&&!soon(p)]].map(([k,n,f])=>[k,n,p=>!filed(p)&&f(p)]).concat([["arch","Archived",filed],["priv","Private",()=>false]]);
+const TABS=[["all","All",()=>true],["wait","Waiting on Anomaly",p=>TEAM?tasks(p).length>0:waiting(p)],["listed","Listed",listed],["soon","Coming up",soon],["off","Not listed",p=>!listed(p)&&!soon(p)]].map(([k,n,f])=>[k,n,p=>!filed(p)&&f(p)]).concat([["arch","Archived",filed],["priv","Private",()=>false]]);
 const byId=id=>props.find(p=>p.id===id);
 function drawRows(){
   if(!loaded)return;
-  const a=document.activeElement, keep=a&&a.dataset&&a.dataset.p?`[data-p="${CSS.escape(a.dataset.p)}"]`+(a.dataset.c?`[data-c="${a.dataset.c}"]`:"")+(a.dataset.do?`[data-do="${a.dataset.do}"]`:""):a&&a.dataset&&a.dataset.status?`[data-status="${a.dataset.status}"]`:"";
-  if(TEAM&&jump){jump=false;if(props.some(p=>!filed(p)&&todo(p)))tab="wait";}   // the hub and Slack open the page on what needs doing
+  const a=document.activeElement, keep=a&&a.dataset&&a.dataset.p?`[data-p="${CSS.escape(a.dataset.p)}"]`+(a.dataset.c?`[data-c="${a.dataset.c}"]`:"")+(a.dataset.do?`[data-do="${a.dataset.do}"]`:"")+(a.dataset.t?`[data-t="${CSS.escape(a.dataset.t)}"]`:""):a&&a.dataset&&a.dataset.status?`[data-status="${a.dataset.status}"]`:"";
+  if(TEAM&&jump){jump=false;if(props.some(p=>tasks(p).length))tab="wait";}   // the hub and Slack open the page on what needs doing
   const has={arch:props.some(filed),priv:priv.length>0};if(has[tab]===false)tab="all";   // these two tabs only show when something is in them
-  $("#tabs").innerHTML=TABS.filter(t=>has[t[0]]!==false).map(([k,n,f])=>`<button data-tab="${k}" aria-pressed="${k===tab}">${TEAM&&k==="wait"?"To do":n} (${k==="priv"?priv.length+(priv.some(p=>!p.seen)?`, ${priv.filter(p=>!p.seen).length} new`:""):props.filter(f).length})</button>`).join("");
-  $("#tabs").querySelectorAll("button").forEach(b=>b.onclick=()=>{tab=b.dataset.tab;drawRows();$(`[data-tab="${tab}"]`).focus();});
+  $("#tabs").innerHTML=TABS.filter(t=>has[t[0]]!==false).map(([k,n,f])=>`<button data-tab="${k}" aria-pressed="${k===tab}">${TEAM&&k==="wait"?"To do":n} (${k==="priv"?priv.length+(priv.some(p=>!p.seen)?`, ${priv.filter(p=>!p.seen).length} new`:""):TEAM&&k==="wait"?props.reduce((n,p)=>n+tasks(p).length,0):props.filter(f).length})</button>`).join("");
+  $("#tabs").querySelectorAll("button").forEach(b=>b.onclick=()=>{tab=b.dataset.tab;ticked.clear();drawRows();$(`[data-tab="${tab}"]`).focus();});
   const f=TABS.find(t=>t[0]===tab)[2];
   const list=props.filter(f).sort((x,y)=>listed(y)-listed(x)||soon(y)-soon(x)||(soon(x)?String(x.availOn||"9").localeCompare(String(y.availOn||"9")):0)||String(x.name).localeCompare(String(y.name),"en",{numeric:true}));
-  $("#rows").innerHTML=tab==="priv"?priv.slice().sort((a,b)=>String(a.availOn||"9").localeCompare(String(b.availOn||"9"))).map(privHtml).join(""):list.length?list.map(rowHtml).join(""):`<p class="empty">${props.some(p=>!filed(p))||tab!=="all"?{wait:TEAM?"Nothing to do. Every site matches what they asked for.":"Nothing is waiting. Every site matches what you asked for.",listed:"Nothing is listed right now.",soon:"Nothing is coming up. Add a property and choose Not yet to put it here.",off:"Nothing here. Every property is listed or coming up."}[tab]||"":"No properties yet. Add the first one."}</p>`;
+  const jobs=TEAM&&tab==="wait"?props.slice().sort((x,y)=>String(x.name).localeCompare(String(y.name),"en",{numeric:true})).map(todoHtml).join(""):"";
+  $("#rows").innerHTML=jobs?jobs:tab==="priv"?priv.slice().sort((a,b)=>String(a.availOn||"9").localeCompare(String(b.availOn||"9"))).map(privHtml).join(""):list.length?list.map(rowHtml).join(""):`<p class="empty">${props.some(p=>!filed(p))||tab!=="all"?{wait:TEAM?"Nothing to do right now.":"Nothing is waiting. Every site matches what you asked for.",listed:"Nothing is listed right now.",soon:"Nothing is coming up. Add a property and choose Not yet to put it here.",off:"Nothing here. Every property is listed or coming up."}[tab]||"":"No properties yet. Add the first one."}</p>`;
   $("#rows").querySelectorAll(".sw").forEach(b=>b.onclick=()=>flip(byId(b.dataset.p),chans.find(c=>c.key===b.dataset.c)));
   $("#rows").querySelectorAll("[data-status]").forEach(s=>s.onchange=()=>setStatus(byId(s.dataset.status),s.value));
   $("#rows").querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>openProp(byId(b.dataset.edit)));
   $("#rows").querySelectorAll("[data-down]").forEach(b=>b.onclick=()=>allDown(byId(b.dataset.down)));
+  $("#rows").querySelectorAll("[data-t]").forEach(i=>i.onchange=()=>tick(byId(i.dataset.p),i.dataset.t,i.checked));
   $("#rows").querySelectorAll("[data-do]").forEach(b=>b.onclick=()=>DO[b.dataset.do](byId(b.dataset.p),chans.find(c=>c.key===b.dataset.c)));
   const secret=id=>priv.find(p=>p.id===id);
   $("#rows").querySelectorAll("[data-psee]").forEach(b=>b.onclick=()=>one(w=>w.update(privRef(b.dataset.psee),{seen:true})).catch(failed));
