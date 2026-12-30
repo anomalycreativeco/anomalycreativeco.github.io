@@ -114,6 +114,8 @@ h1{font-family:var(--head);font-weight:700;font-size:34px;letter-spacing:-.01em;
 .sw small{display:block;font-size:11.5px;color:var(--muted);line-height:1.35;margin-top:2px}
 .kv{display:grid;grid-template-columns:150px 1fr;gap:9px 14px;font-size:13.5px}
 .kv dt{color:var(--muted)}
+.tf{border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0}
+.tfn{font-size:24px;line-height:1.2;margin-top:6px;color:var(--ink);overflow-wrap:anywhere}
 .kv dd{font-weight:500;overflow-wrap:anywhere}
 .kv a{color:var(--sage-800);font-weight:600}
 .mot{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
@@ -202,7 +204,7 @@ import {getAuth,onAuthStateChanged,signInWithPopup,GoogleAuthProvider} from "htt
 import {getFirestore,doc,getDoc,getDocs,collection,runTransaction} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 /* Bump on every deploy. GitHub Pages caches at the edge for ~10 minutes. */
-const APP_VERSION="1.0.0", APP_BUILD="2026-12-29";
+const APP_VERSION="1.1.0", APP_BUILD="2026-12-30";
 /* PREVIEW: localhost only, ?demo=1. No sign-in, no Firestore, no Frame.io; reads ./branding-demo.json, a file that is
    never committed. ?as=editor shows the team's view, ?as=manager a manager's. */
 const DEMO=(location.hostname==="localhost"||location.hostname==="127.0.0.1")&&new URLSearchParams(location.search).has("demo");
@@ -347,6 +349,10 @@ function renderMain(){
     (ed?(UI.addTag?`<input class="tagin" id="tagIn" placeholder="Type a tag, press Enter" maxlength="40">`:`<button class="tag add" data-addtag>+ Add tag</button>`):"");
   const main=(b.colors||[]).filter(c=>c.group!=="derived"), minor=(b.colors||[]).filter(c=>c.group==="derived");
   const sw=c=>`<button data-hex="${esc(c.hex)}" title="Copy ${esc(c.hex)}"><i style="background:${okHex(c.hex)?esc(c.hex):"#ddd"}"></i><b>${esc(c.name)}</b><code>${esc(String(c.hex).toUpperCase())}${c.pms?" · PMS "+esc(c.pms):""}</code>${c.role?`<small>${esc(c.role)}</small>`:""}</button>`;
+  /* Heading and body fonts: the two that carousels and graphics for this client are set in. Shown in the font itself when Google Fonts has it. */
+  const fam=n=>String(n||"").replace(/[^A-Za-z0-9 \-]/g,"").trim(), pair=[["Heading font",b.headingFont],["Body font",b.bodyFont]].filter(x=>fam(x[1]));
+  pair.forEach(x=>{ const n=fam(x[1]), id="gf-"+n.replace(/ /g,"-"); if(!document.getElementById(id)){ const l=document.createElement("link"); l.id=id; l.rel="stylesheet"; l.href="https://fonts.googleapis.com/css2?family="+encodeURIComponent(n).replace(/%20/g,"+")+"&display=swap"; document.head.appendChild(l); } });
+  const pairHtml=pair.length?`<div class="two" style="margin-top:16px">${pair.map(x=>`<div class="tf"><div class="lbl">${x[0]}</div><div class="tfn" style="font-family:'${fam(x[1])}',var(--sans)">${esc(x[1])}</div></div>`).join("")}</div>`:"";
   const fonts=(b.fonts||[]).flatMap(f=>{ const rs=(f.roles&&f.roles.length)?f.roles:[["Font",""]]; return rs.map((r,i)=>`<dt>${esc(r[0])}</dt><dd>${esc(f.name)}${r[1]?" · "+esc(r[1]):""}${i===0&&safeUrl(f.url)?` · <a href="${esc(safeUrl(f.url))}" target="_blank" rel="noopener">Get it ↗</a>`:""}${i===0&&f.note?`<br><span style="color:var(--muted);font-weight:400;font-size:12.5px">${esc(f.note)}</span>`:""}</dd>`); }).join("");
   const rules=(b.dos&&b.dos.length)||(b.donts&&b.donts.length);
   m.innerHTML=`
@@ -366,7 +372,7 @@ function renderMain(){
     <section class="card sec"><div class="sh"><h2>Colors and fonts</h2>${isShort(b)?`<span class="short">Short brand sheet</span>`:""}</div>
       ${main.length?`<div class="sw">${main.map(sw).join("")}</div>`:`<p class="empty">No colors recorded yet.</p>`}
       ${minor.length?`<div class="lbl" style="margin:16px 0 10px">Supporting colors</div><div class="sw">${minor.map(sw).join("")}</div>`:""}
-      ${fonts?`<dl class="kv" style="margin-top:16px">${fonts}</dl>`:""}<div id="fontFiles"></div></section>
+      ${pairHtml}${fonts?`<dl class="kv" style="margin-top:16px">${fonts}</dl>`:""}<div id="fontFiles"></div></section>
     ${rules?`<section class="card sec full"><div class="sh"><h2>Rules</h2></div><div class="two"><div><div class="lbl" style="margin-bottom:8px;color:var(--done)">Do</div>${(b.dos||[]).map(x=>`<p style="padding:7px 0;border-top:1px solid var(--line);color:var(--ink-2)">${esc(x)}</p>`).join("")}</div><div><div class="lbl" style="margin-bottom:8px;color:var(--red)">Don't</div>${(b.donts||[]).map(x=>`<p style="padding:7px 0;border-top:1px solid var(--line);color:var(--ink-2)">${esc(x)}</p>`).join("")}</div></div></section>`:""}
     <section class="card sec full" style="padding:12px 20px"><button class="fold ${UI.tools?"open":""}" data-fold><span class="chev">›</span><b>Tool settings</b><small>Words to get right, Caption settings, Cody settings</small></button><div id="toolsBody"></div></section>
   </div>`;
@@ -467,7 +473,7 @@ async function addBrand(){
   draw();
 }
 /* Import: a JSON file of prepared pages ({brands:[…]} or a bare array). Matched by id, then by name. */
-const FIELDS=["abbr","name","parent","about","aboutLong","kind","tags","folderUrl","project","toolsId","logoName","colors","colorNote","fonts","voice","dos","donts"];
+const FIELDS=["abbr","name","parent","about","aboutLong","kind","tags","folderUrl","project","toolsId","logoName","colors","colorNote","fonts","headingFont","bodyFont","voice","dos","donts"];
 async function importFile(file){
   let incoming;
   try{ const j=JSON.parse(await file.text()); incoming=Array.isArray(j)?j:j.brands; if(!Array.isArray(incoming)||!incoming.length) throw 0; }
@@ -505,7 +511,10 @@ function renderEdit(){
     <div class="fs"><span class="lbl">Colors</span>
       <label class="fl" style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="eShort" ${isShort(b)?"checked":""} style="margin-top:3px"><span style="margin:0;font-weight:400">Short brand sheet. This client has no brand guidelines, so the page only asks for logos and colors.</span></label>
       <div id="eColors">${(b.colors||[]).map(colorRow).join("")}</div><button class="btn sm" type="button" data-addcolor>Add a color</button></div>
-    <div class="fs"><span class="lbl">Fonts</span><div id="eFonts">${(b.fonts||[]).map(fontRow).join("")}</div><button class="btn sm" type="button" data-addfont>Add a font</button></div>
+    <div class="fs"><span class="lbl">Fonts</span>
+      <div class="two"><label class="fl"><span>Heading font</span><input class="in" id="eHead" value="${esc(b.headingFont||"")}" placeholder="Playfair Display"></label>
+      <label class="fl"><span>Body font</span><input class="in" id="eBody" value="${esc(b.bodyFont||"")}" placeholder="Poppins"></label></div>
+      <p class="empty" style="font-size:12px;margin:-2px 0 12px">Carousels and graphics for this client are set in these two fonts.</p><div id="eFonts">${(b.fonts||[]).map(fontRow).join("")}</div><button class="btn sm" type="button" data-addfont>Add a font</button></div>
     <div class="fs"><span class="lbl">Rules (optional)</span><div class="two">
       <label class="fl"><span>Do, one per line</span><textarea class="ta" id="eDos">${esc((b.dos||[]).join("\n"))}</textarea></label>
       <label class="fl"><span>Don't, one per line</span><textarea class="ta" id="eDonts">${esc((b.donts||[]).join("\n"))}</textarea></label></div></div>
@@ -526,9 +535,9 @@ async function saveEdit(){
   if(folder&&!/^https:\/\/([a-z0-9-]+\.)?(frame\.io|f\.io)\//i.test(folder)) return bad("The folder link has to be a Frame.io link. Open the folder in Frame.io and copy the address from the browser.");
   const id=UI.cur, about=$("#eAbout").value.trim(), short=$("#eShort").checked, parent=$("#eParent").value.trim(), logo=$("#eLogo").value.trim(), dos=lines($("#eDos").value), donts=lines($("#eDonts").value);
   try{ await saveBrands(list=>{ const b=list.find(x=>x.id===id); if(!b) throw new Error("this page no longer exists");
-      b.aboutLong=about; if(short) b.kind="short"; else delete b.kind; b.parent=parent; b.folderUrl=folder; b.logoName=logo;
+      b.aboutLong=about; if(short) b.kind="short"; else delete b.kind; b.parent=parent; b.folderUrl=folder; b.logoName=logo; b.headingFont=$("#eHead").value.trim(); b.bodyFont=$("#eBody").value.trim();
       b.colors=colors.map(c=>{ const o={name:c.name||c.hex.toUpperCase(),hex:c.hex}; if(c.pms) o.pms=c.pms; if(c.role) o.role=c.role; if(c.derived) o.group="derived"; return o; });
-      b.fonts=fonts; b.dos=dos; b.donts=donts; ["aboutLong","parent","folderUrl","logoName"].forEach(k=>{ if(!b[k]) delete b[k]; });
+      b.fonts=fonts; b.dos=dos; b.donts=donts; ["aboutLong","parent","folderUrl","logoName","headingFont","bodyFont"].forEach(k=>{ if(!b[k]) delete b[k]; });
       b.at=Date.now(); b.updatedBy=MYEMAIL||"preview"; });
     FCACHE.delete(id); UI.modal=null; toast("Saved"); draw();
   }catch(e){ bad(failText(e)); }
