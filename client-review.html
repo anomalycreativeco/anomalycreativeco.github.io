@@ -219,7 +219,7 @@ textarea{resize:vertical;min-height:112px;line-height:1.5}
 <script>
 "use strict";
 (function(){
-const VERSION="1.9.0";
+const VERSION="1.9.1";
 const Q=new URLSearchParams(location.search);
 const LOCAL=["localhost","127.0.0.1"].includes(location.hostname);
 const DEMO=LOCAL&&Q.has("demo");
@@ -623,20 +623,26 @@ async function liveBoot(){
   const A=await fbLoad(), {mod,auth}=A;
   API=liveApi();
   if(mod.isSignInWithEmailLink(auth,location.href)){
-    const em=(localStorage.getItem("pa-email")||prompt("Type the email address this sign-in link was sent to")||"").trim().toLowerCase();
-    if(em){try{await mod.signInWithEmailLink(auth,em,location.href);localStorage.removeItem("pa-email");}catch(e){S.gateMsg="That sign-in link did not work. Ask for a new one. ("+(e.code||e.message)+")";}}
+    let em=(localStorage.getItem("pa-email")||"").trim().toLowerCase();
+    if(!em&&/^[0-9a-f]{32}$/.test(Q.get("k")||"")){   /* opened in another browser: the one-time code in the link says which address */
+      try{const r=await fetch(BRIDGE+"/review/link?k="+Q.get("k"));if(r.ok) em=String((await r.json()).email||"").toLowerCase();}catch(e){}
+    }
+    if(!em) S.link=location.href;   /* opened in a different browser than it was asked for in: ask on the page, not in a popup */
+    else{try{await mod.signInWithEmailLink(auth,em,location.href);localStorage.removeItem("pa-email");}catch(e){S.gateMsg="That sign-in link did not work. Ask for a new one. ("+(e.code||e.message)+")";}}
     history.replaceState(null,"",location.pathname);
   }
   mod.onAuthStateChanged(auth,u=>{
     USER=u;S.open=null;S.adding=null;S.editing=null;S.present=null;
-    if(!u){API.stop();S.gate="signin";render();return;}
+    if(!u){API.stop();S.gate=S.link?"confirm":"signin";render();return;}
     S.gate="loading";render();
     API.enter(u).catch(e=>{S.gate="none";S.gateMsg=e.code||e.message;render();});
   });
 }
 async function emailLink(addr){
   const {mod,auth}=FBA;
-  await mod.sendSignInLinkToEmail(auth,addr,{url:location.origin+location.pathname,handleCodeInApp:true});
+  let k="";
+  try{const r=await fetch(BRIDGE+"/review/link",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:addr})});if(r.ok) k=(await r.json()).k||"";}catch(e){}
+  await mod.sendSignInLinkToEmail(auth,addr,{url:location.origin+location.pathname+(k?"?k="+k:""),handleCodeInApp:true});
   localStorage.setItem("pa-email",addr);
 }
 
@@ -662,6 +668,7 @@ const themeBtn=()=>'<button class="btn sm quiet" data-theme-flip>'+(theme()==="l
 function gateHTML(){
   const head='<div class="gate"><div class="gcard"><span class="mark" style="margin:0 auto 14px"><img src="logomark-white.png" alt=""></span><h1>Client Post Review</h1>';
   if(S.gate==="loading") return head+'<p class="msg">Loading…</p></div></div>';
+  if(S.gate==="confirm") return head+'<p class="msg">One last step. Type your email address to finish signing in.</p><input type="text" id="gEmail" inputmode="email" autocomplete="email" placeholder="Your work email address"><button class="btn pri wide" data-confirm>Finish signing in</button><p class="msg" id="gMsg">'+esc(S.gateMsg)+'</p><button class="btn sm quiet" data-relink>Start over</button></div></div>';
   if(S.gate==="signin") return head+'<p class="msg">Sign in with the email address we have on file for you.</p><button class="btn pri wide" data-google>Continue with Google</button><p class="msg">No Google account on your work email?</p><input type="text" id="gEmail" inputmode="email" autocomplete="email" placeholder="Your work email address"><button class="btn wide" data-elink>Email me a sign-in link</button><p class="msg" id="gMsg">'+esc(S.gateMsg)+'</p>'+themeBtn()+'</div></div>';
   const em=USER?esc(USER.email):"";
   const why=S.gate==="paused"?"Your calendar is not open for review right now.":"There is no calendar for "+em+" yet. Ask your contact at Anomaly to add this email address.";
@@ -813,6 +820,13 @@ document.addEventListener("click",e=>{
   const d=b.dataset, p=S.open&&post(S.open);
   if("themeFlip" in d){const t=theme()==="light"?"dark":"light";document.documentElement.setAttribute("data-theme",t);try{localStorage.setItem("hub-theme",t);}catch(er){}b.textContent=t==="light"?"Dark mode":"Light mode";}
   else if("google" in d){googleSignIn(false).catch(er=>{const m=$("gMsg");if(m)m.textContent="Sign-in did not finish. ("+(er.code||er.message)+")";});}
+  else if("relink" in d){S.link=null;S.gateMsg="";S.gate="signin";render();}
+  else if("confirm" in d){
+    const a=($("gEmail").value||"").trim().toLowerCase(), m=$("gMsg");
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a)){m.textContent="Type your email address first.";return;}
+    b.disabled=true;m.textContent="Signing you in…";
+    FBA.mod.signInWithEmailLink(FBA.auth,a,S.link).then(()=>{S.link=null;S.gateMsg="";}).catch(er=>{b.disabled=false;m.textContent=er.code==="auth/invalid-email"?"That is not the email address this link was sent to.":"That link has expired or was already used. Click Start over to get a new one.";});
+  }
   else if("elink" in d){
     const a=($("gEmail").value||"").trim().toLowerCase(), m=$("gMsg");
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a)){m.textContent="Type your email address first.";return;}
