@@ -219,7 +219,7 @@ textarea{resize:vertical;min-height:112px;line-height:1.5}
 <script>
 "use strict";
 (function(){
-const VERSION="1.8.0";
+const VERSION="1.9.0";
 const Q=new URLSearchParams(location.search);
 const LOCAL=["localhost","127.0.0.1"].includes(location.hostname);
 const DEMO=LOCAL&&Q.has("demo");
@@ -662,7 +662,7 @@ const themeBtn=()=>'<button class="btn sm quiet" data-theme-flip>'+(theme()==="l
 function gateHTML(){
   const head='<div class="gate"><div class="gcard"><span class="mark" style="margin:0 auto 14px"><img src="logomark-white.png" alt=""></span><h1>Client Post Review</h1>';
   if(S.gate==="loading") return head+'<p class="msg">Loading…</p></div></div>';
-  if(S.gate==="signin") return head+'<p class="msg">Sign in with the email address we have on file for you.</p><button class="btn pri wide" data-google>Continue with Google</button><p class="msg" id="gMsg">'+esc(S.gateMsg)+'</p>'+themeBtn()+'</div></div>';
+  if(S.gate==="signin") return head+'<p class="msg">Sign in with the email address we have on file for you.</p><button class="btn pri wide" data-google>Continue with Google</button><p class="msg">No Google account on your work email?</p><input type="text" id="gEmail" inputmode="email" autocomplete="email" placeholder="Your work email address"><button class="btn wide" data-elink>Email me a sign-in link</button><p class="msg" id="gMsg">'+esc(S.gateMsg)+'</p>'+themeBtn()+'</div></div>';
   const em=USER?esc(USER.email):"";
   const why=S.gate==="paused"?"Your calendar is not open for review right now.":"There is no calendar for "+em+" yet. Ask your contact at Anomaly to add this email address.";
   return head+'<p class="msg">'+why+'</p>'+(S.gateMsg?'<p class="msg">'+esc(S.gateMsg)+'</p>':"")+'<button class="btn wide" data-signout>Sign out</button></div></div>';
@@ -817,7 +817,7 @@ document.addEventListener("click",e=>{
     const a=($("gEmail").value||"").trim().toLowerCase(), m=$("gMsg");
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a)){m.textContent="Type your email address first.";return;}
     b.disabled=true;m.textContent="Sending…";
-    emailLink(a).then(()=>{m.textContent="Check "+a+" for a sign-in link and open it on this device.";}).catch(er=>{b.disabled=false;m.textContent="The link could not be sent. ("+(er.code||er.message)+")";});
+    emailLink(a).then(()=>{m.textContent="Check "+a+" for an email from us with a sign-in link, and open it on this device. Look in spam if it is not there in a minute.";}).catch(er=>{b.disabled=false;m.textContent="We could not send the link just now. Please tell your contact at Anomaly. ("+(er.code||er.message)+")";});
   }
   else if("copylink" in d){const u="https://anomalycreativeco.github.io/client-review";(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>toast("Client link copied. Paste it into an email or text.")).catch(()=>prompt("Copy this link",u));}
   else if("signout" in d){API.signOut&&API.signOut();}
