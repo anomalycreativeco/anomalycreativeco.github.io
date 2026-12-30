@@ -66,8 +66,8 @@ button.tag.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 .crumb{font-size:12px;color:var(--muted);margin-bottom:8px}
 h1{font-family:var(--head);font-weight:700;font-size:34px;letter-spacing:-.01em;line-height:1.1;align-self:center}
 .hrow{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap}
-.clogo{width:132px;height:64px;border:1px solid var(--line);border-radius:12px;background:#fff;display:grid;place-items:center;padding:10px 14px;flex:none;margin-right:6px;position:relative}
-.clogo img{max-width:100%;max-height:100%;object-fit:contain;display:block}
+.clogo{width:132px;height:80px;border:1px solid var(--line);border-radius:12px;background:#fff;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;padding:8px 12px;flex:none;margin-right:6px;position:relative;overflow:hidden;box-sizing:border-box}
+.clogo img{width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;display:block}
 .clogo.dk{background:#1c211f;border-color:#1c211f}
 .clogo:hover{border-color:var(--sage-700)}
 .clogo span{position:absolute;right:6px;bottom:5px;width:20px;height:20px;border-radius:50%;background:var(--sage-soft);color:var(--sage-800);font-size:11px;font-weight:700;display:grid;place-items:center;opacity:0;transition:opacity .15s}
@@ -204,7 +204,7 @@ import {getAuth,onAuthStateChanged,signInWithPopup,GoogleAuthProvider} from "htt
 import {getFirestore,doc,getDoc,getDocs,collection,runTransaction} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 /* Bump on every deploy. GitHub Pages caches at the edge for ~10 minutes. */
-const APP_VERSION="1.1.0", APP_BUILD="2026-12-30";
+const APP_VERSION="1.1.1", APP_BUILD="2026-12-30";
 /* PREVIEW: localhost only, ?demo=1. No sign-in, no Firestore, no Frame.io; reads ./branding-demo.json, a file that is
    never committed. ?as=editor shows the team's view, ?as=manager a manager's. */
 const DEMO=(location.hostname==="localhost"||location.hostname==="127.0.0.1")&&new URLSearchParams(location.search).has("demo");
