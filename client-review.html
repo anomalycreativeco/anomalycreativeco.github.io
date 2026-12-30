@@ -50,6 +50,13 @@ header{grid-column:1/-1;display:flex;align-items:center;gap:14px;padding:14px 22
 .cl .row{display:flex;align-items:center;gap:8px;margin-top:9px;font-size:12.5px;color:var(--muted)}
 .cl .row .sp{flex:1}
 .cl .row>button:first-child{white-space:nowrap}
+.ck{width:18px;height:18px;border-radius:5px;border:1.5px solid var(--sw);background:none;flex:none;position:relative;padding:0;cursor:pointer}
+.ck.on{background:var(--sage-deep);border-color:var(--sage-deep)}
+.ck.on::after{content:"";position:absolute;left:5px;top:1.5px;width:4px;height:9px;border:solid var(--sage);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.cl .acc .al{display:flex;flex-direction:column;font-size:13px;min-width:0}
+.cl .acc .al small{opacity:.6;font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cl .acc .st{font-size:12px;opacity:.7;margin-right:2px;border:0;background:none;padding:0}
+.cl .row .pv{flex:1;margin:0}
 .sw{position:relative;width:34px;height:20px;border-radius:999px;background:var(--sw);flex:none;transition:background .15s}
 .sw::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:var(--knob);transition:transform .15s,background .15s}
 .sw.on{background:var(--sage-deep)}
@@ -212,7 +219,7 @@ textarea{resize:vertical;min-height:112px;line-height:1.5}
 <script>
 "use strict";
 (function(){
-const VERSION="1.7.0";
+const VERSION="1.8.0";
 const Q=new URLSearchParams(location.search);
 const LOCAL=["localhost","127.0.0.1"].includes(location.hostname);
 const DEMO=LOCAL&&Q.has("demo");
@@ -655,7 +662,7 @@ const themeBtn=()=>'<button class="btn sm quiet" data-theme-flip>'+(theme()==="l
 function gateHTML(){
   const head='<div class="gate"><div class="gcard"><span class="mark" style="margin:0 auto 14px"><img src="logomark-white.png" alt=""></span><h1>Client Post Review</h1>';
   if(S.gate==="loading") return head+'<p class="msg">Loading…</p></div></div>';
-  if(S.gate==="signin") return head+'<p class="msg">Sign in to see your content calendar.</p><button class="btn pri wide" data-google>Continue with Google</button><p class="msg">or</p><input type="text" id="gEmail" inputmode="email" autocomplete="email" placeholder="Your email address"><button class="btn wide" data-elink>Email me a sign-in link</button><p class="msg" id="gMsg">'+esc(S.gateMsg)+'</p>'+themeBtn()+'</div></div>';
+  if(S.gate==="signin") return head+'<p class="msg">Sign in with the email address we have on file for you.</p><button class="btn pri wide" data-google>Continue with Google</button><p class="msg" id="gMsg">'+esc(S.gateMsg)+'</p>'+themeBtn()+'</div></div>';
   const em=USER?esc(USER.email):"";
   const why=S.gate==="paused"?"Your calendar is not open for review right now.":"There is no calendar for "+em+" yet. Ask your contact at Anomaly to add this email address.";
   return head+'<p class="msg">'+why+'</p>'+(S.gateMsg?'<p class="msg">'+esc(S.gateMsg)+'</p>':"")+'<button class="btn wide" data-signout>Sign out</button></div></div>';
@@ -674,7 +681,7 @@ function render(){
     h+='<aside class="rail"><h2>Clients on screen</h2>';
     DB.clients.forEach(c=>{
       const need=DB.posts.filter(p=>p.client===c.id&&p.visible&&p.status==="changes").length;
-      h+='<div class="cl'+(shown(c.id)?"":" off")+'"><div class="top"><button class="sw'+(shown(c.id)?" on":"")+'" data-show="'+c.id+'" aria-label="Show '+esc(c.name)+'"></button>'+(c.logo?'<span class="lg" style="'+logoCss(c)+'"></span>':"")+'<span class="nm">'+esc(c.name)+'</span>'+(need?'<span class="ct">'+need+' to fix</span>':"")+'</div><div class="row"><button data-login="'+c.id+'">Client access is '+(c.login?"on":"off")+'</button><span class="sp"></span><button class="btn sm quiet" data-edit="'+c.id+'">Edit</button></div><button class="btn sm pv" data-present="'+c.id+'">'+EYE+'Preview as this client</button></div>';
+      h+='<div class="cl'+(shown(c.id)?"":" off")+'"><div class="top"><button class="ck'+(shown(c.id)?" on":"")+'" data-show="'+c.id+'" aria-label="Show '+esc(c.name)+' on my calendar" title="Show on my calendar"></button>'+(c.logo?'<span class="lg" style="'+logoCss(c)+'"></span>':"")+'<span class="nm">'+esc(c.name)+'</span>'+(need?'<span class="ct">'+need+' to fix</span>':"")+'</div><div class="row acc"><span class="al">Client access<small>'+((c.emails||[]).length?esc(c.emails.join(", ")):"No sign-in email yet")+'</small></span><span class="sp"></span><span class="st">'+(c.login?"On":"Off")+'</span><button class="sw'+(c.login?" on":"")+'" data-login="'+c.id+'" role="switch" aria-checked="'+(c.login?"true":"false")+'" aria-label="Client access for '+esc(c.name)+'"></button></div><div class="row"><button class="btn sm pv" data-present="'+c.id+'">'+EYE+'Preview as this client</button><button class="btn sm quiet" data-edit="'+c.id+'">Edit</button></div></div>';
     });
     h+='<button class="btn sm addc" data-edit="">Add a client</button>';
     h+='<div class="key"><span><i class="dot review"></i>Waiting on client</span><span><i class="dot changes"></i>Changes requested</span><span><i class="dot approved"></i>Approved</span><span><i class="gh"></i>Only the team sees this</span></div></aside>';
@@ -768,7 +775,7 @@ function sheet(){
   let r='<div class="hd"><span class="ti">'+esc(team?c.name:p.title)+'<br><small style="color:var(--muted);font-weight:400;font-size:13px">'+(multi()?esc(c.name)+" · ":"")+nice(p.date)+" · "+esc(FORMAT[p.format]||"")+'</small></span><span class="st"><i class="dot '+(p.visible?p.status:"")+'"></i>'+esc(p.visible?STATUS[p.status]:STATUS.hidden)+'</span>'+(team&&p.fire?'<span class="st" title="The client loves this one">\uD83D\uDD25</span>':"")+'<button class="x" data-close aria-label="Close">&#10005;</button></div>';
   const fireBtn='<button class="btn fire'+(p.fire?" on":"")+'" data-fire aria-pressed="'+(p.fire?"true":"false")+'" aria-label="Love it" title="Love it">\uD83D\uDD25</button>';
   if(team){
-    r+='<label class="tog"><button class="sw'+(p.visible?" on":"")+'" data-vis></button><span>Client can see this post<small>'+(p.visible?(c.login?"Turn off to pull it back.":"It will show once this client's access is turned on."):"Right now only the team sees it.")+'</small></span></label>';
+    r+='<label class="tog"><button class="sw'+(p.visible?" on":"")+'" data-vis></button><span>Client can see this post<small>'+(p.visible?(c.login?"Turn off to pull it back.":"It will show once Client access is switched on for "+esc(c.name)+"."):"Right now only the team sees it.")+'</small></span></label>';
     r+='<div class="two"><div class="f"><span class="lbl">Post date</span><input type="date" data-f="date" value="'+esc(p.date)+'"></div><div class="f"><span class="lbl">Type</span><select data-f="format">'+Object.keys(FORMAT).map(k=>'<option value="'+k+'"'+(k===p.format?" selected":"")+'>'+FORMAT[k]+'</option>').join("")+'</select></div></div>';
     r+='<div class="f"><span class="lbl">Title</span><input type="text" data-f="title" value="'+esc(p.title)+'"></div>';
     r+='<div class="f"><span class="lbl">Frame.io link</span><input type="url" data-f="link" value="'+esc(p.link)+'" placeholder="https://next.frame.io/…"><div class="acts"><button class="btn sm" data-fetch>Get picture from Frame.io</button><span class="msg" id="fMsg"></span></div></div>';
@@ -823,7 +830,7 @@ document.addEventListener("click",e=>{
   else if("mo" in d){S.month=d.mo==="0"?new Date(t0.getFullYear(),t0.getMonth(),1):new Date(S.month.getFullYear(),S.month.getMonth()+(+d.mo),1);render();if(d.mo==="0"){const el=$("ad-"+TODAY);if(el&&el.offsetParent)el.scrollIntoView({block:"start"});}}
   else if("open" in d){closeAll();S.open=d.open;S.full=false;S.slide=0;const q=post(d.open);if(q)API.open(q);sheet();}
   else if("add" in d){closeAll();S.adding={date:d.add,client:d.client||(DB.clients.find(c=>shown(c.id))||DB.clients[0]).id,img:"",imgs:[],fileId:""};sheet();}
-  else if("edit" in d){closeAll();const c=client(d.edit);S.editing=c?{...c,days:[...(c.days||[])]}:{isNew:true,id:"",name:"",abbr:"",handle:"",days:[1,3,5],emails:[],login:false};sheet();}
+  else if("edit" in d){closeAll();const c=client(d.edit);S.editing=c?{...c,days:[...(c.days||[])]}:{isNew:true,id:"",name:"",abbr:"",handle:"",days:[1,3,5],emails:[],login:true};sheet();}
   else if("day" in d){if(S.editing.pipeline)return;const i=+d.day,ds=S.editing.days;const k=ds.indexOf(i);if(k<0)ds.push(i);else ds.splice(k,1);b.classList.toggle("on");}
   else if("cdel" in d){
     const c=S.editing;if(!confirm("Remove "+c.name+" from Client Post Review?")) return;
@@ -839,7 +846,8 @@ document.addEventListener("click",e=>{
     const abbr=($("cAbbr").value.trim()||name.replace(/[^A-Za-z0-9]/g,"").slice(0,6)).toUpperCase();
     const id=c.id||(name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,30)+"-"+Math.random().toString(36).slice(2,6));
     b.disabled=true;
-    API.saveClient(c.pipeline?{...c,emails}:{id,name,abbr,handle:$("cHandle").value.trim().replace(/^@/,""),days:c.days.slice().sort(),emails,login:!!c.login}).then(()=>{if(S.editing===c){closeAll();render();}}).catch(er=>{b.disabled=false;fail("Could not save the client")(er);});
+    const on=!!c.login||(emails.length>0&&!(client(c.id)&&(client(c.id).emails||[]).length));
+    API.saveClient(c.pipeline?{...c,emails,login:on}:{id,name,abbr,handle:$("cHandle").value.trim().replace(/^@/,""),days:c.days.slice().sort(),emails,login:on}).then(()=>{if(S.editing===c){closeAll();render();}}).catch(er=>{b.disabled=false;fail("Could not save the client")(er);});
   }
   else if("close" in d){closeAll();}
   else if("full" in d){S.full=true;sheet();}
