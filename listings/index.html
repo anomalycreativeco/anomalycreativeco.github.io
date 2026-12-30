@@ -52,6 +52,12 @@ a{color:var(--brand)}
 .sw[aria-checked="true"]{background:var(--brand)}
 .sw[aria-checked="true"]::after{transform:translateX(18px)}
 @media(prefers-reduced-motion:reduce){.sw,.sw::after{transition:none}}
+/* Anomaly's controls, only drawn for a signed-in Anomaly account */
+.btn.sm{padding:7px 12px;font-size:14px}
+.ch{align-content:start}.ch>.btn{grid-column:1/-1;margin-top:8px}
+.ch .link{font-size:14px}
+.need{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;background:var(--wait-bg);border-radius:8px;padding:10px 13px;margin-top:12px;font-size:15px}
+.who .link{margin-left:14px}
 .empty{color:var(--muted);padding:26px 0;border-top:1px solid var(--line);margin:0}
 .hist{margin-top:40px;border-top:1px solid var(--line);padding-top:22px}
 .hist h2{font:600 20px/1.25 var(--head);color:var(--brand);margin:0 0 8px}
@@ -112,7 +118,7 @@ legend{font-weight:600;font-size:15px;padding:0;margin-bottom:6px}
   <header class="head"><span id="logoSlot"></span><span class="who" id="who"></span></header>
   <main>
     <h1>Property listings</h1>
-    <p class="lead">Turn a site on and Anomaly will put the property up there. Turn it off and we'll take it down. This page updates when it's done. If a property is coming available, add it here too.</p>
+    <p class="lead" id="lead">Turn a site on and Anomaly will put the property up there. Turn it off and we'll take it down. This page updates when it's done. If a property is coming available, add it here too.</p>
     <div class="bar">
       <div class="tabs" id="tabs" role="group" aria-label="Show"></div>
       <button class="btn" id="btnAdd">Add a property</button>
@@ -134,6 +140,13 @@ legend{font-weight:600;font-size:15px;padding:0;margin-bottom:6px}
   <div class="acts"><button class="btn" id="downYes">Take it down everywhere</button><button class="btn line" id="downNo">Leave it up</button></div>
 </div></dialog>
 
+<dialog id="linkDlg" class="sm"><form class="fg" id="linkForm" novalidate>
+  <h2 id="linkTitle"></h2><p id="linkFor"></p>
+  <div class="f"><label for="linkUrl">Live link <span class="opt">optional</span></label><input id="linkUrl" maxlength="500" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="https://"></div>
+  <p class="err" id="linkErr" role="alert" hidden></p>
+  <div class="acts"><button class="btn" id="linkSave" type="submit"></button><button class="link" id="linkOff" type="button">It isn't live</button><button class="link" type="button" data-close>Cancel</button></div>
+</form></dialog>
+
 <dialog id="soonDlg" class="sm"><form class="fg" id="soonForm" novalidate>
   <h2 id="soonTitle"></h2>
   <div class="f"><label for="soonOn">When is it available for lease?</label><input id="soonOn" type="date"></div>
@@ -151,23 +164,28 @@ legend{font-weight:600;font-size:15px;padding:0;margin-bottom:6px}
     <div class="f"><label for="fType">Property type</label><select id="fType"></select></div>
     <div class="f"><label for="fTypeOther">If other, please explain</label><input id="fTypeOther" maxlength="120"></div>
   </div>
+  <div class="two" id="teamF" hidden>
+    <div class="f"><label for="fCity">City</label><input id="fCity" maxlength="80"></div>
+    <div class="f"><label for="fPrice">Rate or price</label><input id="fPrice" maxlength="80"></div>
+    <div class="f"><label for="fPhoto">Main photo</label><input id="fPhoto" type="file" accept="image/*"></div>
+  </div>
   <fieldset class="f"><legend>Property class</legend><div class="checks" id="fCls"></div><label class="one"><input type="checkbox" id="fHideCls">Don't show the class on listings</label></fieldset>
   <fieldset class="f"><legend>Services wanted</legend><div class="checks" id="fServ"></div></fieldset>
   <div class="f"><label for="fP1">Key selling point #1</label><input id="fP1" maxlength="300"></div>
   <div class="f"><label for="fP2">Key selling point #2 <span class="opt">optional</span></label><input id="fP2" maxlength="300"></div>
   <div class="f"><label for="fP3">Key selling point #3 <span class="opt">optional</span></label><input id="fP3" maxlength="300"></div>
   <fieldset class="f"><legend>Does the property need new photos?</legend><div class="checks" id="fNew"></div></fieldset>
-  <div class="f" id="fFilesWrap" hidden><label for="fFiles">Link to the photos you have <span class="opt">optional</span></label><input id="fFiles" maxlength="500" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="https://"></div>
+  <div class="f" id="fFilesWrap" hidden><label for="fFiles">Link to the photos you have <span class="opt">optional</span></label><input id="fFiles" maxlength="500" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="https://"><a id="fFilesOpen" target="_blank" rel="noopener noreferrer" hidden>Open the photos</a></div>
   <div class="f"><label for="fAvail">When is this property available for lease?</label><input id="fAvail" type="date"></div>
   <div class="f"><label for="fDesc">Anything else you would like to add?</label><textarea id="fDesc" maxlength="4000"></textarea></div>
   <fieldset class="f ready" id="fReady"><legend>Is it ready to list?</legend>
     <label class="one"><input type="radio" name="ready" value="now"><span>Yes, put it up now</span></label>
     <div class="checks in" id="fCh" hidden></div>
     <label class="one"><input type="radio" name="ready" value="soon"><span>Not yet<small>It goes under Coming up on this page until you say it's ready.</small></span></label>
-    <label class="one"><input type="radio" name="ready" value="private"><span>Not yet, and keep it private<small>It goes only to Daniel. It won't show on this page, even to you.</small></span></label>
+    <label class="one"><input type="radio" name="ready" value="private"><span>Not yet, and keep it private<small id="privNote"></small></span></label>
   </fieldset>
   <p class="err" id="propErr" role="alert" hidden></p>
-  <div class="acts"><button class="btn" id="propSave" type="submit"></button><button class="link" type="button" data-close>Cancel</button></div>
+  <div class="acts"><button class="btn" id="propSave" type="submit"></button><button class="link" type="button" data-close>Cancel</button><button class="link" type="button" id="propDel" hidden>Delete</button></div>
 </form></dialog>
 
 <div class="toast" id="toast" role="status" hidden></div>
@@ -185,7 +203,10 @@ const STATUSES=["Coming soon","Available","Under contract","Leased","Sold","Off 
 /* The property questions and their choices. */
 const TYPES=["Land","Warehouse","Commercial Unit","Dealership","Office","Restaurant","Other"], CLASSES=["A","B","C","D"];
 const SERVICES=["Interior Photo","Exterior Photo","Aerial Photo","Twilights","Social Media Reel","Full Length House Tour","Measurements"];
-let portal=null, chans=[], props=[], changes=[], tab="all", histAll=false, ME="", editing=null, loaded=false, TEAM="";   // TEAM: the signed-in Anomaly member's name, or empty for the client
+let portal=null, chans=[], props=[], changes=[], tab="all", histAll=false, ME="", editing=null, loaded=false;
+/* TEAM is the signed-in Anomaly member's name, or empty for the client. LEAD can delete and change settings. OWNER also sees private properties. */
+let TEAM="", LEAD=false, OWNER=false, priv=[], jump=location.hash==="#todo";
+if(location.hash)history.replaceState(null,"",location.pathname+location.search);
 try{ME=localStorage.getItem("listings-name")||"";}catch(e){}
 
 const ms=v=>v&&v.toMillis?v.toMillis():(typeof v==="number"?v:0);
@@ -202,9 +223,14 @@ function avail(p){if(!/^\d{4}-\d\d-\d\d$/.test(p.availOn||"")||CLOSED.includes(p
 /* A site is live, off, or waiting on Anomaly because what the client wants and what's live don't match yet. */
 const want=(p,k)=>(p.want||{})[k]===true, live=(p,k)=>(p.live||{})[k]===true;
 const stateOf=(p,k)=>want(p,k)?(live(p,k)?"live":"up"):(live(p,k)?"down":"off");
-const filed=p=>p.archived===true;
 const waiting=p=>chans.some(c=>want(p,c.key)!==live(p,c.key));
+const filed=p=>p.archived===true&&!waiting(p);   // a request that crosses paths with archiving keeps the property on the list
 const soon=p=>p.status==="Coming soon";
+/* Anomaly's to-dos: a site that doesn't match, photos or other services, and a property coming up that nobody has read yet. */
+const servOpen=p=>{const d=(p.servicesDone||"").split("|");return (p.services||[]).filter(s=>!d.includes(s));};
+const soonKey=p=>"soon "+(p.availOn||"");   // a new date needs reading again
+const unread=p=>soon(p)&&p.seen!==soonKey(p);
+const todo=p=>waiting(p)||(!filed(p)&&(servOpen(p).length>0||unread(p)));
 const listed=p=>chans.some(c=>want(p,c.key)||live(p,c.key));
 
 function notice(title,text){$("#page").hidden=true;$("#page").style.display="none";const b=$("#blank");b.hidden=false;b.innerHTML=`<h1>${esc(title)}</h1><p>${esc(text)}</p>`;}
@@ -228,20 +254,30 @@ function applyBrand(p){
 }
 
 /* ── Anomaly members: a Hub sign-in in this browser carries over, because both are on the same site ── */
+let privOff=null;
 async function watchTeam(){
   const A=await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js"), auth=A.getAuth(app), b=document.createElement("button");
   b.className="link";b.textContent="Anomaly sign-in";b.hidden=true;$("#foot").append(b);
   b.onclick=()=>A.signInWithPopup(auth,new A.GoogleAuthProvider()).then(r=>{if(!TEAM)toast(`${r.user.email} isn't an Anomaly account.`);}).catch(e=>{if(!/closed|cancelled/.test(e.code||""))toast("Sign-in didn't work. Try again.");});
-  A.onAuthStateChanged(auth,u=>{
-    const m=u&&u.emailVerified&&/^([^@]+)@anomalycreativestudio\.com$/i.exec(u.email||"");
-    TEAM=m?(m[1][0].toUpperCase()+m[1].slice(1)):"";
+  A.onAuthStateChanged(auth,async u=>{
+    const mail=((u&&u.emailVerified&&u.email)||"").toLowerCase(), m=/^([^@]+)@anomalycreativestudio\.com$/.exec(mail);
+    TEAM=m?(m[1][0].toUpperCase()+m[1].slice(1)):"";OWNER=!!m&&["daniel","info"].includes(m[1]);LEAD=OWNER;
     if(TEAM)ME=TEAM+" (Anomaly)";else{ME="";try{ME=localStorage.getItem("listings-name")||"";}catch(e){}}
-    b.hidden=!!TEAM;drawWho();drawRows();
+    b.hidden=!!TEAM;if(privOff){privOff();privOff=null;}priv=[];if(tab==="priv")tab="all";
+    if(TEAM)openPage();
+    drawWho();drawRows();drawHist();
+    if(OWNER)privOff=onSnapshot(collection(db,"listingPortals",TOKEN,"listingPrivate"),s=>{priv=s.docs.map(d=>({id:d.id,...d.data()}));drawRows();},e=>console.warn(e));
+    else if(TEAM)try{const r=await getDoc(doc(db,"roles",mail));LEAD=r.exists()&&["manager","admin"].includes((r.data()||{}).role);drawWho();}catch(e){}
   });
 }
 
 /* ── who is asking ── */
-function drawWho(){if(TEAM){$("#who").textContent=ME;return;}$("#who").innerHTML=ME?`${esc(ME)} · <button class="link" id="chg">Not you?</button>`:"";const b=$("#chg");if(b)b.onclick=()=>askName();}
+async function copyLink(e){const u=location.href.split("#")[0];try{await navigator.clipboard.writeText(u);const b=e.target;b.textContent="Copied";setTimeout(()=>{b.textContent="Copy client link";},1500);}catch(x){prompt("Copy this link:",u);}}
+function drawWho(){
+  $("#lead").textContent=TEAM?`${portal.active?"":"This page is paused, so only Anomaly can open it. "}The switches show what ${portal.clientName} wants live. When you've put a property up or taken it down, mark it here and they'll see it.`:LEADTEXT;
+  if(TEAM){$("#who").innerHTML=`${esc(ME)}<button class="link" id="copyL">Copy client link</button>${LEAD?`<a class="link" href="../listings.html?manage">Settings</a>`:""}`;$("#copyL").onclick=copyLink;return;}
+  $("#who").innerHTML=ME?`${esc(ME)} · <button class="link" id="chg">Not you?</button>`:"";const b=$("#chg");if(b)b.onclick=()=>askName();}
+const LEADTEXT=$("#lead").textContent;
 let nameDone=null;
 function askName(){return new Promise(ok=>{nameDone=ok;$("#nm").value=ME;$("#nameDlg").showModal();$("#nm").focus();});}
 $("#nameForm").onsubmit=e=>{e.preventDefault();const v=$("#nm").value.trim();if(!v)return;ME=v;try{localStorage.setItem("listings-name",v);}catch(x){}drawWho();const f=nameDone;nameDone=null;$("#nameDlg").close();if(f)f(true);};
@@ -250,12 +286,14 @@ const named=async()=>!!ME||await askName();
 
 /* ── writes: the property and its history line are saved together ── */
 const pRef=id=>doc(db,"listingPortals",TOKEN,"listingProps",id);
-function logTo(b,p,text){b.set(doc(collection(db,"listingPortals",TOKEN,"changes")),{prop:p.id,propName:p.name,text,by:ME,side:"client",at:serverTimestamp()});}
+function logTo(b,p,text,team){b.set(doc(collection(db,"listingPortals",TOKEN,"changes")),{prop:p.id,propName:p.name,text,by:team?TEAM:ME,side:team?"team":"client",at:serverTimestamp()});}
 const at=(c,on)=>c.kind==="email"?(on?`add it to ${c.label}`:`take it out of ${c.label}`):(on?`put it up on ${c.label}`:`take it down from ${c.label}`);
-async function save(p,patch,text){
+/* A switch is always logged as a request, whoever flips it, so it reaches Slack. Anything else Anomaly saves is logged as Anomaly's work. */
+async function save(p,patch,text,team=!!TEAM&&!Object.keys(patch).some(k=>k.startsWith("want."))){
+  if(TEAM&&("status" in patch||"availOn" in patch))patch={...patch,seen:soonKey({...p,...patch})};
   const b=writeBatch(db);
   b.update(pRef(p.id),{...patch,updatedAt:serverTimestamp(),updatedBy:ME});
-  if(text)logTo(b,p,text);
+  [].concat(text||[]).forEach(t=>logTo(b,p,t,team));
   await b.commit();
 }
 async function flip(p,c){
@@ -302,82 +340,144 @@ const andList=a=>a.length>1?a.slice(0,-1).join(", ")+" and "+a.at(-1):a[0];
 function offerUp(p){ask(`Put ${p.name} up now?`,`It's marked available, and it isn't on ${andList(chans.map(c=>c.label)).replace(/ and ([^,]+)$/," or $1")} yet.`,"Put it up everywhere","Not yet",()=>allUp(byId(p.id)||p));}
 function offerDown(p,s){ask(`Take ${p.name} down too?`,`It's marked ${s.toLowerCase()}, and it's still turned on for ${andList(chans.filter(c=>want(p,c.key)).map(c=>c.label))}.`,"Take it down everywhere","Leave it up",()=>allDown(byId(p.id)||p));}
 
-/* ── archive: Anomaly members only. The access rules refuse it from the client's link. ── */
-async function teamSave(p,patch,text){
-  const b=writeBatch(db);
-  b.update(pRef(p.id),{...patch,updatedAt:serverTimestamp(),updatedBy:TEAM});
-  b.set(doc(collection(db,"listingPortals",TOKEN,"changes")),{prop:p.id,propName:p.name,text,by:TEAM,side:"team",at:serverTimestamp()});
-  await b.commit();
+/* ── Anomaly's side of the same page. The access rules refuse all of this from the client's link. ── */
+const mail=c=>c.kind==="email", names=a=>andList(a.map(c=>c.label));
+const isDown=c=>mail(c)?`Removed from ${c.label}`:`Taken down from ${c.label}`, isUp=c=>mail(c)?`Added to ${c.label}`:`Now live on ${c.label}`;
+const notUp=c=>mail(c)?`Not in ${c.label} yet`:`Not live on ${c.label} yet`, notDown=c=>mail(c)?`Still in ${c.label}`:`Still live on ${c.label}`;
+/* Marks what's really live. The client's switch is what they want; this is what Anomaly has done. */
+async function setLive(p,c,on,link){
+  const k=c.key, before={[`live.${k}`]:live(p,k),[`links.${k}`]:(p.links||{})[k]||""};
+  try{
+    await save(p,{[`live.${k}`]:on,[`links.${k}`]:on?link||"":"",[`done.${k}`]:serverTimestamp()},on?isUp(c):isDown(c));
+    toast(`${p.name}: ${(on?isUp(c):isDown(c)).toLowerCase().replace(c.label.toLowerCase(),c.label)}.`,"Undo",()=>save(byId(p.id)||p,before,on?notUp(c):notDown(c)).catch(failed));
+  }catch(x){failed(x);}
 }
+let linkP=null,linkC=null;
+function openLink(p,c){
+  linkP=p;linkC=c;const on=live(p,c.key);
+  $("#linkTitle").textContent=on?`${c.label} link`:`Live on ${c.label}`;$("#linkFor").textContent=p.name;$("#linkUrl").value=(p.links||{})[c.key]||"";
+  $("#linkSave").textContent=on?"Save link":"Mark live";$("#linkOff").hidden=!on;$("#linkErr").hidden=true;$("#linkDlg").showModal();$("#linkUrl").focus();
+}
+$("#linkForm").onsubmit=async e=>{
+  e.preventDefault();const u=$("#linkUrl").value.trim(),err=$("#linkErr");
+  if(u&&!safeUrl(u)){err.textContent="The link needs to start with https://";err.hidden=false;return;}
+  $("#linkDlg").close();
+  if(live(linkP,linkC.key))await save(linkP,{[`links.${linkC.key}`]:u},"").catch(failed);else await setLive(linkP,linkC,true,u);
+};
+$("#linkOff").onclick=()=>{$("#linkDlg").close();$("#toast").hidden=true;save(linkP,{[`live.${linkC.key}`]:false,[`links.${linkC.key}`]:""},notUp(linkC)).catch(failed);};
+const DO={
+  up:(p,c)=>mail(c)?setLive(p,c,true):openLink(p,c),
+  down:(p,c)=>setLive(p,c,false),
+  link:openLink,
+  sent:(p,c)=>save(p,{[`sent.${c.key}`]:serverTimestamp()},`Sent in ${c.label}`).then(()=>toast("Logged for today.")).catch(failed),
+  serv:p=>save(p,{servicesDone:p.services.join("|")},`Finished ${servOpen(p).join(", ").toLowerCase()}`).catch(failed),
+  seen:p=>save(p,{seen:soonKey(p)},"").catch(failed),
+  arch:archive,
+  back:p=>bringBack(p),
+};
+/* Archiving never sends anyone elsewhere first: if it still shows as live, saying it's down is part of the same click. */
 function archive(p){
-  const up=chans.filter(c=>live(p,c.key)), names=a=>andList(a.map(c=>c.label));
-  if(up.some(c=>want(p,c.key)))return ask(`${p.name} is still live`,`It's on ${names(up)}. It has to come down before it can be archived.`,"Take it down everywhere","Cancel",()=>allDown(byId(p.id)||p));
-  if(up.length)return toast(`Still live on ${names(up)}. Mark it taken down in the Hub first.`);
-  const open=chans.filter(c=>want(p,c.key));
-  ask(`Archive ${p.name}?`,`It moves to the Archived tab.${open.length?` The request to put it on ${names(open)} is cancelled.`:""} Anyone at Anomaly can bring it back.`,"Archive","Cancel",async()=>{
-    const patch={archived:true,archivedAt:serverTimestamp()};open.forEach(c=>{patch[`want.${c.key}`]=false;});
-    try{await teamSave(p,patch,"Archived the property");toast(`${p.name} is archived.`,"Undo",()=>bringBack(byId(p.id)||p,open));}catch(x){failed(x);}
+  const up=chans.filter(c=>live(p,c.key)), open=chans.filter(c=>want(p,c.key)&&!live(p,c.key)), before={};
+  ask(`Archive ${p.name}?`,up.length?`It still shows as live on ${names(up)}. Is it down now?`:`It moves to the Archived tab.${open.length?` The request to put it on ${names(open)} is cancelled.`:""} Anyone at Anomaly can bring it back.`,
+    up.length?"Yes, archive it":"Archive",up.length?"Not yet":"Cancel",async()=>{
+    const patch={archived:true,archivedAt:serverTimestamp()}, put=(k,v,was)=>{patch[k]=v;before[k]=was;};
+    chans.forEach(c=>{if(want(p,c.key))put(`want.${c.key}`,false,true);});
+    up.forEach(c=>{put(`live.${c.key}`,false,true);put(`links.${c.key}`,"",(p.links||{})[c.key]||"");});
+    try{await save(p,patch,[...up.map(isDown),"Archived the property"],true);toast(`${p.name} is archived.`,"Undo",()=>bringBack(byId(p.id)||p,before));}catch(x){failed(x);}
   });
 }
-async function bringBack(p,open=[]){const patch={archived:false};open.forEach(c=>{patch[`want.${c.key}`]=true;});try{await teamSave(p,patch,"Brought it back from the archive");toast(`${p.name} is back on the list.`);}catch(x){failed(x);}}
+async function bringBack(p,before){try{await save(p,{archived:false,...before},"Brought it back from the archive",true);toast(`${p.name} is back on the list.`);}catch(x){failed(x);}}
+
+/* ── private properties: only the owner can read these, so nobody else ever gets the tab ── */
+const privRef=id=>doc(db,"listingPortals",TOKEN,"listingPrivate",id);
+async function one(fn){const b=writeBatch(db);fn(b);await b.commit();}
+function makePublic(p){ask(`Put ${p.name} on the page?`,"It goes under Coming up, where anyone with this link can see it.","Put it on the page","Keep it private",async()=>{
+  const {id,by,createdAt,...rest}=p, ref=doc(collection(db,"listingPortals",TOKEN,"listingProps")), off={};chans.forEach(c=>off[c.key]=false);
+  try{await one(b=>{
+    b.set(ref,{...rest,status:"Coming soon",seen:soonKey(p),want:off,live:{},links:{},asked:{},sent:{},createdAt:serverTimestamp(),updatedAt:serverTimestamp(),updatedBy:ME});
+    logTo(b,{id:ref.id,name:p.name},"Added the property to Coming up",true);b.delete(privRef(id));});
+    tab="soon";drawRows();}catch(x){failed(x);}
+});}
+function remove(p,secret){ask(`Delete ${p.name}?`,secret?"This can't be undone.":"It disappears for everyone, and this can't be undone. To keep a record, archive it.","Delete","Cancel",async()=>{
+  try{await one(b=>{if(secret)return b.delete(privRef(p.id));b.delete(pRef(p.id));logTo(b,p,"Removed the property from this page",true);});$("#propDlg").close();}catch(x){failed(x);}
+});}
+async function shrink(file,max,cap){const u=URL.createObjectURL(file);try{const i=await new Promise((ok,no)=>{const m=new Image();m.onload=()=>ok(m);m.onerror=no;m.src=u;});
+  for(let k=0,q=.8;k<7;k++,q-=.06,max=Math.round(max*.82)){const s=Math.min(1,max/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement("canvas");c.width=Math.round(i.naturalWidth*s);c.height=Math.round(i.naturalHeight*s);c.getContext("2d").drawImage(i,0,0,c.width,c.height);const d=c.toDataURL("image/jpeg",q);if(d.length<=cap)return d;}throw new Error("too big");}finally{URL.revokeObjectURL(u);}}
 
 /* ── list ── */
 function chHtml(p,c){
-  const s=stateOf(p,c.key), mail=c.kind==="email", asked=(p.asked||{})[c.key], sent=(p.sent||{})[c.key], url=safeUrl((p.links||{})[c.key]);
-  const word={live:mail?"In the emails":"Live",up:mail?"Being added":"Going up",down:mail?"Being removed":"Coming down",off:"Off"}[s];
+  const s=stateOf(p,c.key), mail=c.kind==="email", act=(k,t,cls)=>`<button class="${cls}" data-do="${k}" data-p="${esc(p.id)}" data-c="${esc(c.key)}">${t}</button>`, asked=(p.asked||{})[c.key], sent=(p.sent||{})[c.key], url=safeUrl((p.links||{})[c.key]);
+  const word=TEAM&&(s==="up"||s==="down")?(mail?(s==="up"?"Add":"Remove"):(s==="up"?"Put up":"Take down")):{live:mail?"In the emails":"Live",up:mail?"Being added":"Going up",down:mail?"Being removed":"Coming down",off:"Off"}[s];
   const extra=s==="up"||s==="down"?(asked===undefined?"":`Asked ${esc(ago(asked))}`):mail&&sent?`Last sent ${esc(day(sent))}`:"";
   return `<div class="ch ${s==="live"?"on":s==="off"?"":"wait"}"><button class="sw" role="switch" aria-checked="${want(p,c.key)}" aria-label="${esc(c.label)} for ${esc(p.name)}" data-p="${esc(p.id)}" data-c="${esc(c.key)}"></button>
-    <div><b>${esc(c.label)}</b><small class="s">${word}${s==="live"&&url?` · <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">View</a>`:""}</small>${extra?`<small>${extra}</small>`:""}</div></div>`;
+    <div><b>${esc(c.label)}</b><small class="s">${word}${(s==="live"||(TEAM&&s==="down"))&&url?` · <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">View</a>`:""}</small>${extra?`<small>${extra}</small>`:""}${TEAM&&s==="live"?(mail?act("sent","Log an email","link"):act("link",url?"Change link":"Add link","link")):""}</div>${!TEAM?"":s==="up"?act("up",mail?"Mark added":"Mark live","btn sm"):s==="down"?act("down",mail?"Mark removed":"Mark taken down","btn sm"):""}</div>`;
 }
 function rowHtml(p){
   const img=safeImg(p.photo), meta=[p.city,p.typeOther||p.type,sf(p.usable||p.bldg),p.cls&&!p.hideCls?"Class "+p.cls:"",p.price,avail(p)].filter(Boolean);
   const top=`<article class="p">${img?`<img class="ph" src="${img}" alt="">`:`<div class="ph">No photo</div>`}<div class="pbody">
     <div class="pt"><div><h2>${esc(p.name)}</h2><p class="meta">${meta.map(esc).join(" · ")}</p>`;
-  if(filed(p))return `${top}<p class="meta">${esc(p.status)} · Archived ${esc(day(p.archivedAt))}${TEAM?"":". Ask Anomaly if you need it back."}</p></div>${TEAM?`<div class="pa"><button class="link" data-back="${esc(p.id)}">Bring back</button></div>`:""}</div></div></article>`;
+  if(filed(p))return `${top}<p class="meta">${esc(p.status)} · Archived ${esc(day(p.archivedAt))}${TEAM?"":". Ask Anomaly if you need it back."}</p></div>${TEAM?`<div class="pa"><button class="link" data-do="back" data-p="${esc(p.id)}">Bring back</button></div>`:""}</div></div></article>`;
   return `${top}</div>
-      <div class="pa"><select aria-label="Status of ${esc(p.name)}" data-status="${esc(p.id)}">${STATUSES.map(s=>`<option${s===p.status?" selected":""}>${s}</option>`).join("")}</select><button class="link" data-edit="${esc(p.id)}">Edit</button>${TEAM?`<button class="link" data-arch="${esc(p.id)}">Archive</button>`:""}${chans.filter(c=>want(p,c.key)).length>1?`<button class="link" data-down="${esc(p.id)}">Take down everywhere</button>`:""}</div></div>
+      <div class="pa"><select aria-label="Status of ${esc(p.name)}" data-status="${esc(p.id)}">${STATUSES.map(s=>`<option${s===p.status?" selected":""}>${s}</option>`).join("")}</select><button class="link" data-edit="${esc(p.id)}">${TEAM?"Details":"Edit"}</button>${TEAM?`<button class="link" data-do="arch" data-p="${esc(p.id)}">Archive</button>`:""}${chans.filter(c=>want(p,c.key)).length>1?`<button class="link" data-down="${esc(p.id)}">Take down everywhere</button>`:""}</div></div>
+    ${TEAM&&servOpen(p).length?need(p,"serv",`Needs ${esc(andList(servOpen(p)).toLowerCase())}.${p.newPhotos==="No"?" They say it doesn't need new photos.":""}`,"Mark done"):""}${TEAM&&unread(p)?need(p,"seen",`New: this one is coming up.${p.newPhotos==="Yes"?" It needs new photos.":""}`,"Got it"):""}
     <div class="chs">${chans.map(c=>chHtml(p,c)).join("")}</div></div></article>`;
 }
-const TABS=[["all","All",()=>true],["wait","Waiting on Anomaly",waiting],["listed","Listed",listed],["soon","Coming up",soon],["off","Not listed",p=>!listed(p)&&!soon(p)]].map(([k,n,f])=>[k,n,p=>!filed(p)&&f(p)]).concat([["arch","Archived",filed]]);
+const need=(p,k,text,btn)=>`<div class="need"><span>${text}</span><button class="btn line sm" data-do="${k}" data-p="${esc(p.id)}">${btn}</button></div>`;
+function privHtml(p){
+  const meta=[p.city,p.typeOther||p.type,sf(p.usable||p.bldg),p.cls?"Class "+p.cls:"",avail({...p,status:"Coming soon"})].filter(Boolean);
+  return `<article class="p">${safeImg(p.photo)?`<img class="ph" src="${safeImg(p.photo)}" alt="">`:`<div class="ph">No photo</div>`}<div class="pbody"><div class="pt"><div><h2>${esc(p.name)}</h2><p class="meta">${meta.map(esc).join(" · ")}</p><p class="meta">Only you can see this${p.by?`. Sent by ${esc(p.by.split("@")[0])}, ${esc(day(p.createdAt))}`:""}.</p></div>
+    <div class="pa">${p.seen?"":`<button class="link" data-psee="${esc(p.id)}">Got it</button>`}<button class="link" data-pedit="${esc(p.id)}">Details</button><button class="link" data-pout="${esc(p.id)}">Put it on the page</button></div></div></div></article>`;
+}
+const TABS=[["all","All",()=>true],["wait","Waiting on Anomaly",p=>TEAM?todo(p):waiting(p)],["listed","Listed",listed],["soon","Coming up",soon],["off","Not listed",p=>!listed(p)&&!soon(p)]].map(([k,n,f])=>[k,n,p=>!filed(p)&&f(p)]).concat([["arch","Archived",filed],["priv","Private",()=>false]]);
 const byId=id=>props.find(p=>p.id===id);
 function drawRows(){
   if(!loaded)return;
-  const a=document.activeElement, keep=a&&a.dataset&&a.dataset.p?`[data-p="${a.dataset.p}"][data-c="${a.dataset.c}"]`:a&&a.dataset&&a.dataset.status?`[data-status="${a.dataset.status}"]`:"";
-  const any=props.some(filed);if(tab==="arch"&&!any)tab="all";   // the Archived tab only shows when something is in it
-  $("#tabs").innerHTML=TABS.filter(t=>t[0]!=="arch"||any).map(([k,n,f])=>`<button data-tab="${k}" aria-pressed="${k===tab}">${n} (${props.filter(f).length})</button>`).join("");
+  const a=document.activeElement, keep=a&&a.dataset&&a.dataset.p?`[data-p="${CSS.escape(a.dataset.p)}"]`+(a.dataset.c?`[data-c="${a.dataset.c}"]`:"")+(a.dataset.do?`[data-do="${a.dataset.do}"]`:""):a&&a.dataset&&a.dataset.status?`[data-status="${a.dataset.status}"]`:"";
+  if(TEAM&&jump){jump=false;if(props.some(p=>!filed(p)&&todo(p)))tab="wait";}   // the hub and Slack open the page on what needs doing
+  const has={arch:props.some(filed),priv:priv.length>0};if(has[tab]===false)tab="all";   // these two tabs only show when something is in them
+  $("#tabs").innerHTML=TABS.filter(t=>has[t[0]]!==false).map(([k,n,f])=>`<button data-tab="${k}" aria-pressed="${k===tab}">${TEAM&&k==="wait"?"To do":n} (${k==="priv"?priv.length+(priv.some(p=>!p.seen)?`, ${priv.filter(p=>!p.seen).length} new`:""):props.filter(f).length})</button>`).join("");
   $("#tabs").querySelectorAll("button").forEach(b=>b.onclick=()=>{tab=b.dataset.tab;drawRows();$(`[data-tab="${tab}"]`).focus();});
   const f=TABS.find(t=>t[0]===tab)[2];
   const list=props.filter(f).sort((x,y)=>listed(y)-listed(x)||soon(y)-soon(x)||(soon(x)?String(x.availOn||"9").localeCompare(String(y.availOn||"9")):0)||String(x.name).localeCompare(String(y.name),"en",{numeric:true}));
-  $("#rows").innerHTML=list.length?list.map(rowHtml).join(""):`<p class="empty">${props.some(p=>!filed(p))||tab!=="all"?{wait:"Nothing is waiting. Every site matches what you asked for.",listed:"Nothing is listed right now.",soon:"Nothing is coming up. Add a property and choose Not yet to put it here.",off:"Nothing here. Every property is listed or coming up."}[tab]||"":"No properties yet. Add the first one."}</p>`;
+  $("#rows").innerHTML=tab==="priv"?priv.slice().sort((a,b)=>String(a.availOn||"9").localeCompare(String(b.availOn||"9"))).map(privHtml).join(""):list.length?list.map(rowHtml).join(""):`<p class="empty">${props.some(p=>!filed(p))||tab!=="all"?{wait:TEAM?"Nothing to do. Every site matches what they asked for.":"Nothing is waiting. Every site matches what you asked for.",listed:"Nothing is listed right now.",soon:"Nothing is coming up. Add a property and choose Not yet to put it here.",off:"Nothing here. Every property is listed or coming up."}[tab]||"":"No properties yet. Add the first one."}</p>`;
   $("#rows").querySelectorAll(".sw").forEach(b=>b.onclick=()=>flip(byId(b.dataset.p),chans.find(c=>c.key===b.dataset.c)));
   $("#rows").querySelectorAll("[data-status]").forEach(s=>s.onchange=()=>setStatus(byId(s.dataset.status),s.value));
   $("#rows").querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>openProp(byId(b.dataset.edit)));
   $("#rows").querySelectorAll("[data-down]").forEach(b=>b.onclick=()=>allDown(byId(b.dataset.down)));
-  $("#rows").querySelectorAll("[data-arch]").forEach(b=>b.onclick=()=>archive(byId(b.dataset.arch)));
-  $("#rows").querySelectorAll("[data-back]").forEach(b=>b.onclick=()=>bringBack(byId(b.dataset.back)));
-  if(keep){const el=document.querySelector(keep);if(el)el.focus();}
+  $("#rows").querySelectorAll("[data-do]").forEach(b=>b.onclick=()=>DO[b.dataset.do](byId(b.dataset.p),chans.find(c=>c.key===b.dataset.c)));
+  const secret=id=>priv.find(p=>p.id===id);
+  $("#rows").querySelectorAll("[data-psee]").forEach(b=>b.onclick=()=>one(w=>w.update(privRef(b.dataset.psee),{seen:true})).catch(failed));
+  $("#rows").querySelectorAll("[data-pedit]").forEach(b=>b.onclick=()=>openProp(secret(b.dataset.pedit),true));
+  $("#rows").querySelectorAll("[data-pout]").forEach(b=>b.onclick=()=>makePublic(secret(b.dataset.pout)));
+  if(keep){const el=document.querySelector(keep)||document.querySelector(keep.replace(/\[data-do=[^\]]*\]$/,""));if(el)el.focus();}
 }
 function drawHist(){
   $("#hist").hidden=!changes.length;
-  $("#histList").innerHTML=changes.slice(0,histAll?60:8).map(h=>`<li><time>${esc(stamp(h.at))}</time><span><b>${esc(h.propName)}</b> · ${esc(h.text)} <span style="color:var(--muted)">(${esc(h.side==="team"?"Anomaly":h.by||"Client")})</span></span></li>`).join("");
+  $("#histList").innerHTML=changes.slice(0,histAll?60:8).map(h=>`<li><time>${esc(stamp(h.at))}</time><span><b>${esc(h.propName)}</b> · ${esc(h.text)} <span style="color:var(--muted)">(${esc(h.side==="team"?(TEAM&&h.by?h.by+", Anomaly":"Anomaly"):h.by||"Client")})</span></span></li>`).join("");
   $("#histMore").hidden=histAll||changes.length<=8;
 }
 $("#histMore").onclick=()=>{histAll=true;drawHist();};
 
 /* ── add or edit ── */
-const FIELDS=[["#fName","name"],["#fBldg","bldg"],["#fUsable","usable"],["#fType","type"],["#fTypeOther","typeOther"],["#fP1","p1"],["#fP2","p2"],["#fP3","p3"],["#fFiles","files"],["#fAvail","availOn"],["#fDesc","desc"]];
+const FIELDS=[["#fName","name"],["#fBldg","bldg"],["#fUsable","usable"],["#fType","type"],["#fTypeOther","typeOther"],["#fP1","p1"],["#fP2","p2"],["#fP3","p3"],["#fFiles","files"],["#fAvail","availOn"],["#fDesc","desc"]], TEAMF=[["#fCity","city"],["#fPrice","price"]], fieldsNow=()=>TEAM?[...FIELDS,...TEAMF]:FIELDS;
+let photoVal="",secretEdit=false;
+$("#fPhoto").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{photoVal=await shrink(f,480,8e4);}catch(x){$("#propErr").textContent="That photo couldn't be read. Try a JPG or PNG.";$("#propErr").hidden=false;}};
 const opt=(kind,name,v,l,on)=>`<label><input type="${kind}"${name?` name="${name}"`:""} value="${esc(v)}"${on?" checked":""}>${esc(l)}</label>`;
 const picked=id=>[...$(id).querySelectorAll("input:checked")].map(i=>i.value);
 const readyVal=()=>{const r=$('[name="ready"]:checked');return r?r.value:"";};
-$("#fReady").onchange=()=>{$("#fCh").hidden=readyVal()!=="now";$("#propSave").textContent=readyVal()==="private"?"Send privately":"Add property";};
+$("#fReady").onchange=()=>{$("#fCh").hidden=readyVal()!=="now";$("#propSave").textContent=readyVal()==="private"?(OWNER?"Save privately":"Send privately"):"Add property";};
 $("#fNew").onchange=()=>{$("#fFilesWrap").hidden=picked("#fNew")[0]!=="No";};
-async function openProp(p){
+async function openProp(p,secret=false){
   if(!await named())return;
-  editing=p||null;
+  editing=p||null;secretEdit=secret;photoVal=(p&&p.photo)||"";
+  $("#teamF").hidden=!TEAM;$("#fPhoto").value="";
+  $("#privNote").textContent=OWNER?"It goes under Private, a tab only you can see.":"It goes only to Daniel. It won't show on this page, even to you.";
+  const pics=TEAM&&p?safeUrl(p.files):"";$("#fFilesOpen").hidden=!pics;$("#fFilesOpen").href=pics||"#";
+  $("#propDel").hidden=!(p&&(secret?OWNER:LEAD));$("#propDel").onclick=()=>remove(p,secret);
   $("#propTitle").textContent=p?`Edit ${p.name}`:"Add a property";$("#propSave").textContent=p?"Save":"Add property";
   /* An older type that isn't on the list stays as a choice, so saving an edit never blanks it. */
   $("#fType").innerHTML=`<option value="">Choose one</option>`+[...new Set([...TYPES,p&&p.type].filter(Boolean))].map(t=>`<option>${esc(t)}</option>`).join("");
-  FIELDS.forEach(([s,k])=>$(s).value=p?p[k]||"":"");
+  fieldsNow().forEach(([s,k])=>$(s).value=p?p[k]||"":"");
   $("#fCls").innerHTML=CLASSES.map(c=>opt("radio","cls",c,c,p&&p.cls===c)).join("");$("#fHideCls").checked=!!(p&&p.hideCls);
   $("#fServ").innerHTML=SERVICES.map(v=>opt("checkbox","",v,v,p&&(p.services||[]).includes(v))).join("");
   $("#fNew").innerHTML=["Yes","No"].map(v=>opt("radio","newPhotos",v,v,p&&p.newPhotos===v)).join("");$("#fFilesWrap").hidden=!(p&&(p.newPhotos==="No"||p.files));
@@ -386,28 +486,31 @@ async function openProp(p){
   $("#propErr").hidden=true;$("#propDlg").showModal();$("#propDlg").scrollTop=0;
 }
 $("#btnAdd").onclick=()=>openProp(null);
-const NAMES={name:"address",bldg:"building SF",usable:"usable SF",type:"property type",typeOther:"type details",cls:"class",hideCls:"class setting",services:"services wanted",p1:"selling points",p2:"selling points",p3:"selling points",newPhotos:"photo answer",files:"photos link",availOn:"available date",desc:"notes"};
+const NAMES={city:"city",price:"price",photo:"photo",name:"address",bldg:"building SF",usable:"usable SF",type:"property type",typeOther:"type details",cls:"class",hideCls:"class setting",services:"services wanted",p1:"selling points",p2:"selling points",p3:"selling points",newPhotos:"photo answer",files:"photos link",availOn:"available date",desc:"notes"};
 $("#propForm").onsubmit=async e=>{
   e.preventDefault();
   const err=$("#propErr");err.hidden=true;const fail=(t,at)=>{err.textContent=t;err.hidden=false;if(at)$(at).focus();};
-  const v={};FIELDS.forEach(([s,k])=>v[k]=$(s).value.trim());
+  const v={};fieldsNow().forEach(([s,k])=>v[k]=$(s).value.trim());if(TEAM)v.photo=photoVal;
   v.cls=picked("#fCls")[0]||"";v.hideCls=$("#fHideCls").checked;v.services=picked("#fServ");v.newPhotos=picked("#fNew")[0]||"";
   if(!v.name)return fail("Add the property address.","#fName");
   if(v.files&&!safeUrl(v.files))return fail("The photos link needs to start with https://","#fFiles");
   const ready=readyVal();
-  if(!editing){ /* the same answers the Tally form required, except services */
+  if(!editing&&!TEAM){ /* the same answers the Tally form required, except services. Anomaly can fill these in later. */
     if(!v.usable)return fail("Add the total usable SF.","#fUsable");
     if(!v.type)return fail("Choose a property type.","#fType");
     if(!v.cls)return fail("Choose a property class.");
     if(!v.p1)return fail("Add at least one key selling point.","#fP1");
     if(!v.newPhotos)return fail("Say whether the property needs new photos.");
     if(!v.availOn)return fail("Add the date it's available for lease.","#fAvail");
+  }
+  if(!editing){
     if(!ready)return fail("Choose whether it's ready to list.");
     if(ready==="now"&&!picked("#fCh").length)return fail("Choose at least one site, or choose Not yet.");
   }
   const btn=$("#propSave");btn.disabled=true;
   try{
-    if(editing){
+    if(editing&&secretEdit){await one(b=>b.update(privRef(editing.id),v));$("#propDlg").close();}
+    else if(editing){
       const p=editing, same=k=>k==="services"?JSON.stringify(p[k]||[])===JSON.stringify(v[k]):(p[k]||(k==="hideCls"?false:""))===v[k];
       const diff=Object.keys(v).filter(k=>!same(k)), what=[...new Set(diff.map(k=>NAMES[k]))];
       if(diff.length){const patch={};diff.forEach(k=>patch[k]=v[k]);await save({...p,name:v.name},patch,what.length>3?"Updated the property details":`Updated the ${andList(what)}`);}
@@ -415,15 +518,15 @@ $("#propForm").onsubmit=async e=>{
     }else if(ready==="private"){
       /* Written once and never readable from this page: the access rules only let the owner open it. */
       const b=writeBatch(db);
-      b.set(doc(collection(db,"listingPortals",TOKEN,"listingPrivate")),{...v,status:"Coming soon",by:ME,createdAt:serverTimestamp()});
-      await b.commit();$("#propDlg").close();toast("Sent to Daniel privately. It won't show on this page.");
+      b.set(doc(collection(db,"listingPortals",TOKEN,"listingPrivate")),{...v,status:"Coming soon",...(OWNER?{seen:true}:{}),by:ME,createdAt:serverTimestamp()});
+      await b.commit();$("#propDlg").close();toast(OWNER?"Saved under Private. Only you can see it.":"Sent to Daniel privately. It won't show on this page.");
     }else{
       const on=ready==="now"?picked("#fCh"):[], w={}, asked={};
       chans.forEach(c=>{w[c.key]=on.includes(c.key);if(w[c.key])asked[c.key]=serverTimestamp();});
       const ref=doc(collection(db,"listingPortals",TOKEN,"listingProps")), b=writeBatch(db);
-      b.set(ref,{...v,status:ready==="now"?"Available":"Coming soon",want:w,asked,live:{},links:{},sent:{},createdAt:serverTimestamp(),updatedAt:serverTimestamp(),updatedBy:ME});
-      logTo(b,{id:ref.id,name:v.name},on.length?`Added the property for ${andList(chans.filter(c=>w[c.key]).map(c=>c.label))}`:"Added the property to Coming up");
-      await b.commit();$("#propDlg").close();tab=on.length?"all":"soon";drawRows();toast(on.length?"Added. Anomaly will put it up.":"Added to Coming up.");
+      b.set(ref,{...v,...(TEAM?{seen:soonKey(v)}:{}),status:ready==="now"?"Available":"Coming soon",want:w,asked,live:{},links:{},sent:{},createdAt:serverTimestamp(),updatedAt:serverTimestamp(),updatedBy:ME});
+      logTo(b,{id:ref.id,name:v.name},on.length?`Added the property for ${andList(chans.filter(c=>w[c.key]).map(c=>c.label))}`:"Added the property to Coming up",!!TEAM&&!on.length);
+      await b.commit();$("#propDlg").close();tab=on.length?"all":"soon";drawRows();toast(on.length?(TEAM?"Added to To do.":"Added. Anomaly will put it up."):"Added to Coming up.");
     }
   }catch(x){console.error(x);fail("That didn't save. Check your connection and try again. Your answers are still here.");}
   finally{btn.disabled=false;}
@@ -438,15 +541,19 @@ document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>b.closest("di
   catch(e){console.error(e);return notice("We couldn't load this page","Check your connection and refresh.");}
   if(!snap.exists())return notice("This link isn't active","Please ask Anomaly for the current link.");
   portal=snap.data();applyBrand(portal);
-  if(!portal.active)return notice(`${portal.clientName} listings are paused`,"Please contact Anomaly directly for now.");
   chans=portal.channels||[];
-  $("#blank").hidden=true;$("#page").hidden=false;drawWho();
+  if(portal.active)openPage();else notice(`${portal.clientName} listings are paused`,"Please contact Anomaly directly for now.");
+  watchTeam().catch(e=>console.warn(e));
+})();
+let opened=false;
+function openPage(){
+  if(opened)return;opened=true;
+  $("#blank").hidden=true;$("#page").hidden=false;$("#page").style.display="contents";drawWho();
   $("#rows").innerHTML=`<p class="empty">Loading properties…</p>`;
   onSnapshot(collection(db,"listingPortals",TOKEN,"listingProps"),s=>{props=s.docs.map(d=>({id:d.id,...d.data()}));loaded=true;drawRows();},
     e=>{console.error(e);$("#rows").innerHTML=`<p class="empty">We couldn't load the properties. Refresh to try again.</p>`;});
   onSnapshot(query(collection(db,"listingPortals",TOKEN,"changes"),orderBy("at","desc"),limit(60)),s=>{changes=s.docs.map(d=>d.data());drawHist();},e=>console.warn(e));
-  watchTeam().catch(e=>console.warn(e));
-})();
+}
 </script>
 </body>
 </html>

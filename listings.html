@@ -7,6 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <title>Anomaly · Property Listings</title>
 <link rel="icon" href="logomark.png">
+<!-- The hub's way in to a client's listings page, where both teams work. Only client setup lives here. -->
 <style>
 :root{--page:#E9E9E6;--card:#F6F6F4;--card2:#FFF;--ink:#16181A;--mid:#5D6165;--faint:#7C8084;--line:rgba(0,0,0,.09);
   --green:#3C5C55;--green-t:rgba(143,179,172,.22);--red:#B34E36;--red-t:rgba(192,86,60,.13);--amber:#8F6A2C;--amber-t:rgba(185,138,62,.16);--grey-t:rgba(0,0,0,.06);
@@ -25,48 +26,18 @@ textarea{min-height:64px;resize:vertical}
 .top h1{font-size:19px;font-weight:600;letter-spacing:-.01em;margin:0}
 .top .tag{font:10px var(--mono);background:var(--red-t);color:var(--red);padding:2px 7px;border-radius:99px}
 .top .sp{flex:1}
-.hub{padding:0 14px 14px;display:grid;grid-template-columns:200px minmax(0,1fr) 340px;gap:12px;align-items:start}
-.hc{background:var(--card);border-radius:18px;padding:14px;min-width:0}
-.cl{all:unset;display:flex;justify-content:space-between;gap:8px;width:100%;box-sizing:border-box;padding:7px 9px;border-radius:9px;cursor:pointer}
-.cl[aria-pressed="true"]{background:var(--card2);box-shadow:0 1px 2px rgba(0,0,0,.08);font-weight:600}
-.cl em{font:11px var(--mono);color:var(--faint);font-style:normal}.cl em.hot{color:var(--red)}
-.cl small{color:var(--amber);font-weight:400}
-.hhead{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin-bottom:10px}
-.hhead h2{margin:2px 0 0;font-size:19px;font-weight:600;letter-spacing:-.01em}
 .mini{all:unset;cursor:pointer;padding:6px 10px;border-radius:9px;background:var(--card2);font-size:12px;box-shadow:0 1px 2px rgba(0,0,0,.07);white-space:nowrap}
 .mini.pri{background:var(--ink);color:var(--page)}
 .mini[aria-disabled="true"]{opacity:.5;cursor:not-allowed}
 .mini:focus-visible,.cl:focus-visible,.row:focus-visible{outline:2px solid var(--green);outline-offset:1px}
 .acts{display:flex;gap:6px;flex-wrap:wrap}
-.row{all:unset;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:10px;border-radius:12px;cursor:pointer;width:100%;box-sizing:border-box}
-.row+.row{margin-top:2px}
-.row[aria-current="true"]{background:var(--card2);box-shadow:0 1px 2px rgba(0,0,0,.08)}
-.row b{font-weight:600;overflow-wrap:anywhere}.row .m{font-size:12px;color:var(--mid);grid-column:1}
-.row code{font:11px var(--mono);color:var(--faint);margin-right:6px}
-.urg{color:var(--red);font-weight:600}
-.flag{color:var(--amber);font-weight:600}
-.st{font-size:12px;padding:3px 9px;border-radius:999px;white-space:nowrap;align-self:start;background:var(--grey-t);color:var(--mid)}
-.st.new{background:var(--red-t);color:var(--red)}.st.prog{background:var(--amber-t);color:var(--amber)}.st.wait{background:var(--grey-t);color:var(--mid)}.st.done{background:var(--green-t);color:var(--green)}
-.dt{display:grid;gap:11px;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
-.dt h3{margin:0;font-size:15.5px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
-.dt p{margin:0;color:var(--mid);white-space:pre-wrap;overflow-wrap:anywhere}
-.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 10px;font-size:12px;margin:0}
-.kv dt{color:var(--faint)}.kv dd{margin:0;overflow-wrap:anywhere}
-.kv a{color:inherit}
-.shots{display:grid;gap:6px}
-.shots img{width:100%;max-height:240px;object-fit:contain;background:var(--grey-t);border-radius:9px;display:block}
-.sw{display:flex;gap:4px;flex-wrap:wrap}
-.sw button{all:unset;cursor:pointer;font-size:12px;padding:4px 9px;border-radius:7px;color:var(--mid)}
-.sw button[aria-pressed="true"]{background:var(--card2);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
-.sw button:focus-visible{outline:2px solid var(--green)}
-.msg{padding:8px 10px;border-radius:10px;background:var(--card2);font-size:12.5px;white-space:pre-wrap;overflow-wrap:anywhere}
-.msg.note{background:var(--amber-t)}
-.msg small{display:block;color:var(--faint);font-size:11px;margin-bottom:2px}
-.msg img{display:block;max-width:100%;border-radius:6px;margin-top:6px}
-.thread{display:grid;gap:6px}
-.log{font-size:11.5px;color:var(--faint);display:grid;gap:2px}
 .empty{color:var(--mid);margin:8px}
 .err{color:var(--red);font-size:12.5px;margin:0}
+.wrap{max-width:820px;margin:0 auto;padding:0 14px 14px}
+.hc{background:var(--card);border-radius:18px;padding:14px}
+.c{display:flex;flex-wrap:wrap;gap:8px 14px;justify-content:space-between;align-items:center;padding:12px 10px}
+.c+.c{border-top:1px solid var(--line)}
+.c b{font-weight:600;font-size:15px}.c small{color:var(--mid);font-size:12.5px;margin-left:8px}
 /* gate */
 .gate{position:fixed;inset:0;background:var(--page);display:grid;place-items:center;z-index:50;padding:16px}
 .gate>div{background:var(--card);border-radius:18px;padding:26px;max-width:380px;width:100%;display:grid;gap:12px;text-align:center}
@@ -82,34 +53,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .col{display:flex;gap:6px}.col input[type=color]{width:38px;flex:none;padding:2px;height:34px}
 .warn{font-size:12px;color:var(--amber);background:var(--amber-t);padding:7px 9px;border-radius:9px}
 .good{font-size:12px;color:var(--green);background:var(--green-t);padding:7px 9px;border-radius:9px}
-.prev{border-radius:10px;overflow:hidden;border:1px solid var(--line)}
-.prev .b{padding:10px 12px;display:flex;align-items:center;min-height:52px}.prev .b img{max-height:32px;max-width:180px}
-.prev .c{padding:10px 12px;font-size:13px}
-@media(max-width:1100px){.hub{grid-template-columns:minmax(0,1fr)}.dt{position:static;max-height:none}#clist{display:flex;overflow-x:auto;gap:4px}.cl{width:auto;white-space:nowrap;gap:12px}.clbl{display:none}.filters{grid-template-columns:repeat(2,minmax(0,1fr))}.filters>input{grid-column:1/-1}}
-/* listings */
-.hub{grid-template-columns:200px minmax(0,1fr) 360px}
-.sec{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:16px 0 6px}.sec:first-of-type{margin-top:4px}
-.sec h3{margin:0;font-size:14.5px;font-weight:600}
-.todo{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(120px,190px) auto;gap:4px 10px;align-items:center;padding:10px;border-radius:12px;background:var(--card2)}
-.todo+.todo{margin-top:5px}
-.todo b{font-weight:600;overflow-wrap:anywhere}.todo .m{font-size:12px;color:var(--mid);overflow-wrap:anywhere}
-.todo .w{grid-column:span 2}
-.todo .m button{all:unset;cursor:pointer;text-decoration:underline}
-.todo input{font-size:12px;padding:5px 8px}
-.st.up{background:var(--green-t);color:var(--green)}.st.down{background:var(--red-t);color:var(--red)}.todo .st{min-width:80px;text-align:center;align-self:center}
-.pills{display:flex;gap:4px;flex-wrap:wrap;grid-column:1/-1;margin-top:4px}
-.pills .st{font-size:11.5px;padding:2px 8px}.pills .st.live{background:var(--green-t);color:var(--green)}.pills .st.wt{background:var(--amber-t);color:var(--amber)}
-.chrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:5px 8px;align-items:center;padding:9px;border-radius:10px;background:var(--card2)}
-.chrow input[type=checkbox]{width:16px;height:16px;accent-color:var(--green)}
-.chrow .u{grid-column:1/-1;font-size:12px;padding:5px 8px}
-.chrow span{font-size:12px;color:var(--mid)}
 .crow{display:grid;grid-template-columns:minmax(0,1fr) 130px auto;gap:6px}
-.ck{display:flex;gap:7px;align-items:center;font-size:12.5px;cursor:pointer}.ck input{width:15px;height:15px;accent-color:var(--green);flex:none}
-.cks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.lbl2{font-size:12px;color:var(--mid)}
-.log span b{font-weight:600;color:var(--mid)}
-.pimg{width:100%;height:150px;object-fit:cover;border-radius:10px;display:block}
-@media(max-width:1100px){.hub{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:620px){.todo{grid-template-columns:auto minmax(0,1fr)}.todo .w{grid-column:auto}.todo input{grid-column:1/-1}.todo>.mini{grid-column:1/-1;text-align:center}}
 </style>
 </head>
 <body>
@@ -121,24 +65,8 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 </div></div>
 
 <div id="app" hidden>
-  <div class="top"><h1>Property Listings</h1><span class="tag" id="opencount"></span><span class="sp"></span><button class="mini" id="themeBtn">Theme</button></div>
-  <div class="hub">
-    <div class="hc">
-      <div class="lbl clbl" style="margin-bottom:8px">Clients</div>
-      <div id="clist"></div>
-      <button class="mini" id="btnAdd" style="margin-top:10px">Add client</button>
-    </div>
-    <div class="hc">
-      <div class="hhead"><h2 id="htitle"></h2><div class="acts" id="hacts"></div></div>
-      <p class="err" id="loadErr" hidden></p>
-      <div class="sec"><h3>To do</h3></div><div id="todo"></div>
-      <div id="soonWrap" hidden><div class="sec"><h3>Coming up</h3></div><div id="soon"></div></div>
-      <div class="sec"><h3>Properties</h3><input id="fq" aria-label="Search properties" placeholder="Search" style="max-width:200px;font-size:12px;padding:5px 8px"></div><div id="rows"></div>
-      <details id="archWrap" hidden style="margin-top:14px"><summary style="cursor:pointer;font-size:13px">Archived (<span id="archN"></span>)</summary><div id="arch" style="margin-top:6px"></div></details>
-      <div id="logWrap" hidden><div class="sec"><h3>Recent changes</h3></div><div class="log" id="log" style="padding:0 10px"></div></div>
-    </div>
-    <div class="hc dt" id="detail"></div>
-  </div>
+  <div class="top"><h1>Property Listings</h1><span class="sp"></span><button class="mini" id="btnAdd">Add client</button><button class="mini" id="themeBtn">Theme</button></div>
+  <div class="wrap"><div class="hc"><p class="err" id="loadErr" hidden></p><div id="clist"></div></div></div>
 </div>
 
 <dialog id="setDlg"><form method="dialog" class="fg">
@@ -161,44 +89,24 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithPopup,GoogleAuthProvider,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {getFirestore,doc,getDoc,getDocs,setDoc,updateDoc,collection,collectionGroup,onSnapshot,query,orderBy,limit,writeBatch,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getFirestore,doc,getDoc,getDocs,setDoc,updateDoc,collection,onSnapshot,writeBatch,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app=initializeApp({apiKey:"AIzaSyDqSNiF9EP_rV2rDRo1lf7IFqrKVPQ6tgw",authDomain:"anomaly-post-pipeline.firebaseapp.com",projectId:"anomaly-post-pipeline",appId:"1:657647176747:web:cee710794e2b04a3572e6e"});
 const auth=getAuth(app), db=getFirestore(app);
 const OWNERS=["daniel@anomalycreativestudio.com","info@anomalycreativestudio.com"];
 const $=s=>document.querySelector(s);
 const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const ms=v=>v&&v.toMillis?v.toMillis():(typeof v==="number"?v:0);
-function ago(v){const t=ms(v);if(!t)return "now";const m=Math.round((Date.now()-t)/6e4);if(m<60)return Math.max(m,1)+"m ago";const h=Math.round(m/60);if(h<36)return h+"h ago";const d=Math.round(h/24);return d<14?d+"d ago":Math.round(d/7)+"w ago";}
-const safeImg=v=>typeof v==="string"&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v)?v:"";
-const safeUrl=v=>typeof v==="string"&&/^https:\/\//i.test(v)?v:"";
-const shortName=e=>e?String(e).split("@")[0].replace(/^./,c=>c.toUpperCase()):"Anomaly";
-const STATUSES=["Coming soon","Available","Under contract","Leased","Sold","Off market"];
-const TYPES=["Land","Warehouse","Commercial Unit","Dealership","Office","Restaurant","Other"];
-const SERVICES=["Interior Photo","Exterior Photo","Aerial Photo","Twilights","Social Media Reel","Full Length House Tour","Measurements"];
 const DEFAULT_CH=[{key:"website",label:"Website",kind:"site"}];
 const PRESETS=[{m:/bannister/i,name:"Bannister Properties",b:{primary:"#004c99",onPrimary:"#ffffff",ink:"#212529",paper:"#ffffff",headFont:"Jost",bodyFont:"Jost",logo:"logos/clients/bannister-properties.svg"},
   ch:[{key:"website",label:"Website",kind:"site"},{key:"pairlist",label:"Pairlist emails",kind:"email"},{key:"crexi",label:"Crexi",kind:"site"},{key:"costar",label:"CoStar",kind:"site"}]}];
 
-let MYEMAIL="",portals=[],props=[],priv=[],changes=[],clientsList=[],client="all",sel=null,logUnsub=null,logFor="",linkDraft={},started=false;
-const keyOf=p=>p.token+"/"+p.id;
-const portalOf=t=>portals.find(p=>p.token===t);
-const chansOf=p=>(portalOf(p.token)||{}).channels||[];
-const want=(p,k)=>(p.want||{})[k]===true, live=(p,k)=>(p.live||{})[k]===true;
+
+/* ?c=<client> opens that client's page, ?manage shows this list, and with neither a single client opens straight away. */
+const ASK=new URLSearchParams(location.search), MANAGE=ASK.has("manage");
+let MYEMAIL="",portals=[],clientsList=[],started=false;
 const isOwner=()=>OWNERS.includes(MYEMAIL);
-let LEAD=false;   // owners, managers and admins: client setup, pausing and deleting
-/* Three kinds of work: match a site to what the client asked for, do the photos and other services, and read a property that's coming up. */
-const siteTodo=p=>chansOf(p).filter(c=>want(p,c.key)!==live(p,c.key)).map(c=>({p,c,up:want(p,c.key),k:keyOf(p)+"/"+c.key,at:(p.asked||{})[c.key]}));
-/* A date change on a property that's coming up needs reading again, so "Got it" remembers the date it was for. */
-const soonKey=p=>"soon "+(p.availOn||"");
-const servOpen=p=>{const d=(p.servicesDone||"").split("|");return (p.services||[]).filter(s=>!d.includes(s));};
-/* An archived property only asks for work if a site still doesn't match, which archiving itself never leaves behind. */
-const filed=p=>p.archived===true;
-const todoOf=p=>filed(p)?siteTodo(p):[...siteTodo(p),...(servOpen(p).length?[{p,serv:1,k:keyOf(p)+"/_services",at:p.createdAt}]:[]),...(p.status==="Coming soon"&&p.seen!==soonKey(p)?[{p,soon:1,k:keyOf(p)+"/_soon",at:p.updatedAt}]:[])];
-const privTodo=l=>l.filter(p=>!p.seen).map(p=>({p,soon:1,priv:1,k:"private/"+keyOf(p),at:p.createdAt}));
-const sf=v=>{v=String(v||"").trim();return !v?"":/^[\d,]+$/.test(v)?Number(v.replace(/,/g,"")).toLocaleString("en-US")+" SF":/sf|sq|acre/i.test(v)?v:v+" SF";};
-const date=v=>/^\d{4}-\d\d-\d\d$/.test(v||"")?new Date(v+"T12:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}):"";
-const metaOf=p=>[p.city,p.typeOther||p.type,sf(p.usable||p.bldg),p.cls?`Class ${p.cls}${p.hideCls?" (don't show)":""}`:"",p.price,p.status==="Coming soon"&&date(p.availOn)?"available "+date(p.availOn):""].filter(Boolean);
+let LEAD=false;   // owners, managers and admins: client setup and pausing
+const pageOf=p=>new URL("listings/?c="+encodeURIComponent(p.token),location.href).href;
 
 /* ── theme ── */
 const root=document.documentElement;
@@ -221,192 +129,33 @@ onAuthStateChanged(auth,async u=>{
     else if(c.mode==="managers"){try{const r=await getDoc(doc(db,"roles",MYEMAIL));const role=r.exists()?(r.data()||{}).role:"";ok=role==="manager"||role==="admin";}catch(e){}}
   }
   if(!ok){$("#gateTitle").textContent="Restricted";$("#gGoogle").hidden=true;$("#gOut").hidden=false;$("#gateMsg").textContent="Signed in as "+MYEMAIL+". This account can't view property listings.";return;}
-  $("#gate").hidden=true;$("#app").hidden=false;
+  $("#gGoogle").hidden=true;$("#gateMsg").textContent="Opening…";
   LEAD=isOwner();if(!LEAD){try{const r=await getDoc(doc(db,"roles",MYEMAIL));LEAD=r.exists()&&["manager","admin"].includes((r.data()||{}).role);}catch(e){}}
   $("#btnAdd").hidden=!LEAD;
   if(!started){started=true;start();}
 });
 
-/* ── live data ── */
-function loadFail(e){console.error(e);const l=$("#loadErr");l.textContent="Couldn't load listings ("+(e.code||e.message)+").";l.hidden=false;}
+/* ── the list ── */
 function start(){
-  onSnapshot(collection(db,"listingPortals"),s=>{portals=s.docs.map(d=>({token:d.id,...d.data()})).sort((a,b)=>String(a.clientName).localeCompare(String(b.clientName)));if(client==="all"&&portals.length===1)client=portals[0].token;render();},loadFail);
-  onSnapshot(collectionGroup(db,"listingProps"),s=>{props=s.docs.map(d=>({id:d.id,token:d.ref.parent.parent.id,...d.data()}));render();},loadFail);
-  if(isOwner())onSnapshot(collectionGroup(db,"listingPrivate"),s=>{priv=s.docs.map(d=>({id:d.id,token:d.ref.parent.parent.id,...d.data()}));render();},loadFail);
+  onSnapshot(collection(db,"listingPortals"),s=>{
+    portals=s.docs.map(d=>({token:d.id,...d.data()})).sort((a,b)=>String(a.clientName).localeCompare(String(b.clientName)));
+    const to=MANAGE?null:portals.find(p=>p.token===ASK.get("c"))||(portals.length===1?portals[0]:null);
+    if(to&&$("#app").hidden)return location.replace(pageOf(to)+"#todo");
+    render();
+  },e=>{console.error(e);$("#loadErr").textContent="Couldn't load listings ("+(e.code||e.message)+").";$("#loadErr").hidden=false;render();});
   getDocs(collection(db,"clients")).then(s=>{clientsList=s.docs.map(d=>({abbr:d.id,...d.data()})).sort((a,b)=>String(a.name).localeCompare(String(b.name)));}).catch(e=>console.warn(e));
 }
-function watchLog(){
-  if(logFor===client)return;logFor=client;if(logUnsub){logUnsub();logUnsub=null;}changes=[];
-  if(client==="all")return;const f=client;
-  logUnsub=onSnapshot(query(collection(db,"listingPortals",f,"changes"),orderBy("at","desc"),limit(40)),s=>{if(client!==f)return;changes=s.docs.map(d=>d.data());drawLog();},e=>console.warn(e));
-}
-
-/* ── writes ── */
-const pRef=p=>doc(db,"listingPortals",p.token,"listingProps",p.id);
-async function save(p,patch,text){
-  const b=writeBatch(db);b.update(pRef(p),{...patch,updatedAt:serverTimestamp(),updatedBy:MYEMAIL});
-  if(text)b.set(doc(collection(db,"listingPortals",p.token,"changes")),{prop:p.id,propName:p.name,text,by:shortName(MYEMAIL),side:"team",at:serverTimestamp()});
-  await b.commit();
-}
 const wrong=x=>{console.error(x);alert("That didn't save ("+(x.code||x.message)+").");};
-async function done(t,link){
-  const {p,c,up}=t, patch={[`live.${c.key}`]:up,[`done.${c.key}`]:serverTimestamp()};
-  if(up&&link)patch[`links.${c.key}`]=link;
-  if(!up)patch[`links.${c.key}`]="";
-  await save(p,patch,c.kind==="email"?(up?`Added to ${c.label}`:`Removed from ${c.label}`):(up?`Now live on ${c.label}`:`Taken down from ${c.label}`));
-}
-
-/* ── render ── */
 function render(){
-  if($("#app").hidden)return;
-  if(client!=="all"&&!portalOf(client))client="all";
-  const n=t=>(t?props.filter(p=>p.token===t):props).reduce((a,p)=>a+todoOf(p).length,0)+privTodo(t?priv.filter(p=>p.token===t):priv).length;
-  $("#opencount").textContent=n()+" to do";
-  $("#clist").innerHTML=[["all","All clients",true],...portals.map(p=>[p.token,p.clientName,p.active])].map(([k,name,on])=>`<button class="cl" aria-pressed="${k===client}" data-c="${esc(k)}"><span>${esc(name)}${on?"":" <small>paused</small>"}</span><em class="${n(k==="all"?"":k)?"hot":""}">${n(k==="all"?"":k)}</em></button>`).join("");
-  document.querySelectorAll(".cl").forEach(b=>b.onclick=()=>{client=b.dataset.c;sel=null;render();});
-  const p=portalOf(client);$("#htitle").textContent=p?p.clientName:"All clients";
-  drawActs(p);drawTodo();drawRows();watchLog();drawLog();drawDetail();
-}
-const privRef=p=>doc(db,"listingPortals",p.token,"listingPrivate",p.id);
-const minePriv=()=>priv.filter(p=>client==="all"||p.token===client);
-const mine=()=>props.filter(p=>client==="all"||p.token===client);
-function drawTodo(){
-  const box=$("#todo"),a=document.activeElement,focus=a&&a.dataset&&a.dataset.link;
-  const list=[...mine().flatMap(todoOf),...privTodo(minePriv())].sort((x,y)=>ms(x.at)-ms(y.at));
-  const line=t=>{const {p,c}=t,who=client==="all"?esc((portalOf(p.token)||{}).clientName)+" · ":"",by=p.updatedBy||p.by,name=by&&!/@/.test(by)?" by "+esc(by):"",open=`<button data-open="${esc(t.priv?"private/"+keyOf(p):keyOf(p))}">details</button>`;
-    if(t.serv)return [`<span class="st">Services</span>`,`<b>${esc(p.name)}</b> needs ${esc(servOpen(p).join(", ").toLowerCase())}`,`${who}${p.newPhotos==="Yes"?"new photos wanted · ":p.newPhotos==="No"?"says it doesn't need new photos · ":""}${date(p.availOn)?"available "+date(p.availOn)+" · ":""}${open}`,"","Mark done"];
-    if(t.soon)return [`<span class="st prog">Coming up</span>`,`<b>${esc(p.name)}</b>${t.priv?` is private, only you can see it`:` is coming up`}`,`${who}${date(p.availOn)?"available "+date(p.availOn)+" · ":""}${p.newPhotos==="Yes"?"new photos wanted · ":""}${t.priv?"sent":"updated"} ${ago(t.at)}${name} · ${open}`,"","Got it"];
-    const url=safeUrl((p.links||{})[c.key]);
-    return [`<span class="st ${t.up?"up":"down"}">${c.kind==="email"?(t.up?"Add":"Remove"):(t.up?"Put up":"Take down")}</span>`,`<b>${esc(p.name)}</b> on ${esc(c.label)}`,`${who}${esc(p.status||"")}${t.at===undefined?"":` · asked ${ago(t.at)}${name}`} · ${open}`,
-      t.up&&c.kind!=="email"?`<input data-link="${esc(t.k)}" aria-label="Live link" placeholder="Live link (optional)" value="${esc(linkDraft[t.k]||"")}">`:url?`<a class="m" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open the listing</a>`:"","Mark done"];};
-  box.innerHTML=list.length?list.map(t=>{const [pill,head,sub,mid,btn]=line(t);return `<div class="todo">${pill}<div${mid?"":` class="w"`}>${head}<div class="m">${sub}</div></div>${mid}<button class="mini pri" data-done="${esc(t.k)}">${btn}</button></div>`;}).join(""):`<p class="empty">Nothing to do. Every site matches what ${client==="all"?"clients":"the client"} asked for.</p>`;
-  box.querySelectorAll("[data-link]").forEach(i=>{i.oninput=()=>{linkDraft[i.dataset.link]=i.value;};if(i.dataset.link===focus){i.focus();i.setSelectionRange(i.value.length,i.value.length);}});
-  box.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>{sel=b.dataset.open;drawRows();drawDetail(true);showDetail();});
-  box.querySelectorAll("[data-done]").forEach(b=>b.onclick=async()=>{const k=b.dataset.done,t=list.find(x=>x.k===k),l=(linkDraft[k]||"").trim();
-    if(l&&!safeUrl(l)){alert("The link needs to start with https://");return;}
-    b.disabled=true;
-    try{
-      if(t.priv)await updateDoc(privRef(t.p),{seen:true});
-      else if(t.soon)await save(t.p,{seen:soonKey(t.p)},"");
-      else if(t.serv)await save(t.p,{servicesDone:t.p.services.join("|")},`Finished ${servOpen(t.p).join(", ").toLowerCase()}`);
-      else await done(t,l);
-      delete linkDraft[k];
-    }catch(x){b.disabled=false;wrong(x);}});
-}
-function drawRows(){
-  const q=$("#fq").value.trim().toLowerCase();
-  const hit=p=>!q||[p.name,p.city,p.type,p.typeOther,p.status].join(" ").toLowerCase().includes(q), byDate=(a,b)=>String(a.availOn||"9").localeCompare(String(b.availOn||"9"));
-  const found=mine().filter(hit), all=found.filter(p=>!filed(p)), old=found.filter(filed).sort((a,b)=>ms(b.archivedAt)-ms(a.archivedAt)), coming=all.filter(p=>p.status==="Coming soon").sort(byDate), secret=minePriv().filter(hit).sort(byDate);
-  const rest=all.filter(p=>p.status!=="Coming soon").sort((a,b)=>chansOf(b).some(c=>live(b,c.key))-chansOf(a).some(c=>live(a,c.key))||String(a.name).localeCompare(String(b.name),"en",{numeric:true}));
-  const owner=p=>client==="all"?[(portalOf(p.token)||{}).clientName]:[];
-  const row=p=>`<button class="row" data-k="${esc(keyOf(p))}" aria-current="${keyOf(p)===sel}"><b>${esc(p.name)}</b><span class="st">${esc(p.status||"")}</span><span class="m">${[...owner(p),...metaOf(p)].map(esc).join(" · ")}</span>
-    <span class="pills">${chansOf(p).map(c=>{const w=want(p,c.key),l=live(p,c.key);return `<span class="st ${w&&l?"live":w!==l?"wt":""}">${esc(c.label)}: ${w&&l?"live":w?"to put up":l?"to take down":"off"}</span>`;}).join("")}</span></button>`;
-  const prow=p=>`<button class="row" data-k="${esc("private/"+keyOf(p))}" aria-current="${"private/"+keyOf(p)===sel}"><b>${esc(p.name)}</b><span class="st down">Private</span><span class="m">${[...owner(p),...metaOf(p)].map(esc).join(" · ")}</span></button>`;
-  $("#soonWrap").hidden=!coming.length&&!secret.length;$("#soon").innerHTML=secret.map(prow).join("")+coming.map(row).join("");
-  $("#rows").innerHTML=rest.length?rest.map(row).join(""):`<p class="empty">${portals.length?"No properties here yet.":"No clients yet. Add one to get their link."}</p>`;
-  $("#archWrap").hidden=!old.length;$("#archN").textContent=old.length;$("#arch").innerHTML=old.map(row).join("");if(q&&old.length)$("#archWrap").open=true;
-  document.querySelectorAll(".row").forEach(b=>b.onclick=()=>{sel=b.dataset.k;drawRows();drawDetail(true);showDetail();});
-}
-$("#fq").oninput=drawRows;
-function drawLog(){$("#logWrap").hidden=client==="all"||!changes.length;$("#log").innerHTML=changes.map(h=>`<span>${new Date(ms(h.at)||Date.now()).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})} · <b>${esc(h.propName)}</b> · ${esc(h.text)} · ${esc(h.by||"")}${h.side==="client"?" (client)":""}</span>`).join("");}
-
-function linkFor(p){return new URL("listings/?c="+encodeURIComponent(p.token),location.href).href;}
-function drawActs(p){
-  $("#hacts").innerHTML=p?`<button class="mini" id="aNew">Add property</button><button class="mini" id="aCopy">Copy client link</button>${LEAD?`<button class="mini" id="aSet">Settings</button>`:""}${isOwner()?`<button class="mini" id="aRotate">New link</button>`:""}${LEAD?`<button class="mini" id="aPause">${p.active?"Pause":"Resume"}</button>`:""}`:"";
-  if(!p)return;
-  $("#aNew").onclick=()=>{sel="new";drawRows();drawDetail(true);showDetail();};
-  $("#aCopy").onclick=async e=>{const u=linkFor(p);try{await navigator.clipboard.writeText(u);e.target.textContent="Link copied";setTimeout(()=>{const c=$("#aCopy");if(c)c.textContent="Copy client link";},1500);}catch(x){prompt("Copy this link:",u);}};
-  if(!LEAD)return;
-  $("#aSet").onclick=()=>openSet(p);
-  $("#aPause").onclick=()=>updateDoc(doc(db,"listingPortals",p.token),{active:!p.active}).catch(wrong);
-  if($("#aRotate"))$("#aRotate").onclick=()=>rotate(p);
+  $("#gate").hidden=true;$("#app").hidden=false;
+  const btn=(k,t,p,cls="")=>`<button class="mini ${cls}" data-${k}="${esc(p.token)}">${t}</button>`;
+  $("#clist").innerHTML=portals.length?portals.map(p=>`<div class="c"><span><b>${esc(p.clientName)}</b>${p.active?"":"<small>Paused</small>"}</span><span class="acts"><a class="mini pri" href="${esc(pageOf(p))}">Open their page</a>${btn("copy","Copy link",p)}${LEAD?btn("set","Settings",p)+btn("pause",p.active?"Pause":"Resume",p):""}${isOwner()?btn("rotate","New link",p):""}</span></div>`).join(""):`<p class="empty">No clients yet. Add one to get their link.</p>`;
+  const on=(k,fn)=>$("#clist").querySelectorAll(`[data-${k}]`).forEach(b=>b.onclick=()=>fn(portals.find(p=>p.token===b.dataset[k]),b));
+  on("copy",async(p,b)=>{try{await navigator.clipboard.writeText(pageOf(p));b.textContent="Copied";setTimeout(()=>{b.textContent="Copy link";},1500);}catch(x){prompt("Copy this link:",pageOf(p));}});
+  on("set",openSet);on("rotate",rotate);
+  on("pause",p=>updateDoc(doc(db,"listingPortals",p.token),{active:!p.active}).catch(wrong));
 }
 
-/* ── one property ── */
-const FIELDS=[["name","Property address",140],["city","City",80],["bldg","Total building SF",60],["usable","Total usable SF",60],["typeOther","Type details",120],["price","Rate or price",80]];
-const POINTS=[["p1","Key selling point #1"],["p2","Key selling point #2"],["p3","Key selling point #3"]];
-let detailKey="",dirty=false,photoVal="";
-/* A half-typed edit is never wiped by a live update: the form only redraws when nothing has been changed in it. */
-const showDetail=()=>{if(innerWidth<=1100)$("#detail").scrollIntoView({block:"start"});};
-function drawDetail(force){
-  const box=$("#detail");
-  if(!force&&dirty&&detailKey===sel)return;
-  const isNew=sel==="new"&&client!=="all", isPriv=/^private\//.test(sel||""), p=isNew?{token:client,status:"Available"}:isPriv?priv.find(x=>"private/"+keyOf(x)===sel):props.find(x=>keyOf(x)===sel);
-  detailKey=sel;dirty=false;
-  if(!p){box.innerHTML=`<p class="empty" style="margin:0">Choose a property to see its details.</p>`;return;}
-  photoVal=p.photo||"";
-  const files=safeUrl(p.files);
-  box.innerHTML=`<h3>${isNew?"Add a property":esc(p.name)}</h3>${safeImg(photoVal)?`<img class="pimg" src="${safeImg(photoVal)}" alt="">`:""}
-    ${isPriv?`<div class="msg note"><small>Private${p.by?` · sent by ${esc(shortName(p.by))} ${ago(p.createdAt)}`:""}</small>Only you can see this. It isn't on the client's page.</div>`:""}
-    ${filed(p)?`<div class="msg note"><small>Archived ${ago(p.archivedAt)}</small>It's under Archived on the client's page. Bring it back to list it again.</div>`:""}
-    ${isNew||isPriv?"":`<div class="fg" style="gap:5px">${chansOf(p).map(c=>{const s=(p.sent||{})[c.key];return `<div class="chrow"><input type="checkbox" id="lv-${esc(c.key)}" data-live="${esc(c.key)}"${live(p,c.key)?" checked":""}><label for="lv-${esc(c.key)}"><b>${esc(c.label)}</b> <span>client wants it ${want(p,c.key)?"on":"off"}</span></label>${c.kind==="email"?`<button class="mini" data-sent="${esc(c.key)}">Log an email today</button>${s?`<span style="grid-column:1/-1">Last sent ${new Date(ms(s)||Date.now()).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}</span>`:""}`:`<span></span><input class="u" data-url="${esc(c.key)}" aria-label="${esc(c.label)} link" placeholder="Live link" value="${esc((p.links||{})[c.key]||"")}">`}</div>`;}).join("")}<small style="color:var(--faint)">Ticked means it's live there now.</small></div>`}
-    ${files?`<a href="${esc(files)}" target="_blank" rel="noopener noreferrer" style="color:inherit">Photos or brochure</a>`:""}
-    <div class="two">${FIELDS.map(([k,l,m])=>`<div class="f"><label for="d-${k}">${l}</label><input id="d-${k}" data-f="${k}" maxlength="${m}" value="${esc(p[k]||"")}"></div>`).join("")}</div>
-    <div class="two"><div class="f"><label for="d-type">Property type</label><select id="d-type" data-f="type"><option value=""></option>${[...new Set([...TYPES,p.type].filter(Boolean))].map(t=>`<option${t===p.type?" selected":""}>${esc(t)}</option>`).join("")}</select></div>
-      <div class="f"><label for="d-cls">Property class</label><select id="d-cls" data-f="cls"><option value=""></option>${["A","B","C","D"].map(t=>`<option${t===p.cls?" selected":""}>${t}</option>`).join("")}</select></div>
-      <div class="f"><label for="d-avail">Available for lease</label><input id="d-avail" type="date" data-f="availOn" value="${esc(p.availOn||"")}"></div>
-      <div class="f"><label for="d-new">Needs new photos</label><select id="d-new" data-f="newPhotos"><option value=""></option>${["Yes","No"].map(t=>`<option${t===p.newPhotos?" selected":""}>${t}</option>`).join("")}</select></div></div>
-    <label class="ck"><input type="checkbox" id="d-hide"${p.hideCls?" checked":""}> Don't show the class on listings</label>
-    ${isPriv?"":`<div class="f"><label for="d-status">Status</label><select id="d-status" data-f="status">${STATUSES.map(s=>`<option${s===p.status?" selected":""}>${s}</option>`).join("")}</select></div>`}
-    <div class="f"><span class="lbl2">Services wanted</span><div class="cks">${SERVICES.map(v=>`<label class="ck"><input type="checkbox" data-serv value="${v}"${(p.services||[]).includes(v)?" checked":""}> ${v}</label>`).join("")}</div></div>
-    ${POINTS.map(([k,l])=>`<div class="f"><label for="d-${k}">${l}</label><input id="d-${k}" data-f="${k}" maxlength="300" value="${esc(p[k]||"")}"></div>`).join("")}
-    <div class="f"><label for="d-desc">Anything else</label><textarea id="d-desc" data-f="desc" maxlength="4000">${esc(p.desc||"")}</textarea></div>
-    <div class="f"><label for="d-files">Photos or brochure link</label><input id="d-files" data-f="files" maxlength="500" value="${esc(p.files||"")}"></div>
-    <div class="f"><label for="d-photo">Main photo</label><input id="d-photo" type="file" accept="image/*"></div>
-    ${isNew&&isOwner()?`<label class="ck"><input type="checkbox" id="d-priv"> Keep it private. Only you can see it, and it stays off the client's page.</label>`:""}
-    <p class="err" id="dErr" hidden></p>
-    <div class="acts">${isPriv?`<button class="mini pri" id="dMove">Put it on their page</button>`:""}<button class="mini ${isPriv?"":"pri"}" id="dSave">${isNew?"Add property":"Save"}</button>${isNew||isPriv?"":`<button class="mini" id="dArch">${filed(p)?"Bring back":"Archive"}</button>`}${isNew||!LEAD?"":`<button class="mini" id="dDel">Delete</button>`}</div>`;
-  const err=t=>{const e=$("#dErr");e.textContent=t;e.hidden=false;};
-  box.querySelectorAll("[data-f],[data-url],[data-serv],#d-hide").forEach(i=>i.addEventListener("input",()=>{dirty=true;}));
-  box.querySelectorAll("[data-live]").forEach(i=>i.onchange=()=>{const c=chansOf(p).find(x=>x.key===i.dataset.live),on=i.checked;
-    save(p,{[`live.${c.key}`]:on,[`done.${c.key}`]:serverTimestamp()},on?`Now live on ${c.label}`:`Taken down from ${c.label}`).catch(x=>{i.checked=!on;wrong(x);});});
-  box.querySelectorAll("[data-sent]").forEach(b=>b.onclick=()=>{const c=chansOf(p).find(x=>x.key===b.dataset.sent);save(p,{[`sent.${c.key}`]:serverTimestamp()},`Sent in ${c.label}`).catch(wrong);});
-  $("#d-photo").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{photoVal=await shrink(f,480,"image/jpeg",8e4);dirty=true;}catch(x){err("That photo couldn't be read. Try a JPG or PNG.");}};
-  $("#dSave").onclick=async()=>{
-    const v={};box.querySelectorAll("[data-f]").forEach(i=>v[i.dataset.f]=i.value.trim());v.photo=photoVal;v.hideCls=$("#d-hide").checked;v.services=[...box.querySelectorAll("[data-serv]:checked")].map(i=>i.value);
-    if(!v.name)return err("Add the address.");
-    if(v.files&&!safeUrl(v.files))return err("The photos link needs to start with https://");
-    const urls={};let bad=false;box.querySelectorAll("[data-url]").forEach(i=>{const u=i.value.trim();if(u&&!safeUrl(u))bad=true;if(u!==((p.links||{})[i.dataset.url]||""))urls[`links.${i.dataset.url}`]=u;});
-    if(bad)return err("Live links need to start with https://");
-    try{
-      if(isPriv){await updateDoc(privRef(p),v);dirty=false;drawDetail(true);}
-      else if(isNew&&$("#d-priv")&&$("#d-priv").checked){
-        const ref=doc(collection(db,"listingPortals",client,"listingPrivate"));
-        await setDoc(ref,{...v,status:"Coming soon",seen:true,by:MYEMAIL,createdAt:serverTimestamp()});dirty=false;sel="private/"+client+"/"+ref.id;render();
-      }else if(isNew){
-        const ref=doc(collection(db,"listingPortals",client,"listingProps")),b=writeBatch(db),off={};chansOf(p).forEach(c=>off[c.key]=false);
-        b.set(ref,{...v,seen:soonKey(v),want:off,live:{},links:{},asked:{},sent:{},createdAt:serverTimestamp(),updatedAt:serverTimestamp(),updatedBy:MYEMAIL});
-        b.set(doc(collection(db,"listingPortals",client,"changes")),{prop:ref.id,propName:v.name,text:"Added the property",by:shortName(MYEMAIL),side:"team",at:serverTimestamp()});
-        await b.commit();dirty=false;sel=client+"/"+ref.id;render();
-      }else{
-        const diff=Object.keys(v).filter(k=>k==="services"?v[k].join("|")!==(p[k]||[]).join("|"):v[k]!==(p[k]||(k==="hideCls"?false:""))),patch={...urls};diff.forEach(k=>patch[k]=v[k]);if(diff.length&&v.status==="Coming soon")patch.seen=soonKey(v);
-        if(Object.keys(patch).length)await save({...p,name:v.name},patch,diff.length?(diff.includes("status")&&diff.length===1?`Changed status to ${v.status}`:"Updated the details"):"");
-        dirty=false;drawDetail(true);
-      }
-    }catch(x){console.error(x);err("That didn't save ("+(x.code||x.message)+").");}
-  };
-  const mv=$("#dMove");if(mv)mv.onclick=async()=>{
-    if(dirty){err("Save your changes first.");return;}
-    if(!confirm(`Put ${p.name} on ${(portalOf(p.token)||{}).clientName}'s page?\n\nIt goes under Coming up, where anyone with their link can see it.`))return;
-    const {id,token,by,createdAt,...rest}=p,ref=doc(collection(db,"listingPortals",token,"listingProps")),b=writeBatch(db),off={};chansOf(p).forEach(c=>off[c.key]=false);
-    b.set(ref,{...rest,status:"Coming soon",seen:soonKey(rest),want:off,live:{},links:{},asked:{},sent:{},createdAt:serverTimestamp(),updatedAt:serverTimestamp(),updatedBy:MYEMAIL});
-    b.set(doc(collection(db,"listingPortals",token,"changes")),{prop:ref.id,propName:p.name,text:"Added the property to Coming up",by:shortName(MYEMAIL),side:"team",at:serverTimestamp()});
-    b.delete(privRef(p));
-    try{await b.commit();dirty=false;sel=token+"/"+ref.id;render();}catch(x){wrong(x);}};
-  const ar=$("#dArch");if(ar)ar.onclick=async()=>{
-    if(dirty)return err("Save your changes first.");
-    if(filed(p))return save(p,{archived:false},"Brought it back from the archive").catch(wrong);
-    const up=chansOf(p).filter(c=>live(p,c.key)).map(c=>c.label),open=chansOf(p).filter(c=>want(p,c.key));
-    if(up.length)return err(`It's still live on ${up.join(", ")}. Take it down and untick it, then archive it.`);
-    if(!confirm(`Archive ${p.name}?\n\nIt moves to Archived here and on the client's page.${open.length?` The request to put it on ${open.map(c=>c.label).join(", ")} is cancelled.`:""} You can bring it back any time.`))return;
-    const patch={archived:true,archivedAt:serverTimestamp()};open.forEach(c=>{patch[`want.${c.key}`]=false;});
-    try{await save(p,patch,"Archived the property");}catch(x){wrong(x);}};
-  const del=$("#dDel");if(del)del.onclick=async()=>{
-    if(isPriv){if(!confirm(`Delete ${p.name}?\n\nThis can't be undone.`))return;const b=writeBatch(db);b.delete(privRef(p));try{await b.commit();dirty=false;sel=null;render();}catch(x){wrong(x);}return;}
-    if(!confirm(`Delete ${p.name}?\n\nIt disappears from the client's page too. This can't be undone.`))return;
-    const b=writeBatch(db);b.delete(pRef(p));b.set(doc(collection(db,"listingPortals",p.token,"changes")),{prop:p.id,propName:p.name,text:"Removed the property from this page",by:shortName(MYEMAIL),side:"team",at:serverTimestamp()});
-    try{await b.commit();dirty=false;sel=null;render();}catch(x){wrong(x);}};
-}
 async function shrink(file,max,type,cap){const u=URL.createObjectURL(file);try{const i=await new Promise((ok,no)=>{const m=new Image();m.onload=()=>ok(m);m.onerror=no;m.src=u;});
   for(let k=0,q=.8;k<7;k++,q-=.06,max=Math.round(max*.82)){const s=Math.min(1,max/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement("canvas");c.width=Math.round(i.naturalWidth*s);c.height=Math.round(i.naturalHeight*s);c.getContext("2d").drawImage(i,0,0,c.width,c.height);const d=c.toDataURL(type,q);if(d.length<=cap)return d;}throw new Error("too big");}finally{URL.revokeObjectURL(u);}}
 
@@ -425,7 +174,7 @@ async function rotate(p){
     await updateDoc(doc(db,"listingPortals",to),{active:true});
     for(let i=0;i<dels.length;i+=300){const b=writeBatch(db);dels.slice(i,i+300).forEach(r=>b.delete(r));await b.commit();}
     const b=writeBatch(db);b.delete(doc(db,"listingPortals",from));await b.commit();
-    client=to;sel=null;render();alert("Done. Use Copy client link to get the new link.");
+    alert("Done. Use Copy link to get the new one.");
   }catch(e){console.error(e);alert("That stopped partway ("+(e.code||e.message)+"). The old link is paused and nothing was deleted early, so check before trying again.");}
 }
 
@@ -472,7 +221,7 @@ $("#sSave").onclick=async()=>{
   const data={clientName:name,brand:{logo:logoVal,primary:v("sPrimaryT"),onPrimary:ratio(v("sPrimaryT"),"#ffffff")>=3?"#ffffff":"#111111",ink:v("sInkT"),paper:"#ffffff",headFont:v("sHead"),bodyFont:v("sBody")},channels:ch,channelKeys:ch.map(c=>c.key)};
   try{
     if(editing)await updateDoc(doc(db,"listingPortals",editing.token),data);
-    else{const t=newToken(name);await setDoc(doc(db,"listingPortals",t),{abbr,active:true,...data,createdAt:serverTimestamp()});client=t;}
+    else{const t=newToken(name);await setDoc(doc(db,"listingPortals",t),{abbr,active:true,...data,createdAt:serverTimestamp()});}
     $("#setDlg").close();render();
   }catch(x){console.error(x);fail("That didn't save ("+(x.code||x.message)+").");}
 };

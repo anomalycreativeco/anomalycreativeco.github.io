@@ -424,7 +424,7 @@ const auth=getAuth(app), db=getFirestore(app);
 const AUTH_USER={get getIdToken(){return auth.currentUser?(()=>auth.currentUser.getIdToken()):null;}};
 
 /* Bump on every deploy. GitHub Pages caches at the edge for ~10 minutes. */
-const APP_VERSION="3.15.2", APP_BUILD="2026-12-30";
+const APP_VERSION="3.16.0", APP_BUILD="2026-12-30";
 
 const esc=v=>String(v==null?"":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const cap=s=>{s=String(s||"").trim();return s?s.charAt(0).toUpperCase()+s.slice(1):"";};
@@ -745,7 +745,7 @@ function loadListings(){
   let P=null, L=null, S=[];
   const draw=()=>{ if(!P||!L) return;
     LISTINGS=P.map(p=>{ const l=L.filter(x=>x.token===p.token);
-      return {name:p.clientName,
+      return {name:p.clientName,token:p.token,
         n:l.reduce((a,x)=>a+(p.channelKeys||[]).filter(k=>((x.want||{})[k]===true)!==((x.live||{})[k]===true)).length+(!x.archived&&(x.services||[]).some(s=>!(x.servicesDone||"").split("|").includes(s))?1:0),0),
         fresh:l.filter(x=>!x.archived&&x.status==="Coming soon"&&x.seen!=="soon "+(x.availOn||"")).length+S.filter(x=>x.token===p.token&&!x.seen).length}; }).filter(x=>x.n||x.fresh);
     renderHome(); };
@@ -878,7 +878,7 @@ function computeNeeds(){
         sev:urgent?"red":"amber",score:urgent?96:72,who:"",where:"Tickets",open:()=>openApp("Website Tickets","tickets.html")});
     });
   }
-  if(canSee("listings")&&LISTINGS) LISTINGS.forEach(l=>{ const go=()=>openApp("Property Listings","listings.html");
+  if(canSee("listings")&&LISTINGS) LISTINGS.forEach(l=>{ const go=()=>openApp("Property Listings","listings.html?c="+encodeURIComponent(l.token));
     if(l.n) out.push({text:`<b>${esc(l.name)}</b> asked for ${nWord(l.n)} listing ${l.n===1?"change":"changes"}`,sev:"amber",score:73,who:"",where:"Listings",open:go});
     if(l.fresh) out.push({text:`<b>${esc(l.name)}</b> has ${l.fresh===1?"a new property":nWord(l.fresh)+" new properties"} coming up`,sev:"sage",score:71,who:"",where:"Listings",open:go}); });
   if(canSee("josh")&&JOSH&&JOSH.un.length&&JOSH.oldest>=3){
