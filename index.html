@@ -418,7 +418,7 @@ const auth=getAuth(app), db=getFirestore(app);
 const AUTH_USER={get getIdToken(){return auth.currentUser?(()=>auth.currentUser.getIdToken()):null;}};
 
 /* Bump on every deploy. GitHub Pages caches at the edge for ~10 minutes. */
-const APP_VERSION="3.13.0", APP_BUILD="2026-12-29";
+const APP_VERSION="3.13.1", APP_BUILD="2026-12-30";
 
 const esc=v=>String(v==null?"":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const cap=s=>{s=String(s||"").trim();return s?s.charAt(0).toUpperCase()+s.slice(1):"";};
@@ -487,8 +487,8 @@ const PIPE_URL=STUDIO[0].url;
 const ARES={key:"ares",name:"Ares Digital",short:"Ares ↗",url:"ares.html",direct:true};
 const DOCK=[
   {cat:"Post",keys:["pipeline","josh","mls","autoedit","carousels","captionwriter","grabber"]},
-  {cat:"Planning",keys:["warroom","vault","brief","branding","rchplanner","ufplanner","renewplanner"]},
-  {cat:"Clients",keys:["approvals","onboarding","relmap","tickets","iganalytics"]},
+  {cat:"Planning",keys:["warroom","vault","brief","rchplanner","ufplanner","renewplanner"]},
+  {cat:"Clients",keys:["approvals","onboarding","branding","relmap","tickets","iganalytics"]},
   {cat:"Business",keys:["hires","automations","financials","shoots","ares"]}
 ];
 const ALLAPPS=[...STUDIO,...BUSINESS,ARES];
