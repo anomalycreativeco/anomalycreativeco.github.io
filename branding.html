@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Client Branding · Anomaly Studio Hub</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="logomark.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+<style>
+/* Clients: one page per client. Logo, tags, brand documents, about, motion assets, logos, colors and fonts,
+   and a closed Tool settings row. Same design language as the Post Production Pipeline.
+   Nothing about any client lives in this file (the repo is public):
+     · text facts  -> Firestore hub/branding {list:"<JSON array>"}
+     · files       -> the client's Frame.io "Brand Assets" folder, listed through the Frame.io bridge (/brand)
+     · tool settings are only SHOWN here; captionClients and autoEditClients stay the source of truth. */
+:root{--sage:#92ABA7;--sage-700:#6f8a85;--sage-800:#5c7470;--sage-soft:#eaf0ee;--sage-tint:#f2f6f4;--ink:#1c211f;--ink-2:#4a514e;--muted:#8b918e;--paper:#fff;--canvas:#f5f7f6;--line:#e7eae8;--line-2:#dfe3e1;--red:#bd5240;--rev:#d0631e;--rev-soft:#fdf1e8;--done:#3f7457;--shadow:0 1px 2px rgba(28,33,31,.05),0 4px 16px rgba(28,33,31,.06);--head:"Outfit",system-ui,sans-serif;--sans:"DM Sans",system-ui,-apple-system,sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--canvas);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased;min-height:100vh}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:inherit}
+[hidden]{display:none!important}
+.gate{position:fixed;inset:0;z-index:200;background:#0C0D0E;display:grid;place-items:center;transition:opacity .4s,visibility .4s}
+.gate.off{opacity:0;visibility:hidden;pointer-events:none}
+.gcard{text-align:center;max-width:340px;padding:30px}
+.gcard img{width:64px;height:64px;object-fit:contain;margin-bottom:18px}
+.gcard h2{color:#F2F3F3;font-family:var(--head);font-size:26px;font-weight:600;margin-bottom:22px}
+.gbtn{display:inline-flex;align-items:center;gap:10px;background:#F2F3F3;color:#16181A;border:0;border-radius:999px;padding:12px 22px;font-size:13.5px;font-weight:600}
+.gdot{width:9px;height:9px;border-radius:50%;background:#8FB3AC}
+.gmsg{margin-top:16px;font-size:12px;color:#9BA1A5;min-height:18px}
+.gmsg.err{color:#E0785C}
+.topbar{display:flex;align-items:center;gap:14px;padding:12px 22px;background:var(--paper);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:30;flex-wrap:wrap}
+.mk{width:34px;height:34px;border-radius:50%;background:var(--sage);display:grid;place-items:center;flex:none}
+.mk img{width:20px;display:block}
+.b1{font-family:var(--head);font-weight:700;letter-spacing:.14em;font-size:13px;text-transform:uppercase;line-height:1.05}
+.b2{font-size:11px;color:var(--muted)}
+.appver{font-size:11px;font-weight:600;color:var(--muted);background:var(--canvas);border:1px solid var(--line);border-radius:999px;padding:2px 9px}
+.demo{font-size:11px;font-weight:700;color:var(--rev);background:var(--rev-soft);border-radius:999px;padding:3px 10px}
+.sp{flex:1}
+.round{width:34px;height:34px;border-radius:50%;border:1px solid var(--line-2);background:var(--paper);display:grid;place-items:center;color:var(--ink-2);flex:none}
+.round:hover{border-color:var(--sage-700)}
+.who{width:34px;height:34px;border-radius:50%;background:var(--sage-800);color:#fff;display:grid;place-items:center;font-weight:700;font-size:12px}
+.wrap{display:grid;grid-template-columns:270px minmax(0,1fr);gap:20px;max-width:1380px;margin:0 auto;padding:20px 22px 80px;align-items:start}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}
+.rail{padding:14px;position:sticky;top:76px;max-height:calc(100vh - 96px);overflow:auto}
+.search{width:100%;border:1px solid var(--line-2);border-radius:10px;padding:9px 12px;background:var(--canvas);font-size:13px;outline:none}
+.search:focus{border-color:var(--sage-700);background:#fff}
+.lbl{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2);font-weight:700}
+.tagrow{display:flex;flex-wrap:wrap;gap:6px}
+.tag{font-size:12px;font-weight:600;border-radius:999px;padding:4px 11px;background:var(--sage-soft);color:var(--sage-800);white-space:nowrap;border:1px solid transparent;display:inline-flex;align-items:center;gap:6px}
+button.tag.out{background:none;border-color:var(--line-2);color:var(--ink-2)}
+button.tag.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.tag .x{border:0;background:none;color:inherit;opacity:.55;padding:0;font-size:12px;line-height:1}
+.tag .x:hover{opacity:1}
+.tag.add{background:none;border:1px dashed var(--line-2);color:var(--muted)}
+.tagin{border:1px solid var(--sage-700);border-radius:999px;padding:3px 11px;font-size:12px;font-weight:600;outline:none;width:170px}
+.cl{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;font-weight:500;width:100%;border:0;background:none;text-align:left}
+.cl:hover{background:var(--canvas)}
+.cl.cur{background:var(--sage-tint);font-weight:700}
+.cl i{width:8px;height:8px;border-radius:50%;background:var(--done);flex:none}
+.cl i.p{background:var(--rev)}
+.cl i.u{background:var(--line-2)}
+.cl small{margin-left:auto;color:var(--muted);font-size:11px;font-weight:500;text-align:right}
+.head{padding:22px 24px}
+.crumb{font-size:12px;color:var(--muted);margin-bottom:8px}
+h1{font-family:var(--head);font-weight:700;font-size:34px;letter-spacing:-.01em;line-height:1.1;align-self:center}
+.hrow{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.clogo{width:132px;height:64px;border:1px solid var(--line);border-radius:12px;background:#fff;display:grid;place-items:center;padding:10px 14px;flex:none;margin-right:6px;position:relative}
+.clogo img{max-width:100%;max-height:100%;object-fit:contain;display:block}
+.clogo.dk{background:#1c211f;border-color:#1c211f}
+.clogo:hover{border-color:var(--sage-700)}
+.clogo span{position:absolute;right:6px;bottom:5px;width:20px;height:20px;border-radius:50%;background:var(--sage-soft);color:var(--sage-800);font-size:11px;font-weight:700;display:grid;place-items:center;opacity:0;transition:opacity .15s}
+.clogo:hover span,.clogo:focus-visible span{opacity:1}
+.btn{border:1px solid var(--line-2);background:var(--paper);border-radius:10px;padding:8px 14px;font-weight:600;font-size:13px;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:var(--sage-700)}
+.btn.pri{background:var(--ink);color:#fff;border-color:var(--ink)}
+.btn.sm{padding:5px 11px;font-size:12px}
+.docs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:16px}
+.docs .lbl{margin-right:6px}
+.docs a,.docs button{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line-2);background:#fff;border-radius:10px;padding:7px 12px;font-weight:600;font-size:13px;text-decoration:none;max-width:320px}
+.docs a span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.docs a:hover,.docs button:hover{border-color:var(--sage-700)}
+.docs i{font-style:normal;font-size:10px;font-weight:700;color:var(--muted);border:1px solid var(--line-2);border-radius:5px;padding:1px 5px;flex:none}
+.docs b{color:var(--sage-800)}
+.sets{display:inline-flex;background:var(--canvas);border:1px solid var(--line);border-radius:11px;padding:3px;margin-top:16px;flex-wrap:wrap}
+.sets button{border:0;background:none;padding:7px 14px;border-radius:8px;font-weight:600;font-size:13px;color:var(--ink-2)}
+.sets .cur{background:var(--paper);color:var(--ink);box-shadow:0 1px 3px rgba(28,33,31,.12)}
+.off{display:inline-block;margin-left:8px;font-size:11px;font-weight:700;color:var(--rev);background:var(--rev-soft);border-radius:999px;padding:2px 9px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+.sec{padding:18px 20px;min-width:0}
+.sec.full{grid-column:1/-1}
+.sh{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.sh h2{font-family:var(--head);font-size:17px;font-weight:600}
+.sh small{color:var(--muted);font-size:12px}
+.about p{color:var(--ink-2);font-size:14px;line-height:1.6;max-width:860px;white-space:pre-wrap}
+.empty{color:var(--muted);font-size:13.5px;line-height:1.55}
+.empty.warn{color:var(--rev)}
+.short{font-size:11px;font-weight:700;color:var(--ink-2);background:var(--canvas);border:1px solid var(--line);border-radius:999px;padding:2px 9px}
+.logos{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.lg{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#fff;text-decoration:none;display:block}
+.lg:hover{border-color:var(--sage-700)}
+.lg .pv{height:92px;background:var(--canvas);display:grid;place-items:center;padding:12px;font-family:var(--head);font-weight:700;color:#b9c0bd;font-size:13px;letter-spacing:.08em}
+.lg .pv.d{background:#1c211f;color:#59615e}
+.lg .pv img{max-width:100%;max-height:68px;object-fit:contain;display:block}
+.lg .ft{display:flex;align-items:center;gap:8px;padding:8px 10px;font-size:12px;font-weight:600}
+.lg .ft span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.lg .ft b{margin-left:auto;color:var(--sage-800)}
+.sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
+.sw button{border:0;background:none;text-align:left;padding:0}
+.sw i{display:block;height:54px;border-radius:10px;border:1px solid var(--line)}
+.sw b{display:block;font-size:12.5px;margin-top:7px}
+.sw code{font-size:11.5px;color:var(--muted);font-family:ui-monospace,Menlo,monospace}
+.sw small{display:block;font-size:11.5px;color:var(--muted);line-height:1.35;margin-top:2px}
+.kv{display:grid;grid-template-columns:150px 1fr;gap:9px 14px;font-size:13.5px}
+.kv dt{color:var(--muted)}
+.kv dd{font-weight:500;overflow-wrap:anywhere}
+.kv a{color:var(--sage-800);font-weight:600}
+.mot{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.mv{border:1px solid var(--line);border-radius:11px;overflow:hidden}
+.mv .pv{aspect-ratio:16/9;background:#1c211f center/cover no-repeat;display:grid;place-items:center;color:#fff;text-decoration:none;position:relative}
+.mv .pv span{width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.45);display:grid;place-items:center;font-size:12px}
+.mv .ft{padding:9px 11px;font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:8px}
+.mv .ft div{min-width:0;overflow-wrap:anywhere}
+.mv .ft small{display:block;color:var(--muted);font-weight:500}
+.mv .ft a{margin-left:auto;border:1px solid var(--line-2);background:#fff;border-radius:8px;width:30px;height:30px;color:var(--sage-800);font-weight:700;display:grid;place-items:center;text-decoration:none;flex:none}
+.mv .ft a:hover{border-color:var(--sage-700)}
+.fold{display:flex;align-items:center;gap:12px;padding:6px 0;color:var(--ink-2);width:100%;border:0;background:none;text-align:left}
+.fold b{font-family:var(--head);font-size:15px;font-weight:600;color:var(--ink)}
+.fold small{color:var(--muted);font-size:12.5px}
+.chev{font-size:18px;color:var(--muted);width:14px;transition:transform .15s;display:inline-block}
+.fold.open .chev{transform:rotate(90deg)}
+.tools{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;padding:16px 0 8px;border-top:1px solid var(--line);margin-top:10px}
+.tools h3{font-family:var(--head);font-size:14px;font-weight:600;margin-bottom:4px}
+.used{display:inline-block;font-size:11px;color:var(--sage-800);background:var(--sage-soft);border-radius:999px;padding:2px 9px;font-weight:600;margin-bottom:10px}
+.words{width:100%;border-collapse:collapse;font-size:13px}
+.words td{padding:6px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.words td:first-child{color:var(--muted);padding-right:10px}
+.tools .kv{grid-template-columns:120px 1fr;font-size:13px}
+.ovl{position:fixed;inset:0;z-index:60;background:rgba(28,33,31,.35);display:grid;place-items:center;padding:20px}
+.modal{background:#fff;border-radius:16px;box-shadow:0 12px 40px rgba(28,33,31,.2);width:min(560px,100%);max-height:88vh;overflow:auto;padding:22px}
+.modal.wide{width:min(700px,100%)}
+.modal h2{font-family:var(--head);font-size:20px;font-weight:600}
+.mhead p{color:var(--muted);font-size:13px;margin:6px 0 14px}
+.mhead{display:flex;align-items:flex-start;gap:10px}
+.trow{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line)}
+.trow span{flex:1;font-weight:500;min-width:0}
+.trow small{display:block;color:var(--muted);font-size:11.5px;font-weight:400}
+.swt{flex:none;width:42px;height:24px;border-radius:999px;background:var(--line-2);position:relative;border:0;transition:background .18s}
+.swt::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .18s}
+.swt[aria-checked="true"]{background:var(--sage-700)}
+.swt[aria-checked="true"]::after{transform:translateX(18px)}
+.note{font-size:12.5px;color:var(--muted);margin-top:12px;min-height:18px;line-height:1.5}
+.note.err{color:var(--red)}
+.pfoot{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.addrow{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.in,.ta{width:100%;background:#fff;border:1px solid var(--line-2);border-radius:10px;padding:9px 12px;font-size:14px;outline:none}
+.in:focus,.ta:focus{border-color:var(--sage-700)}
+.addrow .in{flex:1;min-width:140px;width:auto}
+.ta{min-height:96px;resize:vertical;line-height:1.5}
+.fs{margin-top:22px}
+.fs>.lbl{display:block;padding-bottom:9px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.fl{display:block;margin-bottom:12px}
+.fl>span{display:block;font-size:12.5px;color:var(--ink-2);margin-bottom:5px;font-weight:500}
+.fl>small{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line-height:1.45}
+.crow{display:grid;grid-template-columns:38px 104px 1fr 30px;gap:8px;align-items:center;margin-bottom:8px}
+.crow .c2{grid-column:2/4;display:grid;grid-template-columns:104px 1fr auto;gap:8px;align-items:center}
+.crow input[type=color]{width:38px;height:38px;border:1px solid var(--line-2);border-radius:10px;background:none;padding:3px;cursor:pointer}
+.crow label.ck{font-size:12px;color:var(--ink-2);display:flex;gap:6px;align-items:center;white-space:nowrap;cursor:pointer}
+.crow+.crow{padding-top:8px;border-top:1px solid var(--line)}
+.x2{border:0;background:none;width:30px;height:30px;border-radius:50%;color:var(--muted)}
+.x2:hover{color:var(--red);background:var(--canvas)}
+.frow{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;position:relative}
+.frow .x2{position:absolute;top:6px;right:6px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sbar{position:sticky;bottom:-22px;background:linear-gradient(transparent,#fff 30%);padding:22px 0 22px;display:flex;align-items:center;gap:12px}
+.sbar .note{margin:0;flex:1}
+.toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);background:var(--ink);color:#fff;border-radius:12px;padding:11px 18px;font-size:13px;font-weight:500;opacity:0;pointer-events:none;transition:.2s;z-index:190;max-width:90vw;text-align:center}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+@media (max-width:900px){.wrap{grid-template-columns:1fr;padding:14px 14px 70px}.rail{position:static;max-height:none}.grid{grid-template-columns:1fr}.tools{grid-template-columns:1fr}h1{font-size:28px}.two{grid-template-columns:1fr}.head{padding:18px}}
+</style></head><body>
+
+<div class="gate" id="gate"><div class="gcard"><img src="logomark-white.png" alt=""><h2 id="gateTitle">Client Branding</h2>
+  <button class="gbtn" id="gGoogle"><span class="gdot"></span>Sign in with Google</button><div class="gmsg" id="gMsg"></div></div></div>
+
+<div class="topbar"><div class="mk"><img src="logomark-white.png" alt=""></div><div><div class="b1">Anomaly</div><div class="b2">Client Branding</div></div>
+  <span class="appver" id="ver"></span><span class="demo" id="demoTag" hidden>Preview · sample data</span><span class="sp"></span>
+  <button class="round" id="gear" title="Active clients" aria-label="Choose which clients are switched on" hidden>⚙</button><div class="who" id="who"></div></div>
+<div class="wrap">
+  <aside class="card rail">
+    <input class="search" id="q" type="search" placeholder="Find a client or a tag" autocomplete="off">
+    <div id="tagBox"><div class="lbl" style="margin:14px 0 8px">Tags</div><div class="tagrow" id="tagFilter"></div></div>
+    <div class="lbl" id="count" style="margin:14px 0 6px"></div><div id="list"></div>
+  </aside>
+  <main id="main"></main>
+</div>
+<div id="modalHost"></div><div class="toast" id="toast"></div>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithPopup,GoogleAuthProvider} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,getDoc,getDocs,collection,runTransaction} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+/* Bump on every deploy. GitHub Pages caches at the edge for ~10 minutes. */
+const APP_VERSION="1.0.0", APP_BUILD="2026-12-29";
+/* PREVIEW: localhost only, ?demo=1. No sign-in, no Firestore, no Frame.io; reads ./branding-demo.json, a file that is
+   never committed. ?as=editor shows the team's view, ?as=manager a manager's. */
+const DEMO=(location.hostname==="localhost"||location.hostname==="127.0.0.1")&&new URLSearchParams(location.search).has("demo");
+const AS=new URLSearchParams(location.search).get("as");
+
+const app=initializeApp({apiKey:"AIzaSyDqSNiF9EP_rV2rDRo1lf7IFqrKVPQ6tgw",authDomain:"anomaly-post-pipeline.firebaseapp.com",projectId:"anomaly-post-pipeline",appId:"1:657647176747:web:cee710794e2b04a3572e6e"});
+const auth=getAuth(app), db=getFirestore(app);
+const OWNERS=["daniel@anomalycreativestudio.com","info@anomalycreativestudio.com"];
+const BRIDGE="https://anomaly-frameio-bridge.weathered-bird-9848.workers.dev";
+/* Who may change a page besides the founder. Everyone else views and downloads. */
+const EDIT_ROLES=["manager","admin"];
+
+const $=s=>document.querySelector(s);
+const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let BRANDS=[], PIPE=[], DEMOFILES={}, DEMOTOOLS={}, MYEMAIL="", MYROLE="none", LOADERR="";
+const UI={cur:"", q:"", tags:[], tools:false, addTag:false, modal:null, allDocs:false};
+
+const isOwner=()=>DEMO?!AS:OWNERS.includes(MYEMAIL);
+const canEdit=()=>isOwner()||EDIT_ROLES.includes(DEMO?AS:MYROLE);
+const isOn=b=>b.active!==false;
+const isShort=b=>b.kind==="short";
+const norm=s=>String(s||"").toLowerCase().replace(/[^a-z0-9]+/g,"");
+/* A client is one brand, or several brands that share the same "Part of" name (its sets). */
+const clientName=b=>b.parent||b.name;
+const fullName=b=>b.parent?`${b.parent} · ${b.name}`:b.name;
+const seen=b=>isOn(b)||isOwner();
+function clients(){
+  const m=new Map();
+  BRANDS.filter(seen).forEach(b=>{ const k=norm(clientName(b)); if(!m.has(k)) m.set(k,{key:k,name:clientName(b),sets:[]}); m.get(k).sets.push(b); });
+  const out=[...m.values()]; out.forEach(c=>{ c.sets.sort((a,b)=>a.name.localeCompare(b.name)); c.tags=[...new Set(c.sets.flatMap(s=>s.tags||[]))]; c.on=c.sets.some(isOn); });
+  return out.sort((a,b)=>a.name.localeCompare(b.name));
+}
+const brand=()=>BRANDS.find(b=>b.id===UI.cur&&seen(b));
+
+/* ───────── data ───────── */
+const parseList=d=>{ try{ const l=JSON.parse((d&&d.list)||"[]"); return Array.isArray(l)?l.filter(x=>x&&x.id):[]; }catch(e){ return []; } };
+async function loadAll(){
+  if(DEMO){ try{ const j=await (await fetch("branding-demo.json",{cache:"no-store"})).json(); BRANDS=j.brands||[]; DEMOFILES=j.files||{}; PIPE=j.pipeline||[]; DEMOTOOLS=j.tools||{}; }catch(e){ BRANDS=[]; } return; }
+  try{ const d=await getDoc(doc(db,"hub","branding")); BRANDS=d.exists()?parseList(d.data()):[]; }catch(e){ BRANDS=[]; LOADERR=e.code||e.message; }
+  try{ const s=await getDocs(collection(db,"clients")); PIPE=s.docs.map(x=>x.data()).filter(c=>c&&c.abbr).map(c=>({abbr:String(c.abbr),name:c.name||c.abbr})); }catch(e){ PIPE=[]; }
+}
+/* Every write re-reads the list first, so two people saving at once don't erase each other. */
+async function saveBrands(mutate){
+  if(DEMO){ mutate(BRANDS); return; }
+  const ref=doc(db,"hub","branding"); let out=null;
+  await runTransaction(db,async tx=>{ const d=await tx.get(ref); const list=d.exists()?parseList(d.data()):[]; mutate(list);
+    tx.set(ref,{list:JSON.stringify(list),updatedBy:MYEMAIL,at:Date.now()}); out=list; });
+  BRANDS=out;
+}
+const failText=e=>{ const c=e&&(e.code||e.message)||"unknown error"; return /permission/i.test(c)?"That didn't save. The database only lets Daniel change client pages right now, so nothing changed.":"That didn't save ("+c+"), so nothing changed."; };
+
+/* Files come from the client's Brand Assets folder in Frame.io, through the bridge. */
+const FCACHE=new Map();
+function filesFor(b,force){
+  const hit=FCACHE.get(b.id);
+  if(hit&&!force&&Date.now()-hit.at<10*60*1000) return hit.p;
+  const p=(async()=>{
+    if(DEMO) return DEMOFILES[b.id]?{ok:true,...DEMOFILES[b.id]}:{ok:true,groups:[],folderUrl:null,missing:"folder"};
+    const fail=(why,error)=>({ok:false,why,error,groups:[],folderUrl:b.folderUrl||null});
+    try{ const tok=await auth.currentUser.getIdToken();
+      const r=await fetch(BRIDGE+"/brand?id="+encodeURIComponent(b.id),{headers:{Authorization:"Bearer "+tok}});
+      const j=await r.json().catch(()=>({}));
+      if(r.status===404&&j.error==="Not found") return fail("setup");
+      if(!r.ok) return fail("error",j.error||("HTTP "+r.status));
+      return {ok:true,...j,groups:j.groups||[]};
+    }catch(e){ return fail("error","The Frame.io connection didn't answer."); }
+  })();
+  FCACHE.set(b.id,{at:Date.now(),p}); p.then(F=>{ if(!F.ok) FCACHE.delete(b.id); });
+  return p;
+}
+/* Tool settings are read straight from the Captioning Bot's and Cody's own records. This page never writes them. */
+const TCACHE=new Map();
+function toolsFor(b){
+  if(TCACHE.has(b.id)) return TCACHE.get(b.id);
+  const p=(async()=>{
+    if(DEMO) return DEMOTOOLS[b.id]||{caption:null,cody:null};
+    try{
+      const all=await getDocs(collection(db,"captionClients")); const rows=all.docs.map(d=>({id:d.id,...d.data()}));
+      const want=[b.toolsId,b.id,b.name,clientName(b),fullName(b)].filter(Boolean).map(norm);
+      const cap=rows.find(r=>want.includes(norm(r.id)))||rows.find(r=>want.includes(norm(r.name)))||null;
+      let cody=null; if(cap){ try{ const d=await getDoc(doc(db,"autoEditClients",cap.id)); if(d.exists()) cody=d.data(); }catch(e){} }
+      return {caption:cap,cody};
+    }catch(e){ return {error:true}; }
+  })();
+  TCACHE.set(b.id,p); return p;
+}
+
+/* ───────── helpers ───────── */
+const extOf=n=>{const m=/\.([a-z0-9]+)$/i.exec(n||"");return m?m[1].toUpperCase():"FILE";};
+const IMG=/^(PNG|JPG|JPEG|SVG|WEBP|GIF|AI|EPS|PSD|TIF|TIFF)$/, VID=/^(MOV|MP4|M4V|WEBM|MXF|AVI)$/, AUD=/^(MP3|WAV|AIF|AIFF|M4A)$/, FNT=/^(OTF|TTF|WOFF|WOFF2)$/;
+/* Loose files are sorted by what they are, so nobody has to tidy Frame.io first. Music is left out on purpose. */
+function sortFiles(F){
+  const out={logos:[],motion:[],fonts:[],docs:[]};
+  ((F&&F.groups)||[]).forEach(g=>(g.files||[]).forEach(x=>{ const e=extOf(x.name), it={...x,group:g.name};
+    if(AUD.test(e)) return; if(VID.test(e)) out.motion.push(it); else if(FNT.test(e)) out.fonts.push(it); else if(IMG.test(e)) out.logos.push(it); else out.docs.push(it); }));
+  return out;
+}
+function needs(b,F){
+  if(!F||!F.ok) return null;
+  const s=sortFiles(F), out=[]; if(!s.logos.length) out.push("logos"); if(!(b.colors&&b.colors.length)) out.push("colors");
+  if(!isShort(b)&&!(b.fonts&&b.fonts.length)&&!s.fonts.length) out.push("fonts"); return out;
+}
+function kb(n){ if(!n) return ""; if(n<1048576) return Math.max(1,Math.round(n/1024))+" KB"; if(n<1073741824) return (n/1048576).toFixed(1).replace(/\.0$/,"")+" MB"; return (n/1073741824).toFixed(1)+" GB"; }
+const okHex=h=>/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(h||"").trim());
+const safeUrl=u=>/^https:\/\//i.test(String(u||"").trim())?String(u).trim():"";
+const isWhite=n=>/white|reversed|light|_w[._-]|-w[._-]/i.test(n||"");
+const initials=()=>{ const s=(auth.currentUser&&auth.currentUser.displayName)||MYEMAIL||"A"; const p=s.split(/[\s@.]+/).filter(Boolean); return ((p[0]||"A")[0]+((p[1]||"")[0]||"")).toUpperCase(); };
+const dateWord=ms=>ms?new Date(ms).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}):"";
+const whoWord=e=>{ const s=String(e||"").split("@")[0].split(/[.\-_]/)[0]; return s?s.charAt(0).toUpperCase()+s.slice(1):""; };
+let toastT; function toast(t){ const el=$("#toast"); el.textContent=t; el.classList.add("on"); clearTimeout(toastT); toastT=setTimeout(()=>el.classList.remove("on"),2600); }
+/* A download link: Frame.io sends the original file as an attachment, so the browser saves it to this computer. */
+const dlAttr=x=>x.download?`href="${esc(x.download)}" download="${esc(x.name)}" rel="noopener"`:`href="${esc(safeUrl(x.view)||"#")}" target="_blank" rel="noopener"`;
+
+/* ───────── left rail ───────── */
+let RENDER=0;
+function renderRail(){
+  const my=++RENDER, all=clients();
+  const tags=[...new Set(all.flatMap(c=>c.tags))].sort((a,b)=>a.localeCompare(b));
+  UI.tags=UI.tags.filter(t=>tags.includes(t));
+  $("#tagBox").hidden=!tags.length;
+  $("#tagFilter").innerHTML=tags.map(t=>`<button class="tag ${UI.tags.includes(t)?"on":"out"}" data-ftag="${esc(t)}">${esc(t)}</button>`).join("");
+  const q=UI.q.trim().toLowerCase();
+  const hits=all.filter(c=>UI.tags.every(t=>c.tags.includes(t))&&(!q||(c.name+" "+c.sets.map(s=>s.name+" "+(s.abbr||"")).join(" ")+" "+c.tags.join(" ")).toLowerCase().includes(q)));
+  $("#count").textContent=hits.length+(hits.length===1?" client":" clients");
+  const cur=brand();
+  $("#list").innerHTML=hits.length?hits.map(c=>`<button class="cl ${cur&&norm(clientName(cur))===c.key?"cur":""}" data-client="${esc(c.sets[0].id)}" data-ckey="${esc(c.key)}"><i class="u"></i><span>${esc(c.name)}</span><small>${!c.on?"switched off":c.sets.length>1?c.sets.length+" sets":""}</small></button>`).join("")
+    :`<p class="empty" style="padding:8px 10px">${q||UI.tags.length?"No client matches.":LOADERR?"The client list couldn't be loaded ("+esc(LOADERR)+"). Reload the page, and tell Daniel if it keeps happening.":isOwner()?"No clients are switched on yet. Use the gear at the top right.":"No client pages yet."}</p>`;
+  /* the dot and the "needs" note depend on each client's Frame.io files: fill them in three at a time */
+  const queue=hits.slice(); const run=async()=>{ while(queue.length&&my===RENDER){ const c=queue.shift(); const b=c.sets[0]; const n=needs(b,await filesFor(b)); if(my!==RENDER) return;
+    const row=document.querySelector(`[data-ckey="${CSS.escape(c.key)}"]`); if(!row||!n) continue; row.querySelector("i").className=n.length||!c.on?"p":"";
+    if(c.on&&c.sets.length<2&&n.length) row.querySelector("small").textContent="needs "+n.join(", "); } };
+  run(); run(); run();
+}
+
+/* ───────── one client ───────── */
+function renderMain(){
+  const b=brand(), m=$("#main");
+  if(!b){ m.innerHTML=`<div class="card head"><h1>Clients</h1><p class="empty" style="margin-top:8px">${clients().length?"Choose a client on the left.":isOwner()?"Switch a client on with the gear at the top right to give it a page.":"No client pages yet. Daniel switches client pages on."}</p></div>`; return; }
+  const sibs=BRANDS.filter(x=>seen(x)&&norm(clientName(x))===norm(clientName(b))).sort((a,c)=>a.name.localeCompare(c.name));
+  const ed=canEdit(), tagsAll=[...new Set(sibs.flatMap(s=>s.tags||[]))];
+  const tags=tagsAll.map(t=>`<span class="tag">${esc(t)}${ed?`<button class="x" data-untag="${esc(t)}" aria-label="Remove ${esc(t)}">✕</button>`:""}</span>`).join("")+
+    (ed?(UI.addTag?`<input class="tagin" id="tagIn" placeholder="Type a tag, press Enter" maxlength="40">`:`<button class="tag add" data-addtag>+ Add tag</button>`):"");
+  const main=(b.colors||[]).filter(c=>c.group!=="derived"), minor=(b.colors||[]).filter(c=>c.group==="derived");
+  const sw=c=>`<button data-hex="${esc(c.hex)}" title="Copy ${esc(c.hex)}"><i style="background:${okHex(c.hex)?esc(c.hex):"#ddd"}"></i><b>${esc(c.name)}</b><code>${esc(String(c.hex).toUpperCase())}${c.pms?" · PMS "+esc(c.pms):""}</code>${c.role?`<small>${esc(c.role)}</small>`:""}</button>`;
+  const fonts=(b.fonts||[]).flatMap(f=>{ const rs=(f.roles&&f.roles.length)?f.roles:[["Font",""]]; return rs.map((r,i)=>`<dt>${esc(r[0])}</dt><dd>${esc(f.name)}${r[1]?" · "+esc(r[1]):""}${i===0&&safeUrl(f.url)?` · <a href="${esc(safeUrl(f.url))}" target="_blank" rel="noopener">Get it ↗</a>`:""}${i===0&&f.note?`<br><span style="color:var(--muted);font-weight:400;font-size:12.5px">${esc(f.note)}</span>`:""}</dd>`); }).join("");
+  const rules=(b.dos&&b.dos.length)||(b.donts&&b.donts.length);
+  m.innerHTML=`
+  <div class="card"><div class="head">
+    <div class="crumb">Clients / ${esc(clientName(b))}${isOn(b)?"":`<span class="off">Switched off · hidden from the team</span>`}</div>
+    <div class="hrow"><span id="logoSlot"></span><h1>${esc(clientName(b))}</h1><span class="sp"></span><span id="folderSlot"></span>${ed?`<button class="btn pri" data-edit>Edit</button>`:""}</div>
+    <div class="tagrow" style="margin-top:12px">${tags}</div>
+    <div id="docSlot"></div>
+    ${sibs.length>1||b.parent?`<div class="sets">${sibs.map(x=>`<button class="${x.id===b.id?"cur":""}" data-client="${esc(x.id)}">${esc(x.name)}</button>`).join("")}</div>`:""}
+  </div></div>
+  <div class="grid">
+    <section class="card sec full about"><div class="sh"><h2>About the client</h2><small>${b.at?"Updated "+esc(dateWord(b.at))+(b.updatedBy?" by "+esc(whoWord(b.updatedBy)):""):""}</small></div>
+      ${b.aboutLong?`<p>${esc(b.aboutLong)}</p>`:`<p class="empty">Nothing written yet.${ed?" Press Edit to add a summary of their niche and brand.":""}</p>`}
+      ${b.voice&&b.voice.summary?`<dl class="kv" style="margin-top:14px;max-width:860px"><dt>Voice</dt><dd>${esc(b.voice.summary)}</dd>${b.voice.cta?`<dt>Call to action</dt><dd>${esc(b.voice.cta)}</dd>`:""}${b.voice.audience?`<dt>Audience</dt><dd>${esc(b.voice.audience)}</dd>`:""}</dl>`:""}</section>
+    <section class="card sec full"><div class="sh"><h2>Motion assets</h2><small>Title intros and other motion files from the client's Frame.io folder</small></div><div id="motionBody"><p class="empty">Loading files from Frame.io…</p></div></section>
+    <section class="card sec"><div class="sh"><h2>Logos</h2><small id="logosN"></small></div><div id="logosBody"><p class="empty">Loading files from Frame.io…</p></div></section>
+    <section class="card sec"><div class="sh"><h2>Colors and fonts</h2>${isShort(b)?`<span class="short">Short brand sheet</span>`:""}</div>
+      ${main.length?`<div class="sw">${main.map(sw).join("")}</div>`:`<p class="empty">No colors recorded yet.</p>`}
+      ${minor.length?`<div class="lbl" style="margin:16px 0 10px">Supporting colors</div><div class="sw">${minor.map(sw).join("")}</div>`:""}
+      ${fonts?`<dl class="kv" style="margin-top:16px">${fonts}</dl>`:""}<div id="fontFiles"></div></section>
+    ${rules?`<section class="card sec full"><div class="sh"><h2>Rules</h2></div><div class="two"><div><div class="lbl" style="margin-bottom:8px;color:var(--done)">Do</div>${(b.dos||[]).map(x=>`<p style="padding:7px 0;border-top:1px solid var(--line);color:var(--ink-2)">${esc(x)}</p>`).join("")}</div><div><div class="lbl" style="margin-bottom:8px;color:var(--red)">Don't</div>${(b.donts||[]).map(x=>`<p style="padding:7px 0;border-top:1px solid var(--line);color:var(--ink-2)">${esc(x)}</p>`).join("")}</div></div></section>`:""}
+    <section class="card sec full" style="padding:12px 20px"><button class="fold ${UI.tools?"open":""}" data-fold><span class="chev">›</span><b>Tool settings</b><small>Words to get right, Caption settings, Cody settings</small></button><div id="toolsBody"></div></section>
+  </div>`;
+  const ti=$("#tagIn"); if(ti){ ti.focus(); ti.onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); addTag(ti.value); } if(e.key==="Escape"){ UI.addTag=false; renderMain(); } }; ti.onblur=()=>{ if(UI.addTag){ UI.addTag=false; renderMain(); } }; }
+  const id=b.id; filesFor(b).then(F=>{ if(UI.cur===id&&document.getElementById("logosBody")) paintFiles(b,F); });
+  if(UI.tools) paintTools(b);
+}
+function paintFiles(b,F){
+  const folder=safeUrl(F.folderUrl), ed=canEdit();
+  $("#folderSlot").innerHTML=folder?`<a class="btn" href="${esc(folder)}" target="_blank" rel="noopener">Open Frame.io folder ↗</a>`:"";
+  const L=$("#logosBody"), M=$("#motionBody");
+  if(!F.ok||F.missing){
+    const msg=!F.ok?(F.why==="setup"?"Downloads aren't switched on yet.":"The files couldn't be loaded just now. "+esc(F.error||""))
+      :F.missing==="folder"?`This client's Frame.io project has no Brand Assets folder yet. Create a folder named Brand Assets at the top of the project, put the logos and motion files in it, and they show up here.${safeUrl(F.projectUrl)?` <a href="${esc(safeUrl(F.projectUrl))}" target="_blank" rel="noopener" style="color:var(--sage-800);font-weight:600">Open the project ↗</a>`:""}`
+      :`No Frame.io project named ${esc(clientName(b))} was found.${ed?" Press Edit and paste the link to their Brand Assets folder.":""}`;
+    L.innerHTML=`<p class="empty${F.ok?"":" warn"}">${msg}</p>`; M.innerHTML=`<p class="empty">No motion assets yet.</p>`; return;
+  }
+  const s=sortFiles(F);
+  const head=s.logos.find(x=>x.name===b.logoName)||s.logos.find(x=>!/\.(ai|eps|psd)$/i.test(x.name)&&x.thumb)||null;
+  $("#logoSlot").innerHTML=head?`<a class="clogo${isWhite(head.name)?" dk":""}" ${dlAttr(head)} title="Download ${esc(head.name)}" aria-label="Download the logo"><img src="${esc(head.thumb)}" alt=""><span>↓</span></a>`:"";
+  $("#docSlot").innerHTML=s.docs.length?`<div class="docs"><span class="lbl">Brand documents</span>${s.docs.slice(0,UI.allDocs?99:4).map(x=>`<a ${dlAttr(x)} title="Download ${esc(x.name)}"><i>${esc(extOf(x.name))}</i><span>${esc(x.name.replace(/\.[a-z0-9]+$/i,""))}</span><b>↓</b></a>`).join("")}${s.docs.length>4&&!UI.allDocs?`<button data-alldocs>${s.docs.length-4} more</button>`:""}</div>`:"";
+  $("#logosN").textContent=s.logos.length?s.logos.length+(s.logos.length===1?" file":" files"):"";
+  L.innerHTML=s.logos.length?`<div class="logos">${s.logos.map(x=>`<a class="lg" ${dlAttr(x)} title="Download ${esc(x.name)}"><div class="pv${isWhite(x.name)?" d":""}">${x.thumb?`<img src="${esc(x.thumb)}" alt="" loading="lazy">`:"."+esc(extOf(x.name).toLowerCase())}</div><div class="ft"><span>${esc(x.name)}</span><b>↓</b></div></a>`).join("")}</div>`
+    :`<p class="empty">No logo files yet. Add them to this client's Brand Assets folder in Frame.io and they show up here.</p>`;
+  M.innerHTML=s.motion.length?`<div class="mot">${s.motion.map(x=>`<div class="mv"><a class="pv" href="${esc(safeUrl(x.view)||"#")}" target="_blank" rel="noopener" title="Watch in Frame.io"${x.thumb?` style="background-image:url('${esc(x.thumb).replace(/'/g,"%27")}')"`:""}><span>▶</span></a><div class="ft"><div>${esc(x.name)}<small>${esc(extOf(x.name))} · ${kb(x.size)}</small></div><a ${dlAttr(x)} title="Download ${esc(x.name)}" aria-label="Download ${esc(x.name)}">↓</a></div></div>`).join("")}</div>`
+    :`<p class="empty">No motion assets yet. Video files added to this client's Brand Assets folder in Frame.io show up here.</p>`;
+  if(s.fonts.length) $("#fontFiles").innerHTML=`<div class="lbl" style="margin:16px 0 8px">Font files</div><div class="docs" style="margin:0">${s.fonts.map(x=>`<a ${dlAttr(x)}><i>${esc(extOf(x.name))}</i><span>${esc(x.name)}</span><b>↓</b></a>`).join("")}</div>`;
+  /* the bridge found the folder by name: remember the link so the next load skips the search */
+  if(F.found&&folder&&!b.folderUrl&&isOwner()&&!DEMO) saveBrands(list=>{ const r=list.find(x=>x.id===b.id); if(r&&!r.folderUrl) r.folderUrl=folder; }).catch(()=>{});
+}
+const flat=o=>Object.entries(o||{}).filter(([k,v])=>v!==""&&v!=null&&typeof v!=="object"&&!/^(updatedAt|updatedBy|at|by|id|name|about)$/.test(k));
+const label=k=>k.replace(/([a-z])([A-Z0-9])/g,"$1 $2").replace(/^./,c=>c.toUpperCase());
+async function paintTools(b){
+  const box=$("#toolsBody"); box.innerHTML=`<p class="empty" style="padding:14px 0 6px">Loading…</p>`;
+  const T=await toolsFor(b); if(UI.cur!==b.id||!UI.tools) return;
+  const kv=rows=>rows.length?`<dl class="kv">${rows.map(([k,v])=>`<dt>${esc(label(k))}</dt><dd>${esc(v===true?"Yes":v===false?"No":v)}</dd>`).join("")}</dl>`:`<p class="empty">None set.</p>`;
+  const c=T.caption, heard=Object.entries((c&&c.heard)||{}), terms=((c&&c.terms)||[]).filter(t=>!heard.some(h=>h[1]===t));
+  box.innerHTML=T.error?`<div class="tools" style="display:block"><p class="empty">These settings can only be read by studio accounts.</p></div>`:`<div class="tools">
+    <div><h3>Words to get right</h3><span class="used">Set in Captioning Bot</span>${heard.length||terms.length?`<table class="words">${heard.map(h=>`<tr><td>${esc(h[0])}</td><td><b>${esc(h[1])}</b></td></tr>`).join("")}${terms.map(t=>`<tr><td></td><td><b>${esc(t)}</b></td></tr>`).join("")}</table>`:`<p class="empty">None set.</p>`}</div>
+    <div><h3>Caption settings</h3><span class="used">Set in Captioning Bot</span>${kv(flat(c&&c.look))}</div>
+    <div><h3>Cody settings</h3><span class="used">Set in Cody</span>${kv(flat(T.cody))}</div>
+    <div style="grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><a class="btn sm" href="captions.html" target="_blank" rel="noopener">Open Captioning Bot ↗</a><a class="btn sm" href="cody.html" target="_blank" rel="noopener">Open Cody ↗</a><span class="empty" style="font-size:12px">${c?"These are changed inside each tool, not here.":"This client has no settings in the Captioning Bot yet."}</span></div></div>`;
+}
+
+/* ───────── tags ───────── */
+const sibIds=()=>{ const b=brand(); return BRANDS.filter(x=>norm(clientName(x))===norm(clientName(b))).map(x=>x.id); };
+async function setTags(fn){
+  const ids=sibIds();
+  try{ await saveBrands(list=>list.forEach(x=>{ if(ids.includes(x.id)) x.tags=fn(x.tags||[]); })); }catch(e){ toast(failText(e)); }
+  UI.addTag=false; draw();
+}
+function addTag(v){ v=String(v||"").trim().replace(/\s+/g," "); if(!v){ UI.addTag=false; return renderMain(); }
+  const all=[...new Set(BRANDS.flatMap(x=>x.tags||[]))], same=all.find(t=>t.toLowerCase()===v.toLowerCase()); v=same||v.charAt(0).toUpperCase()+v.slice(1);
+  setTags(t=>t.some(x=>x.toLowerCase()===v.toLowerCase())?t:[...t,v]); }
+
+/* ───────── gear: switch clients on and off (founder) ───────── */
+function roster(){
+  const out=BRANDS.map(b=>({id:b.id,abbr:b.abbr||b.id,name:fullName(b),brand:b}));
+  const ids=new Set(BRANDS.map(b=>String(b.id).toUpperCase())), names=new Set(BRANDS.flatMap(b=>[norm(b.name),norm(fullName(b))]));
+  PIPE.forEach(c=>{ if(!ids.has(String(c.abbr).toUpperCase())&&!names.has(norm(c.name))) out.push({id:String(c.abbr),abbr:String(c.abbr),name:c.name,brand:null}); });
+  return out.sort((a,c)=>a.name.localeCompare(c.name));
+}
+let GNOTE=["",false], GQ="";
+function renderGear(){
+  const all=roster(), q=GQ.trim().toLowerCase(), hits=all.filter(r=>!q||(r.name+" "+r.abbr).toLowerCase().includes(q)), on=all.filter(r=>r.brand&&isOn(r.brand)).length;
+  $("#modalHost").innerHTML=`<div class="ovl" data-shade><div class="modal" role="dialog" aria-label="Active clients">
+    <div class="mhead"><div><h2>Active clients</h2><p>Switch a client on to give it a page the team can see. Switching one off hides its page and keeps everything on it.</p></div><span class="sp"></span><button class="round" data-close aria-label="Close">✕</button></div>
+    <div class="addrow" style="margin:0 0 6px"><input class="in" id="gFind" type="search" placeholder="Find a client" value="${esc(GQ)}" autocomplete="off"><span class="lbl" style="color:var(--sage-800)" id="gCount">${on} of ${all.length} on</span></div>
+    ${hits.map(r=>{ const a=!!(r.brand&&isOn(r.brand)); return `<div class="trow"><span>${esc(r.name)}<small>${esc(r.abbr)}${r.brand&&!a?" · page kept, hidden":""}</small></span><button class="swt" role="switch" aria-checked="${a}" aria-label="${esc(r.name)}" data-toggle="${esc(r.id)}"></button></div>`; }).join("")||`<p class="empty" style="padding:10px 0">No client matches.</p>`}
+    <div class="note${GNOTE[1]?" err":""}" id="gNote">${esc(GNOTE[0])}</div>
+    <div class="pfoot"><div class="lbl">Add a brand that isn't in the list</div>
+      <div class="addrow"><input class="in" id="gAdd" placeholder="Brand name" autocomplete="off"><input class="in" id="gAddOf" placeholder="Part of (optional)" autocomplete="off"><button class="btn" data-gadd>Add</button></div>
+      <p class="empty" style="font-size:12px;margin-top:8px">For a client with more than one set of branding, add each set with the client's name under "Part of". They appear together on the client's page.</p>
+      <div class="addrow" style="margin-top:14px"><button class="btn sm" data-gimport>Import brand data…</button><input type="file" id="gFile" accept=".json,application/json" hidden><span class="empty" style="font-size:12px">Loads a prepared file of colors, fonts and notes.</span></div></div>
+  </div></div>`;
+  const f=$("#gFind"); f.oninput=()=>{ GQ=f.value; renderGear(); const n=$("#gFind"); n.focus(); n.setSelectionRange(n.value.length,n.value.length); };
+  $("#gAdd").onkeydown=e=>{ if(e.key==="Enter") addBrand(); };
+  $("#gFile").onchange=e=>{ const x=e.target.files[0]; e.target.value=""; if(x) importFile(x); };
+}
+const gNote=(t,err)=>{ GNOTE=[t||"",!!err]; };
+async function toggleClient(id){
+  const pipe=PIPE.find(c=>String(c.abbr)===id); let after=null;
+  try{ await saveBrands(list=>{ let b=list.find(x=>x.id===id);
+      if(b) b.active=!isOn(b); else if(pipe){ b={id:String(pipe.abbr),abbr:String(pipe.abbr),name:pipe.name,active:true,kind:"short"}; list.push(b); } after=b; });
+    if(after) gNote(fullName(after)+(isOn(after)?" is on. The team can see its page now.":" is off. Its page is hidden and nothing was deleted."));
+  }catch(e){ gNote(failText(e),true); }
+  if(!UI.cur&&after&&isOn(after)) UI.cur=after.id; draw();
+}
+async function addBrand(){
+  const name=$("#gAdd").value.trim(), of=$("#gAddOf").value.trim(); if(!name) return; const full=of?of+" · "+name:name;
+  if(roster().some(r=>norm(r.name)===norm(full))){ gNote(full+" is already in the list.",true); return draw(); }
+  let nid="";
+  try{ await saveBrands(list=>{ const base=(full.match(/[A-Za-z0-9]+/g)||["BRAND"]).map(w=>w[0]).join("").toUpperCase().slice(0,5)||"BRAND";
+      const taken=new Set([...list.map(x=>String(x.id).toUpperCase()),...PIPE.map(c=>String(c.abbr).toUpperCase())]); let id=base,i=2; while(taken.has(id)) id=base+(i++);
+      const sib=of&&list.find(x=>norm(clientName(x))===norm(of)); const b={id,abbr:id,name,active:true,kind:"short"}; if(of) b.parent=of; if(sib&&sib.tags) b.tags=[...sib.tags]; list.push(b); nid=id; });
+    gNote(full+" was added and switched on."); UI.cur=nid;
+  }catch(e){ gNote(failText(e),true); }
+  draw();
+}
+/* Import: a JSON file of prepared pages ({brands:[…]} or a bare array). Matched by id, then by name. */
+const FIELDS=["abbr","name","parent","about","aboutLong","kind","tags","folderUrl","project","toolsId","logoName","colors","colorNote","fonts","voice","dos","donts"];
+async function importFile(file){
+  let incoming;
+  try{ const j=JSON.parse(await file.text()); incoming=Array.isArray(j)?j:j.brands; if(!Array.isArray(incoming)||!incoming.length) throw 0; }
+  catch(e){ gNote("That file isn't a brand data file, so nothing was imported.",true); return draw(); }
+  incoming=incoming.filter(x=>x&&x.id&&x.name); let added=0, updated=0;
+  try{ await saveBrands(list=>{ added=0; updated=0; incoming.forEach(x=>{
+        const byId=list.find(y=>String(y.id).toUpperCase()===String(x.id).toUpperCase()); let b=byId||list.find(y=>norm(fullName(y))===norm(fullName(x)));
+        if(!b){ b={id:String(x.id),active:x.active!==false}; list.push(b); added++; } else updated++;
+        FIELDS.forEach(k=>{ if(x[k]!==undefined&&(byId||b.name===undefined||!["abbr","name","parent"].includes(k))) b[k]=x[k]; });
+        b.at=Date.now(); b.updatedBy=MYEMAIL||"preview"; }); });
+    gNote("Imported "+incoming.length+(incoming.length===1?" client":" clients")+": "+added+" new, "+updated+" updated."); if(!UI.cur&&BRANDS.length) UI.cur=(BRANDS.find(isOn)||BRANDS[0]).id;
+  }catch(e){ gNote(failText(e),true); }
+  draw();
+}
+
+/* ───────── edit (founder + managers) ───────── */
+const lines=s=>String(s||"").split("\n").map(x=>x.trim()).filter(Boolean);
+const hex6=h=>{ h=String(h||"").trim(); return okHex(h)?(h.length===4?"#"+h.slice(1).split("").map(x=>x+x).join(""):h):"#888888"; };
+function colorRow(c){ return `<div class="crow" data-color><input type="color" value="${esc(hex6(c.hex))}" aria-label="Pick the color">
+    <input class="in" data-k="hex" value="${esc(c.hex||"")}" placeholder="#1E4488" aria-label="Hex code"><input class="in" data-k="name" value="${esc(c.name||"")}" placeholder="Name, e.g. Brand navy" aria-label="Color name">
+    <button class="x2" type="button" data-del title="Remove this color">✕</button>
+    <div class="c2"><input class="in" data-k="pms" value="${esc(c.pms||"")}" placeholder="Pantone" aria-label="Pantone"><input class="in" data-k="role" value="${esc(c.role||"")}" placeholder="What it's used for" aria-label="What it's used for">
+      <label class="ck"><input type="checkbox" data-k="derived" ${c.group==="derived"?"checked":""}> Supporting</label></div></div>`; }
+function fontRow(f){ return `<div class="frow" data-font><button class="x2" type="button" data-del title="Remove this font">✕</button>
+    <div class="two"><label class="fl"><span>Font name</span><input class="in" data-k="name" value="${esc(f.name||"")}" placeholder="Fira Sans"></label>
+      <label class="fl"><span>Where to get it (link, optional)</span><input class="in" data-k="url" value="${esc(f.url||"")}" placeholder="https://fonts.google.com/specimen/…"></label></div>
+    <label class="fl"><span>How it's used, one per line</span><textarea class="ta" data-k="roles" style="min-height:64px" placeholder="Headlines: Bold&#10;Body: Regular">${esc((f.roles||[]).map(r=>r[0]+": "+r[1]).join("\n"))}</textarea></label>
+    <label class="fl" style="margin:0"><span>Note (optional)</span><input class="in" data-k="note" value="${esc(f.note||"")}" placeholder="Licensed font, ask the client for the files"></label></div>`; }
+function renderEdit(){
+  const b=brand(); if(!b||!canEdit()){ UI.modal=null; return; }
+  $("#modalHost").innerHTML=`<div class="ovl" data-shade><div class="modal wide" role="dialog" aria-label="Edit page">
+    <div class="mhead"><div><h2>Edit ${esc(fullName(b))}</h2><p>Logos, documents and motion files are not added here. Put them in the client's Brand Assets folder in Frame.io and they show up on the page.</p></div><span class="sp"></span><button class="round" data-close aria-label="Close">✕</button></div>
+    <div class="fs" style="margin-top:6px"><span class="lbl">About the client</span>
+      <label class="fl"><span>Their niche and brand, in depth</span><textarea class="ta" id="eAbout" style="min-height:150px" placeholder="Who they are, who they talk to, what they sell and what they will not say.">${esc(b.aboutLong||"")}</textarea></label></div>
+    <div class="fs"><span class="lbl">Colors</span>
+      <label class="fl" style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="eShort" ${isShort(b)?"checked":""} style="margin-top:3px"><span style="margin:0;font-weight:400">Short brand sheet. This client has no brand guidelines, so the page only asks for logos and colors.</span></label>
+      <div id="eColors">${(b.colors||[]).map(colorRow).join("")}</div><button class="btn sm" type="button" data-addcolor>Add a color</button></div>
+    <div class="fs"><span class="lbl">Fonts</span><div id="eFonts">${(b.fonts||[]).map(fontRow).join("")}</div><button class="btn sm" type="button" data-addfont>Add a font</button></div>
+    <div class="fs"><span class="lbl">Rules (optional)</span><div class="two">
+      <label class="fl"><span>Do, one per line</span><textarea class="ta" id="eDos">${esc((b.dos||[]).join("\n"))}</textarea></label>
+      <label class="fl"><span>Don't, one per line</span><textarea class="ta" id="eDonts">${esc((b.donts||[]).join("\n"))}</textarea></label></div></div>
+    <div class="fs"><span class="lbl">Set-up</span>
+      <label class="fl"><span>Part of (optional)</span><input class="in" id="eParent" value="${esc(b.parent||"")}" placeholder="The client's name, when this is one of several sets of branding they have"></label>
+      <label class="fl"><span>Brand Assets folder in Frame.io (link)</span><input class="in" id="eFolder" value="${esc(b.folderUrl||"")}" placeholder="https://next.frame.io/project/…"><small>Leave this empty and the page looks for a folder named Brand Assets at the top of the client's Frame.io project.</small></label>
+      <label class="fl"><span>Logo shown at the top (file name, optional)</span><input class="in" id="eLogo" value="${esc(b.logoName||"")}" placeholder="Leave empty to use the first logo"></label></div>
+    <div class="sbar"><button class="btn pri" data-save>Save</button><div class="note" id="eNote"></div></div></div></div>`;
+}
+async function saveEdit(){
+  const note=$("#eNote"), bad=t=>{ note.className="note err"; note.textContent=t; }, val=(r,k)=>r.querySelector(`[data-k="${k}"]`).value.trim();
+  const colors=[...document.querySelectorAll("#eColors [data-color]")].map(r=>({name:val(r,"name"),hex:val(r,"hex"),pms:val(r,"pms"),role:val(r,"role"),derived:r.querySelector('[data-k="derived"]').checked})).filter(c=>c.name||c.hex);
+  const wrong=colors.find(c=>!okHex(c.hex)); if(wrong) return bad(`"${wrong.hex||wrong.name}" isn't a hex code. A hex code looks like #1E4488.`);
+  const fonts=[...document.querySelectorAll("#eFonts [data-font]")].map(r=>{ const url=safeUrl(val(r,"url"));
+    const roles=lines(val(r,"roles")).map(l=>{ const i=l.indexOf(":"); return i>0?[l.slice(0,i).trim(),l.slice(i+1).trim()]:["Use",l]; });
+    const f={name:val(r,"name"),roles}; if(url) f.url=url; if(val(r,"note")) f.note=val(r,"note"); return f; }).filter(f=>f.name);
+  const folder=$("#eFolder").value.trim();
+  if(folder&&!/^https:\/\/([a-z0-9-]+\.)?(frame\.io|f\.io)\//i.test(folder)) return bad("The folder link has to be a Frame.io link. Open the folder in Frame.io and copy the address from the browser.");
+  const id=UI.cur, about=$("#eAbout").value.trim(), short=$("#eShort").checked, parent=$("#eParent").value.trim(), logo=$("#eLogo").value.trim(), dos=lines($("#eDos").value), donts=lines($("#eDonts").value);
+  try{ await saveBrands(list=>{ const b=list.find(x=>x.id===id); if(!b) throw new Error("this page no longer exists");
+      b.aboutLong=about; if(short) b.kind="short"; else delete b.kind; b.parent=parent; b.folderUrl=folder; b.logoName=logo;
+      b.colors=colors.map(c=>{ const o={name:c.name||c.hex.toUpperCase(),hex:c.hex}; if(c.pms) o.pms=c.pms; if(c.role) o.role=c.role; if(c.derived) o.group="derived"; return o; });
+      b.fonts=fonts; b.dos=dos; b.donts=donts; ["aboutLong","parent","folderUrl","logoName"].forEach(k=>{ if(!b[k]) delete b[k]; });
+      b.at=Date.now(); b.updatedBy=MYEMAIL||"preview"; });
+    FCACHE.delete(id); UI.modal=null; toast("Saved"); draw();
+  }catch(e){ bad(failText(e)); }
+}
+
+/* ───────── wiring ───────── */
+function draw(){ if(UI.cur&&!brand()) UI.cur=""; if(!UI.cur){ const c=clients(); if(c.length) UI.cur=c[0].sets[0].id; }
+  renderRail(); renderMain(); if(UI.modal==="gear") renderGear(); else if(UI.modal==="edit") renderEdit(); else $("#modalHost").innerHTML="";
+  try{ sessionStorage.setItem("clients.cur",UI.cur); }catch(e){} }
+document.addEventListener("click",e=>{
+  const t=e.target, el=t.closest("[data-ftag],[data-client],[data-untag],[data-addtag],[data-hex],[data-fold],[data-edit],[data-alldocs],[data-toggle],[data-close],[data-shade],[data-gadd],[data-gimport],[data-addcolor],[data-addfont],[data-del],[data-save],#gear"); if(!el) return; const d=el.dataset;
+  if(el.id==="gear"){ if(isOwner()){ UI.modal="gear"; gNote(""); GQ=""; draw(); } return; }
+  if("shade" in d){ if(t===el){ UI.modal=null; draw(); } return; }
+  if("close" in d){ UI.modal=null; return draw(); }
+  if(d.toggle) return toggleClient(d.toggle);
+  if("gadd" in d) return addBrand();
+  if("gimport" in d) return $("#gFile").click();
+  if("addcolor" in d) return $("#eColors").insertAdjacentHTML("beforeend",colorRow({}));
+  if("addfont" in d) return $("#eFonts").insertAdjacentHTML("beforeend",fontRow({}));
+  if("del" in d) return el.closest("[data-color],[data-font]").remove();
+  if("save" in d) return saveEdit();
+  if(d.ftag){ UI.tags=UI.tags.includes(d.ftag)?UI.tags.filter(x=>x!==d.ftag):[...UI.tags,d.ftag]; return renderRail(); }
+  if(d.client){ UI.cur=d.client; UI.tools=false; UI.addTag=false; UI.allDocs=false; draw(); return scrollTo({top:0}); }
+  if(d.untag) return setTags(x=>x.filter(y=>y!==d.untag));
+  if("addtag" in d){ UI.addTag=true; return renderMain(); }
+  if(d.hex){ const h=d.hex.toUpperCase(); return navigator.clipboard.writeText(h).then(()=>toast("Copied "+h),()=>toast(h)); }
+  if("fold" in d){ UI.tools=!UI.tools; el.classList.toggle("open",UI.tools); if(UI.tools) paintTools(brand()); else $("#toolsBody").innerHTML=""; return; }
+  if("edit" in d){ UI.modal="edit"; return draw(); }
+  if("alldocs" in d){ UI.allDocs=true; const b=brand(); return filesFor(b).then(F=>paintFiles(b,F)); }
+});
+document.addEventListener("input",e=>{ const row=e.target.closest("[data-color]"); if(!row) return; const pick=row.querySelector("input[type=color]"), hx=row.querySelector('[data-k="hex"]');
+  if(e.target===pick) hx.value=pick.value.toUpperCase(); else if(e.target===hx&&okHex(hx.value)) pick.value=hex6(hx.value); });
+$("#q").addEventListener("input",e=>{ UI.q=e.target.value; renderRail(); });
+addEventListener("keydown",e=>{ if(e.key==="Escape"&&UI.modal){ UI.modal=null; draw(); } });
+
+async function start(){
+  await loadAll(); $("#gear").hidden=!isOwner(); $("#ver").textContent="v"+APP_VERSION; $("#ver").title="Client Branding v"+APP_VERSION+", built "+APP_BUILD; $("#who").textContent=DEMO?(AS?"ED":"DP"):initials();
+  const want=new URLSearchParams(location.search).get("c")||(()=>{ try{ return sessionStorage.getItem("clients.cur"); }catch(e){ return ""; } })();
+  if(want&&BRANDS.some(b=>b.id===want&&seen(b))) UI.cur=want;
+  $("#gate").classList.add("off"); draw();
+  if(DEMO&&new URLSearchParams(location.search).has("gear")){ UI.modal="gear"; draw(); }
+}
+/* Same door as the hub: founders, or anyone with a role in the pipeline's roles collection. */
+async function resolveRole(){
+  if(OWNERS.includes(MYEMAIL)) return "owner";
+  try{ const d=await getDoc(doc(db,"roles",MYEMAIL)); if(d.exists()) return (d.data()||{}).role||"contractor"; }catch(e){}
+  try{ const rs=await getDocs(collection(db,"roles")); const hit=rs.docs.find(x=>x.id.toLowerCase()===MYEMAIL); if(hit) return (hit.data()||{}).role||"contractor"; }catch(e){}
+  return "none";
+}
+if(DEMO){ $("#demoTag").hidden=false; if(AS) $("#demoTag").textContent="Preview · "+(AS==="manager"?"manager":"team")+" view"; start(); }
+else{
+  $("#gGoogle").onclick=async()=>{ const m=$("#gMsg"); m.className="gmsg"; m.textContent="Opening Google sign-in…";
+    try{ await signInWithPopup(auth,new GoogleAuthProvider()); }catch(e){ m.className="gmsg err"; m.textContent=e.code==="auth/popup-closed-by-user"?"Sign-in canceled.":"Sign-in failed: "+(e.code||e.message); } };
+  onAuthStateChanged(auth,async u=>{
+    if(!u){ MYEMAIL=""; MYROLE="none"; $("#gate").classList.remove("off"); $("#gateTitle").textContent="Client Branding"; $("#gMsg").textContent=""; return; }
+    MYEMAIL=(u.email||"").toLowerCase(); const m=$("#gMsg"); m.className="gmsg"; m.textContent="Checking access…";
+    MYROLE=await resolveRole();
+    if(MYROLE==="none"){ $("#gateTitle").textContent="No access yet"; m.className="gmsg err"; m.textContent="Signed in as "+MYEMAIL+". This account doesn't have hub access. Ask Daniel to add you."; return; }
+    start();
+  });
+}
+</script>
+</body></html>
