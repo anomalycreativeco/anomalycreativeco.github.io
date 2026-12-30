@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Property listings</title>
+<style>
+/* Every color and font here comes from the client's brand record (see applyBrand). */
+:root{--paper:#fff;--ink:#212529;--brand:#444;--on-brand:#fff;--head:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;--body:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+  --muted:color-mix(in srgb,var(--ink) 68%,var(--paper));--line:color-mix(in srgb,var(--ink) 14%,var(--paper));--soft:color-mix(in srgb,var(--brand) 5%,var(--paper));
+  --live:#1F6B45;--wait:#8A5A00;--wait-bg:#FBF3E2;--bad:#A32020;color-scheme:light}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/1.5 var(--body);min-height:100vh;display:flex;flex-direction:column}
+[hidden]{display:none!important}
+button,input,select,textarea{font:inherit;color:inherit}
+.head{border-bottom:1px solid var(--line);padding:18px clamp(16px,4vw,40px);display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.head img{height:48px;max-width:230px;width:auto;object-fit:contain;object-position:left;display:block}
+.head .nm{font:600 24px/1.15 var(--head);color:var(--brand)}
+.who{font-size:14px;color:var(--muted)}
+main{flex:1;width:100%;max-width:1160px;margin:0 auto;padding:30px clamp(16px,4vw,40px) 44px}
+h1{font:600 30px/1.2 var(--head);color:var(--brand);margin:0 0 6px}
+.lead{margin:0;max-width:64ch;color:var(--muted)}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:24px 0 6px}
+.tabs{display:flex;gap:4px;flex-wrap:wrap}
+.tabs button{all:unset;cursor:pointer;font-size:15px;padding:8px 13px;border-radius:7px;color:var(--muted)}
+.tabs button[aria-pressed="true"]{background:var(--soft);color:var(--brand);font-weight:600}
+.btn{all:unset;cursor:pointer;background:var(--brand);color:var(--on-brand);padding:10px 18px;border-radius:7px;font-weight:600;font-size:15px;text-align:center}
+.btn.line{background:transparent;color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand)}
+.btn[disabled]{opacity:.55;cursor:default}
+.link{all:unset;cursor:pointer;color:var(--brand);text-decoration:underline;text-underline-offset:2px}
+:is(.tabs button,.btn,.link,.sw,a,summary):focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:7px}
+a{color:var(--brand)}
+/* one property */
+.p{display:grid;grid-template-columns:104px minmax(0,1fr);gap:6px 20px;padding:22px 0;border-top:1px solid var(--line)}
+.ph{width:104px;height:78px;border-radius:6px;background:var(--soft);object-fit:cover;display:grid;place-items:center;font-size:12px;color:var(--muted);text-align:center}
+.pt{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:10px 18px}
+.pt h2{font:600 20px/1.25 var(--head);margin:0;overflow-wrap:anywhere}
+.meta{font-size:15px;color:var(--muted);margin:2px 0 0;overflow-wrap:anywhere}
+.pa{display:flex;align-items:center;gap:14px;font-size:15px}
+.pa select{border:1px solid var(--line);background:var(--paper);border-radius:7px;padding:7px 9px}
+.chs{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin-top:14px}
+.ch{display:grid;grid-template-columns:46px minmax(0,1fr);gap:2px 12px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:11px 13px}
+.ch.wait{background:var(--wait-bg);border-color:transparent}
+.ch b{font-weight:600;font-size:15px;line-height:1.3}
+.ch small{display:block;font-size:13.5px;line-height:1.4;color:var(--muted)}
+.ch.on small.s{color:var(--live);font-weight:600}.ch.wait small.s{color:var(--wait);font-weight:600}
+.sw{all:unset;cursor:pointer;width:44px;height:26px;border-radius:99px;background:color-mix(in srgb,var(--ink) 38%,var(--paper));position:relative;transition:background .15s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .15s}
+.sw[aria-checked="true"]{background:var(--brand)}
+.sw[aria-checked="true"]::after{transform:translateX(18px)}
+@media(prefers-reduced-motion:reduce){.sw,.sw::after{transition:none}}
+.empty{color:var(--muted);padding:26px 0;border-top:1px solid var(--line);margin:0}
+.hist{margin-top:40px;border-top:1px solid var(--line);padding-top:22px}
+.hist h2{font:600 20px/1.25 var(--head);color:var(--brand);margin:0 0 8px}
+.hist ul{list-style:none;margin:0;padding:0}
+.hist li{display:grid;grid-template-columns:150px minmax(0,1fr);gap:4px 16px;padding:7px 0;font-size:15px}
+.hist time{color:var(--muted)}
+.foot{border-top:1px solid var(--line);padding:16px clamp(16px,4vw,40px);font-size:13px;color:var(--muted)}
+/* dialogs */
+dialog{border:0;border-radius:12px;background:var(--paper);color:var(--ink);padding:24px;width:min(620px,calc(100vw - 24px));max-height:calc(100dvh - 24px)}
+dialog.sm{width:min(430px,calc(100vw - 24px))}
+dialog::backdrop{background:rgba(15,25,40,.45)}
+dialog h2{font:600 22px/1.25 var(--head);color:var(--brand);margin:0}
+.fg{display:grid;gap:15px}
+.fg p{margin:0}
+.f{display:grid;gap:5px;min-width:0;align-content:start}
+.f label,.f .lab{font-weight:600;font-size:15px}
+.f small{color:var(--muted);font-size:13.5px}
+.f :is(input:not([type=checkbox]):not([type=radio]),select,textarea){background:var(--paper);border:1px solid var(--line);border-radius:7px;padding:10px 12px;width:100%;min-width:0}
+:is(input,select,textarea):focus{outline:2px solid var(--brand);outline-offset:0;border-color:var(--brand)}
+textarea{min-height:90px;resize:vertical}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.checks{display:flex;flex-wrap:wrap;gap:8px 20px}
+.checks label{font-weight:400;display:flex;gap:8px;align-items:center;cursor:pointer}
+fieldset{border:0;margin:0;padding:0;min-inline-size:0}
+legend{font-weight:600;font-size:15px;padding:0;margin-bottom:6px}
+.opt{font-weight:400;color:var(--muted)}
+.f label.one{font-weight:400;display:flex;gap:9px;align-items:start;cursor:pointer;margin-top:5px}
+.one small{display:block}
+.checks.in{margin:4px 0 6px 27px}
+.f :is(input[type=checkbox],input[type=radio]){width:18px;height:18px;margin:2px 0 0;flex:none;accent-color:var(--brand)}
+.acts{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.err{color:var(--bad);font-size:15px;margin:0}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:11px 16px;border-radius:8px;font-size:15px;max-width:calc(100vw - 32px);z-index:9}
+.toast .link{color:inherit;margin-left:10px;font-weight:600}
+.notice{max-width:520px;margin:12vh auto;padding:0 16px;text-align:center;color:var(--muted)}
+.notice h1{color:var(--ink);font-size:26px}
+@media(max-width:720px){
+  .p{grid-template-columns:72px minmax(0,1fr);gap:6px 14px}
+  .ph{width:72px;height:58px}
+  .pt{grid-template-columns:minmax(0,1fr)}
+  .pa{flex-wrap:wrap;gap:4px 16px}
+  .pa select{padding:10px;font-size:16px}
+  .chs{grid-column:1/-1;grid-template-columns:minmax(0,1fr)}
+  .pbody{display:contents}.pbody>.pt{grid-column:2}
+  .link{padding:8px 0}
+  .bar .btn{flex:1 1 100%;box-sizing:border-box;padding:14px}
+  .tabs button{padding:11px 13px}
+  .hist li{grid-template-columns:minmax(0,1fr);gap:0;padding:9px 0}
+  .two{grid-template-columns:minmax(0,1fr)}
+  .f :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:16px}
+}
+</style>
+</head>
+<body>
+<div id="blank" class="notice"><p>Loading…</p></div>
+
+<div id="page" hidden style="display:contents">
+  <header class="head"><span id="logoSlot"></span><span class="who" id="who"></span></header>
+  <main>
+    <h1>Property listings</h1>
+    <p class="lead">Turn a site on and Anomaly will put the property up there. Turn it off and we'll take it down. This page updates when it's done. If a property is coming available, add it here too.</p>
+    <div class="bar">
+      <div class="tabs" id="tabs" role="group" aria-label="Show"></div>
+      <button class="btn" id="btnAdd">Add a property</button>
+    </div>
+    <div id="rows"></div>
+    <section class="hist" id="hist" hidden><h2>Recent changes</h2><ul id="histList"></ul><button class="link" id="histMore" hidden>Show more</button></section>
+  </main>
+  <footer class="foot" id="foot"></footer>
+</div>
+
+<dialog id="nameDlg" class="sm"><form class="fg" id="nameForm">
+  <h2>Who's making changes?</h2>
+  <div class="f"><label for="nm">Your name</label><input id="nm" maxlength="60" autocomplete="name" required><small>It shows next to each change, so everyone can see who asked for it.</small></div>
+  <div class="acts"><button class="btn" type="submit">Continue</button><button class="link" type="button" data-close>Cancel</button></div>
+</form></dialog>
+
+<dialog id="downDlg" class="sm"><div class="fg">
+  <h2 id="downTitle"></h2><p id="downText"></p>
+  <div class="acts"><button class="btn" id="downYes">Take it down everywhere</button><button class="btn line" id="downNo">Leave it up</button></div>
+</div></dialog>
+
+<dialog id="soonDlg" class="sm"><form class="fg" id="soonForm" novalidate>
+  <h2 id="soonTitle"></h2>
+  <div class="f"><label for="soonOn">When is it available for lease?</label><input id="soonOn" type="date"></div>
+  <p>Everyone with this link will see it under Coming up. If it isn't public yet, cancel this, choose Add a property, and keep it private there.</p>
+  <p class="err" id="soonErr" role="alert" hidden></p>
+  <div class="acts"><button class="btn" type="submit">Mark as coming soon</button><button class="link" type="button" data-close>Cancel</button></div>
+</form></dialog>
+
+<dialog id="propDlg"><form class="fg" id="propForm" novalidate>
+  <h2 id="propTitle"></h2>
+  <div class="f"><label for="fName">Property address</label><input id="fName" maxlength="140" autocomplete="off"><small>Include the suite or unit number if there is one.</small></div>
+  <div class="two">
+    <div class="f"><label for="fBldg">Total building SF <span class="opt">if applicable</span></label><input id="fBldg" maxlength="60"></div>
+    <div class="f"><label for="fUsable">Total usable SF</label><input id="fUsable" maxlength="60"></div>
+    <div class="f"><label for="fType">Property type</label><select id="fType"></select></div>
+    <div class="f"><label for="fTypeOther">If other, please explain</label><input id="fTypeOther" maxlength="120"></div>
+  </div>
+  <fieldset class="f"><legend>Property class</legend><div class="checks" id="fCls"></div><label class="one"><input type="checkbox" id="fHideCls">Don't show the class on listings</label></fieldset>
+  <fieldset class="f"><legend>Services wanted</legend><div class="checks" id="fServ"></div></fieldset>
+  <div class="f"><label for="fP1">Key selling point #1</label><input id="fP1" maxlength="300"></div>
+  <div class="f"><label for="fP2">Key selling point #2 <span class="opt">optional</span></label><input id="fP2" maxlength="300"></div>
+  <div class="f"><label for="fP3">Key selling point #3 <span class="opt">optional</span></label><input id="fP3" maxlength="300"></div>
+  <fieldset class="f"><legend>Does the property need new photos?</legend><div class="checks" id="fNew"></div></fieldset>
+  <div class="f" id="fFilesWrap" hidden><label for="fFiles">Link to the photos you have <span class="opt">optional</span></label><input id="fFiles" maxlength="500" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="https://"></div>
+  <div class="f"><label for="fAvail">When is this property available for lease?</label><input id="fAvail" type="date"></div>
+  <div class="f"><label for="fDesc">Anything else you would like to add?</label><textarea id="fDesc" maxlength="4000"></textarea></div>
+  <fieldset class="f ready" id="fReady"><legend>Is it ready to list?</legend>
+    <label class="one"><input type="radio" name="ready" value="now"><span>Yes, put it up now</span></label>
+    <div class="checks in" id="fCh" hidden></div>
+    <label class="one"><input type="radio" name="ready" value="soon"><span>Not yet<small>It goes under Coming up on this page until you say it's ready.</small></span></label>
+    <label class="one"><input type="radio" name="ready" value="private"><span>Not yet, and keep it private<small>It goes only to Daniel. It won't show on this page, even to you.</small></span></label>
+  </fieldset>
+  <p class="err" id="propErr" role="alert" hidden></p>
+  <div class="acts"><button class="btn" id="propSave" type="submit"></button><button class="link" type="button" data-close>Cancel</button></div>
+</form></dialog>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getFirestore,doc,getDoc,collection,onSnapshot,query,orderBy,limit,writeBatch,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const app=initializeApp({apiKey:"AIzaSyDqSNiF9EP_rV2rDRo1lf7IFqrKVPQ6tgw",authDomain:"anomaly-post-pipeline.firebaseapp.com",projectId:"anomaly-post-pipeline",appId:"1:657647176747:web:cee710794e2b04a3572e6e"});
+const db=getFirestore(app);
+const $=s=>document.querySelector(s);
+const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const TOKEN=new URLSearchParams(location.search).get("c")||"";
+const STATUSES=["Coming soon","Available","Under contract","Leased","Sold","Off market"], CLOSED=["Leased","Sold","Off market"];
+/* The property questions and their choices. */
+const TYPES=["Land","Warehouse","Commercial Unit","Dealership","Office","Restaurant","Other"], CLASSES=["A","B","C","D"];
+const SERVICES=["Interior Photo","Exterior Photo","Aerial Photo","Twilights","Social Media Reel","Full Length House Tour","Measurements"];
+let portal=null, chans=[], props=[], changes=[], tab="all", histAll=false, ME="", editing=null, loaded=false;
+try{ME=localStorage.getItem("listings-name")||"";}catch(e){}
+
+const ms=v=>v&&v.toMillis?v.toMillis():(typeof v==="number"?v:0);
+function ago(v){if(!ms(v))return "just now";const m=Math.round((Date.now()-ms(v))/6e4);if(m<1)return "just now";if(m<60)return m+" min ago";const h=Math.round(m/60);if(h<24)return h+(h===1?" hour ago":" hours ago");const d=Math.round(h/24);return d===1?"yesterday":d<14?d+" days ago":"on "+day(v);}
+const day=v=>new Date(ms(v)||Date.now()).toLocaleDateString("en-US",{month:"short",day:"numeric"});
+const stamp=v=>new Date(ms(v)||Date.now()).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+const safeImg=v=>typeof v==="string"&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v)?v:"";
+const safeUrl=v=>typeof v==="string"&&/^https:\/\//i.test(v)?v:"";
+
+const sf=v=>{v=String(v||"").trim();return !v?"":/^[\d,]+$/.test(v)?Number(v.replace(/,/g,"")).toLocaleString("en-US")+" SF":/sf|sq|acre/i.test(v)?v:v+" SF";};
+const ymd=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");};
+function avail(p){if(!/^\d{4}-\d\d-\d\d$/.test(p.availOn||"")||CLOSED.includes(p.status))return "";if(p.availOn<=ymd()&&p.status!=="Coming soon")return "Available now";
+  const d=new Date(p.availOn+"T12:00");return "Available "+d.toLocaleDateString("en-US",{month:"short",day:"numeric",...(d.getFullYear()!==new Date().getFullYear()?{year:"numeric"}:{})});}
+/* A site is live, off, or waiting on Anomaly because what the client wants and what's live don't match yet. */
+const want=(p,k)=>(p.want||{})[k]===true, live=(p,k)=>(p.live||{})[k]===true;
+const stateOf=(p,k)=>want(p,k)?(live(p,k)?"live":"up"):(live(p,k)?"down":"off");
+const waiting=p=>chans.some(c=>want(p,c.key)!==live(p,c.key));
+const soon=p=>p.status==="Coming soon";
+const listed=p=>chans.some(c=>want(p,c.key)||live(p,c.key));
+
+function notice(title,text){$("#page").hidden=true;$("#page").style.display="none";const b=$("#blank");b.hidden=false;b.innerHTML=`<h1>${esc(title)}</h1><p>${esc(text)}</p>`;}
+let toastT;
+function toast(text,action,fn){const t=$("#toast");t.innerHTML=esc(text)+(action?`<button class="link">${esc(action)}</button>`:"");t.hidden=false;if(action)t.querySelector("button").onclick=()=>{t.hidden=true;fn();};clearTimeout(toastT);toastT=setTimeout(()=>{t.hidden=true;},action?7000:4500);}
+const failed=x=>{console.error(x);toast("That didn't save. Check your connection and try again.");};
+
+/* ── brand: every token comes from the client's record ── */
+function applyBrand(p){
+  const b=p.brand||{}, r=document.documentElement.style, hex=/^#[0-9a-f]{6}$/i;
+  [["--brand",b.primary],["--on-brand",b.onPrimary],["--ink",b.ink],["--paper",b.paper]].forEach(([k,v])=>{if(hex.test(v||""))r.setProperty(k,v);});
+  const clean=f=>String(f||"").replace(/[^A-Za-z0-9 \-]/g,"").trim(), rest='system-ui,-apple-system,"Segoe UI",Arial,sans-serif';
+  if(clean(b.headFont))r.setProperty("--head",`"${clean(b.headFont)}",${rest}`);
+  if(clean(b.bodyFont))r.setProperty("--body",`"${clean(b.bodyFont)}",${rest}`);
+  const web=[...new Set([clean(b.headFont),clean(b.bodyFont)])].filter(Boolean);
+  if(web.length){const l=document.createElement("link");l.rel="stylesheet";l.href="https://fonts.googleapis.com/css2?"+web.map(f=>"family="+encodeURIComponent(f)+":wght@400;600").join("&")+"&display=swap";document.head.appendChild(l);}
+  document.title=`${p.clientName} listings`;
+  const logo=typeof b.logo==="string"&&(safeImg(b.logo)||/^logos\/clients\/[\w.\-]+$/.test(b.logo))?b.logo:"";
+  $("#logoSlot").innerHTML=logo?`<img src="${esc(safeImg(logo)||"../"+logo)}" alt="${esc(p.clientName)}">`:`<div class="nm">${esc(p.clientName)}</div>`;
+  $("#foot").textContent=`Anyone with this link can change ${p.clientName}'s listings, so share it only with your team. Listings managed by Anomaly Creative & Co.`;
+}
+
+/* ── who is asking ── */
+function drawWho(){$("#who").innerHTML=ME?`${esc(ME)} · <button class="link" id="chg">Not you?</button>`:"";const b=$("#chg");if(b)b.onclick=()=>askName();}
+let nameDone=null;
+function askName(){return new Promise(ok=>{nameDone=ok;$("#nm").value=ME;$("#nameDlg").showModal();$("#nm").focus();});}
+$("#nameForm").onsubmit=e=>{e.preventDefault();const v=$("#nm").value.trim();if(!v)return;ME=v;try{localStorage.setItem("listings-name",v);}catch(x){}drawWho();const f=nameDone;nameDone=null;$("#nameDlg").close();if(f)f(true);};
+$("#nameDlg").addEventListener("close",()=>{if(nameDone){nameDone(false);nameDone=null;}});
+const named=async()=>!!ME||await askName();
+
+/* ── writes: the property and its history line are saved together ── */
+const pRef=id=>doc(db,"listingPortals",TOKEN,"listingProps",id);
+function logTo(b,p,text){b.set(doc(collection(db,"listingPortals",TOKEN,"changes")),{prop:p.id,propName:p.name,text,by:ME,side:"client",at:serverTimestamp()});}
+const at=(c,on)=>c.kind==="email"?(on?`add it to ${c.label}`:`take it out of ${c.label}`):(on?`put it up on ${c.label}`:`take it down from ${c.label}`);
+async function save(p,patch,text){
+  const b=writeBatch(db);
+  b.update(pRef(p.id),{...patch,updatedAt:serverTimestamp(),updatedBy:ME});
+  if(text)logTo(b,p,text);
+  await b.commit();
+}
+async function flip(p,c){
+  if(!await named())return drawRows();
+  const on=!want(p,c.key), undoing=on===live(p,c.key);
+  await save(p,{[`want.${c.key}`]:on,[`asked.${c.key}`]:serverTimestamp()},undoing?`Cancelled the ${c.label} request`:`Asked to ${at(c,on)}`).catch(failed);
+}
+async function allDown(p){
+  if(!await named())return;
+  const on=chans.filter(c=>want(p,c.key)); if(!on.length)return;
+  const patch={}; on.forEach(c=>{patch[`want.${c.key}`]=false;patch[`asked.${c.key}`]=serverTimestamp();});
+  await save(p,patch,"Asked to take it down everywhere").catch(failed);
+}
+async function setStatus(p,s){
+  if(s===p.status)return;
+  if(!await named())return drawRows();
+  if(s==="Coming soon")return askSoon(p);
+  try{await save(p,{status:s},`Changed status to ${s}`);}catch(x){drawRows();return failed(x);}
+  const now=props.find(x=>x.id===p.id)||p;
+  offer(now,s);
+}
+let soonP=null;
+function askSoon(p){soonP=p;$("#soonTitle").textContent=`${p.name} is coming available`;$("#soonOn").value=(p.availOn||"")>ymd()?p.availOn:"";$("#soonErr").hidden=true;$("#soonDlg").showModal();}
+$("#soonDlg").addEventListener("close",()=>drawRows());
+$("#soonForm").onsubmit=async e=>{
+  e.preventDefault();const on=$("#soonOn").value,err=$("#soonErr");
+  if(!on){err.textContent="Add the date it's available.";err.hidden=false;return;}
+  try{await save(soonP,{status:"Coming soon",availOn:on},`Marked it coming soon, ${avail({availOn:on,status:"Coming soon"}).replace("A","a")}`);$("#soonDlg").close();}
+  catch(x){console.error(x);err.textContent="That didn't save. Check your connection and try again.";err.hidden=false;}
+};
+function offer(p,s){
+  if(CLOSED.includes(s)&&chans.some(c=>want(p,c.key)))offerDown(p,s);
+  else if(s==="Available"&&!chans.some(c=>want(p,c.key)))offerUp(p);
+}
+async function allUp(p){
+  const patch={};chans.forEach(c=>{patch[`want.${c.key}`]=true;patch[`asked.${c.key}`]=serverTimestamp();});
+  await save(p,patch,"Asked to put it up everywhere").catch(failed);
+}
+function ask(title,text,yes,no,fn){
+  $("#downTitle").textContent=title;$("#downText").textContent=text;$("#downYes").textContent=yes;$("#downNo").textContent=no;
+  $("#downYes").onclick=()=>{$("#downDlg").close();fn();};$("#downNo").onclick=()=>$("#downDlg").close();$("#downDlg").showModal();
+}
+const andList=a=>a.length>1?a.slice(0,-1).join(", ")+" and "+a.at(-1):a[0];
+function offerUp(p){ask(`Put ${p.name} up now?`,`It's marked available, and it isn't on ${andList(chans.map(c=>c.label)).replace(/ and ([^,]+)$/," or $1")} yet.`,"Put it up everywhere","Not yet",()=>allUp(byId(p.id)||p));}
+function offerDown(p,s){ask(`Take ${p.name} down too?`,`It's marked ${s.toLowerCase()}, and it's still turned on for ${andList(chans.filter(c=>want(p,c.key)).map(c=>c.label))}.`,"Take it down everywhere","Leave it up",()=>allDown(byId(p.id)||p));}
+
+/* ── list ── */
+function chHtml(p,c){
+  const s=stateOf(p,c.key), mail=c.kind==="email", asked=(p.asked||{})[c.key], sent=(p.sent||{})[c.key], url=safeUrl((p.links||{})[c.key]);
+  const word={live:mail?"In the emails":"Live",up:mail?"Being added":"Going up",down:mail?"Being removed":"Coming down",off:"Off"}[s];
+  const extra=s==="up"||s==="down"?(asked===undefined?"":`Asked ${esc(ago(asked))}`):mail&&sent?`Last sent ${esc(day(sent))}`:"";
+  return `<div class="ch ${s==="live"?"on":s==="off"?"":"wait"}"><button class="sw" role="switch" aria-checked="${want(p,c.key)}" aria-label="${esc(c.label)} for ${esc(p.name)}" data-p="${esc(p.id)}" data-c="${esc(c.key)}"></button>
+    <div><b>${esc(c.label)}</b><small class="s">${word}${s==="live"&&url?` · <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">View</a>`:""}</small>${extra?`<small>${extra}</small>`:""}</div></div>`;
+}
+function rowHtml(p){
+  const img=safeImg(p.photo), meta=[p.city,p.typeOther||p.type,sf(p.usable||p.bldg),p.cls&&!p.hideCls?"Class "+p.cls:"",p.price,avail(p)].filter(Boolean);
+  return `<article class="p">${img?`<img class="ph" src="${img}" alt="">`:`<div class="ph">No photo</div>`}<div class="pbody">
+    <div class="pt"><div><h2>${esc(p.name)}</h2><p class="meta">${meta.map(esc).join(" · ")}</p></div>
+      <div class="pa"><select aria-label="Status of ${esc(p.name)}" data-status="${esc(p.id)}">${STATUSES.map(s=>`<option${s===p.status?" selected":""}>${s}</option>`).join("")}</select><button class="link" data-edit="${esc(p.id)}">Edit</button>${chans.filter(c=>want(p,c.key)).length>1?`<button class="link" data-down="${esc(p.id)}">Take down everywhere</button>`:""}</div></div>
+    <div class="chs">${chans.map(c=>chHtml(p,c)).join("")}</div></div></article>`;
+}
+const TABS=[["all","All",()=>true],["wait","Waiting on Anomaly",waiting],["listed","Listed",listed],["soon","Coming up",soon],["off","Not listed",p=>!listed(p)&&!soon(p)]];
+const byId=id=>props.find(p=>p.id===id);
+function drawRows(){
+  if(!loaded)return;
+  const a=document.activeElement, keep=a&&a.dataset&&a.dataset.p?`[data-p="${a.dataset.p}"][data-c="${a.dataset.c}"]`:a&&a.dataset&&a.dataset.status?`[data-status="${a.dataset.status}"]`:"";
+  $("#tabs").innerHTML=TABS.map(([k,n,f])=>`<button data-tab="${k}" aria-pressed="${k===tab}">${n} (${props.filter(f).length})</button>`).join("");
+  $("#tabs").querySelectorAll("button").forEach(b=>b.onclick=()=>{tab=b.dataset.tab;drawRows();$(`[data-tab="${tab}"]`).focus();});
+  const f=TABS.find(t=>t[0]===tab)[2];
+  const list=props.filter(f).sort((x,y)=>listed(y)-listed(x)||soon(y)-soon(x)||(soon(x)?String(x.availOn||"9").localeCompare(String(y.availOn||"9")):0)||String(x.name).localeCompare(String(y.name),"en",{numeric:true}));
+  $("#rows").innerHTML=list.length?list.map(rowHtml).join(""):`<p class="empty">${props.length?{wait:"Nothing is waiting. Every site matches what you asked for.",listed:"Nothing is listed right now.",soon:"Nothing is coming up. Add a property and choose Not yet to put it here.",off:"Nothing here. Every property is listed or coming up."}[tab]||"":"No properties yet. Add the first one."}</p>`;
+  $("#rows").querySelectorAll(".sw").forEach(b=>b.onclick=()=>flip(byId(b.dataset.p),chans.find(c=>c.key===b.dataset.c)));
+  $("#rows").querySelectorAll("[data-status]").forEach(s=>s.onchange=()=>setStatus(byId(s.dataset.status),s.value));
+  $("#rows").querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>openProp(byId(b.dataset.edit)));
+  $("#rows").querySelectorAll("[data-down]").forEach(b=>b.onclick=()=>allDown(byId(b.dataset.down)));
+  if(keep){const el=document.querySelector(keep);if(el)el.focus();}
+}
+function drawHist(){
+  $("#hist").hidden=!changes.length;
+  $("#histList").innerHTML=changes.slice(0,histAll?60:8).map(h=>`<li><time>${esc(stamp(h.at))}</time><span><b>${esc(h.propName)}</b> · ${esc(h.text)} <span style="color:var(--muted)">(${esc(h.side==="team"?"Anomaly":h.by||"Client")})</span></span></li>`).join("");
+  $("#histMore").hidden=histAll||changes.length<=8;
+}
+$("#histMore").onclick=()=>{histAll=true;drawHist();};
+
+/* ── add or edit ── */
+const FIELDS=[["#fName","name"],["#fBldg","bldg"],["#fUsable","usable"],["#fType","type"],["#fTypeOther","typeOther"],["#fP1","p1"],["#fP2","p2"],["#fP3","p3"],["#fFiles","files"],["#fAvail","availOn"],["#fDesc","desc"]];
+const opt=(kind,name,v,l,on)=>`<label><input type="${kind}"${name?` name="${name}"`:""} value="${esc(v)}"${on?" checked":""}>${esc(l)}</label>`;
+const picked=id=>[...$(id).querySelectorAll("input:checked")].map(i=>i.value);
+const readyVal=()=>{const r=$('[name="ready"]:checked');return r?r.value:"";};
+$("#fReady").onchange=()=>{$("#fCh").hidden=readyVal()!=="now";$("#propSave").textContent=readyVal()==="private"?"Send privately":"Add property";};
+$("#fNew").onchange=()=>{$("#fFilesWrap").hidden=picked("#fNew")[0]!=="No";};
+async function openProp(p){
+  if(!await named())return;
+  editing=p||null;
+  $("#propTitle").textContent=p?`Edit ${p.name}`:"Add a property";$("#propSave").textContent=p?"Save":"Add property";
+  /* An older type that isn't on the list stays as a choice, so saving an edit never blanks it. */
+  $("#fType").innerHTML=`<option value="">Choose one</option>`+[...new Set([...TYPES,p&&p.type].filter(Boolean))].map(t=>`<option>${esc(t)}</option>`).join("");
+  FIELDS.forEach(([s,k])=>$(s).value=p?p[k]||"":"");
+  $("#fCls").innerHTML=CLASSES.map(c=>opt("radio","cls",c,c,p&&p.cls===c)).join("");$("#fHideCls").checked=!!(p&&p.hideCls);
+  $("#fServ").innerHTML=SERVICES.map(v=>opt("checkbox","",v,v,p&&(p.services||[]).includes(v))).join("");
+  $("#fNew").innerHTML=["Yes","No"].map(v=>opt("radio","newPhotos",v,v,p&&p.newPhotos===v)).join("");$("#fFilesWrap").hidden=!(p&&(p.newPhotos==="No"||p.files));
+  $("#fReady").hidden=!!p;document.querySelectorAll('[name="ready"]').forEach(x=>x.checked=false);
+  $("#fCh").hidden=true;$("#fCh").innerHTML=chans.map(c=>opt("checkbox","",c.key,c.label,true)).join("");
+  $("#propErr").hidden=true;$("#propDlg").showModal();$("#propDlg").scrollTop=0;
+}
+$("#btnAdd").onclick=()=>openProp(null);
+const NAMES={name:"address",bldg:"building SF",usable:"usable SF",type:"property type",typeOther:"type details",cls:"class",hideCls:"class setting",services:"services wanted",p1:"selling points",p2:"selling points",p3:"selling points",newPhotos:"photo answer",files:"photos link",availOn:"available date",desc:"notes"};
+$("#propForm").onsubmit=async e=>{
+  e.preventDefault();
+  const err=$("#propErr");err.hidden=true;const fail=(t,at)=>{err.textContent=t;err.hidden=false;if(at)$(at).focus();};
+  const v={};FIELDS.forEach(([s,k])=>v[k]=$(s).value.trim());
+  v.cls=picked("#fCls")[0]||"";v.hideCls=$("#fHideCls").checked;v.services=picked("#fServ");v.newPhotos=picked("#fNew")[0]||"";
+  if(!v.name)return fail("Add the property address.","#fName");
+  if(v.files&&!safeUrl(v.files))return fail("The photos link needs to start with https://","#fFiles");
+  const ready=readyVal();
+  if(!editing){ /* the same answers the Tally form required, except services */
+    if(!v.usable)return fail("Add the total usable SF.","#fUsable");
+    if(!v.type)return fail("Choose a property type.","#fType");
+    if(!v.cls)return fail("Choose a property class.");
+    if(!v.p1)return fail("Add at least one key selling point.","#fP1");
+    if(!v.newPhotos)return fail("Say whether the property needs new photos.");
+    if(!v.availOn)return fail("Add the date it's available for lease.","#fAvail");
+    if(!ready)return fail("Choose whether it's ready to list.");
+    if(ready==="now"&&!picked("#fCh").length)return fail("Choose at least one site, or choose Not yet.");
+  }
+  const btn=$("#propSave");btn.disabled=true;
+  try{
+    if(editing){
+      const p=editing, same=k=>k==="services"?JSON.stringify(p[k]||[])===JSON.stringify(v[k]):(p[k]||(k==="hideCls"?false:""))===v[k];
+      const diff=Object.keys(v).filter(k=>!same(k)), what=[...new Set(diff.map(k=>NAMES[k]))];
+      if(diff.length){const patch={};diff.forEach(k=>patch[k]=v[k]);await save({...p,name:v.name},patch,what.length>3?"Updated the property details":`Updated the ${andList(what)}`);}
+      $("#propDlg").close();
+    }else if(ready==="private"){
+      /* Written once and never readable from this page: the access rules only let the owner open it. */
+      const b=writeBatch(db);
+      b.set(doc(collection(db,"listingPortals",TOKEN,"listingPrivate")),{...v,status:"Coming soon",by:ME,createdAt:serverTimestamp()});
+      await b.commit();$("#propDlg").close();toast("Sent to Daniel privately. It won't show on this page.");
+    }else{
+      const on=ready==="now"?picked("#fCh"):[], w={}, asked={};
+      chans.forEach(c=>{w[c.key]=on.includes(c.key);if(w[c.key])asked[c.key]=serverTimestamp();});
+      const ref=doc(collection(db,"listingPortals",TOKEN,"listingProps")), b=writeBatch(db);
+      b.set(ref,{...v,status:ready==="now"?"Available":"Coming soon",want:w,asked,live:{},links:{},sent:{},createdAt:serverTimestamp(),updatedAt:serverTimestamp(),updatedBy:ME});
+      logTo(b,{id:ref.id,name:v.name},on.length?`Added the property for ${andList(chans.filter(c=>w[c.key]).map(c=>c.label))}`:"Added the property to Coming up");
+      await b.commit();$("#propDlg").close();tab=on.length?"all":"soon";drawRows();toast(on.length?"Added. Anomaly will put it up.":"Added to Coming up.");
+    }
+  }catch(x){console.error(x);fail("That didn't save. Check your connection and try again. Your answers are still here.");}
+  finally{btn.disabled=false;}
+};
+document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>b.closest("dialog").close());
+
+/* ── boot ── */
+(async()=>{
+  if(!/^[a-z0-9\-]{10,80}$/.test(TOKEN))return notice("This link isn't valid","Please check the link, or ask Anomaly for a new one.");
+  let snap;
+  try{snap=await getDoc(doc(db,"listingPortals",TOKEN));}
+  catch(e){console.error(e);return notice("We couldn't load this page","Check your connection and refresh.");}
+  if(!snap.exists())return notice("This link isn't active","Please ask Anomaly for the current link.");
+  portal=snap.data();applyBrand(portal);
+  if(!portal.active)return notice(`${portal.clientName} listings are paused`,"Please contact Anomaly directly for now.");
+  chans=portal.channels||[];
+  $("#blank").hidden=true;$("#page").hidden=false;drawWho();
+  $("#rows").innerHTML=`<p class="empty">Loading properties…</p>`;
+  onSnapshot(collection(db,"listingPortals",TOKEN,"listingProps"),s=>{props=s.docs.map(d=>({id:d.id,...d.data()}));loaded=true;drawRows();},
+    e=>{console.error(e);$("#rows").innerHTML=`<p class="empty">We couldn't load the properties. Refresh to try again.</p>`;});
+  onSnapshot(query(collection(db,"listingPortals",TOKEN,"changes"),orderBy("at","desc"),limit(60)),s=>{changes=s.docs.map(d=>d.data());drawHist();},e=>console.warn(e));
+})();
+</script>
+</body>
+</html>

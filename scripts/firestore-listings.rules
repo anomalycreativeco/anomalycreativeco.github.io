@@ -1,0 +1,87 @@
+// Property Listings rules. NOT deployed by this file: merge this block by hand into the
+// project's live rules (Firebase console, project anomaly-post-pipeline), inside
+// `match /databases/{database}/documents { ... }`. Requires rules_version = '2'.
+// Keep every existing rule. A broad existing rule can widen these, because rules are OR'ed.
+
+function isListingTeam() {
+  return teamSignIn() && userEmail().matches('.*@anomalycreativestudio[.]com$');
+}
+// Client setup and deleting: managers, admins and owners.
+// teamSignIn(), userEmail(), canEdit() and isOwner() are already in the live rules.
+function isListingLead() { return isListingTeam() && canEdit(); }
+function listingPortal(token) { return get(/databases/$(database)/documents/listingPortals/$(token)).data; }
+function shortText(d, k, max) { return d.get(k, '') is string && d.get(k, '').size() <= max; }
+function isListingOwner() { return isOwner(); }
+// The property questions, the same ones as the client's Tally form.
+function listingAnswersOk(d) {
+  return shortText(d, 'name', 140) && d.name.size() > 0
+    && shortText(d, 'bldg', 60) && shortText(d, 'usable', 60) && shortText(d, 'type', 40) && shortText(d, 'typeOther', 120)
+    && shortText(d, 'cls', 1) && d.get('hideCls', false) is bool
+    && d.get('services', []) is list && d.get('services', []).size() <= 7
+    && d.get('services', []).hasOnly(['Interior Photo', 'Exterior Photo', 'Aerial Photo', 'Twilights', 'Social Media Reel', 'Full Length House Tour', 'Measurements'])
+    && shortText(d, 'p1', 300) && shortText(d, 'p2', 300) && shortText(d, 'p3', 300)
+    && shortText(d, 'newPhotos', 3) && shortText(d, 'files', 500) && shortText(d, 'availOn', 10) && shortText(d, 'desc', 4000);
+}
+// What a client may put on a property. They can never say a site is live, or set a live link: only Anomaly does.
+// `before` is what the property held already, so a site that was later removed from the client's list can't block an edit.
+function clientListingOk(token, d, before) {
+  return listingAnswersOk(d) && shortText(d, 'updatedBy', 60)
+    && d.status in ['Coming soon', 'Available', 'Under contract', 'Leased', 'Sold', 'Off market']
+    && d.want is map && d.want.diff(before.get('want', {})).affectedKeys().hasOnly(listingPortal(token).channelKeys) && d.want.values().hasOnly([true, false])
+    && d.asked is map && d.asked.diff(before.get('asked', {})).affectedKeys().hasOnly(listingPortal(token).channelKeys)
+    && d.updatedAt == request.time;
+}
+
+// Anyone holding the link can read that one client's brand and list of sites. Links can't be listed.
+match /listingPortals/{token} {
+  allow get: if true;
+  allow list: if isListingTeam();
+  allow create, update, delete: if isListingLead();
+
+  match /listingProps/{propId} {
+    allow get, list: if isListingTeam() || listingPortal(token).active == true;
+    allow create: if isListingTeam()
+      || (listingPortal(token).active == true
+          && request.resource.data.keys().hasOnly(['name','bldg','usable','type','typeOther','cls','hideCls','services','p1','p2','p3','newPhotos','files','availOn','desc','status','want','asked','live','links','sent','createdAt','updatedAt','updatedBy'])
+          && clientListingOk(token, request.resource.data, {})
+          && request.resource.data.live.size() == 0 && request.resource.data.links.size() == 0 && request.resource.data.sent.size() == 0
+          && request.resource.data.createdAt == request.time);
+    allow update: if isListingTeam()
+      || (listingPortal(token).active == true
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','bldg','usable','type','typeOther','cls','hideCls','services','p1','p2','p3','newPhotos','files','availOn','desc','status','want','asked','updatedAt','updatedBy'])
+          && clientListingOk(token, request.resource.data, resource.data));
+    allow delete: if isListingLead();
+  }
+
+  // Properties the client can't share yet. They can send one, but this page can never read it back: the owner only.
+  match /listingPrivate/{propId} {
+    allow read, update, delete: if isListingOwner();
+    allow create: if isListingOwner()
+      || (listingPortal(token).active == true
+          && request.resource.data.keys().hasOnly(['name','bldg','usable','type','typeOther','cls','hideCls','services','p1','p2','p3','newPhotos','files','availOn','desc','status','by','createdAt'])
+          && listingAnswersOk(request.resource.data)
+          && request.resource.data.status == 'Coming soon' && shortText(request.resource.data, 'by', 60)
+          && request.resource.data.createdAt == request.time);
+  }
+
+  // Who asked for what, and when. Clients can add their own lines but never change or remove one.
+  match /changes/{changeId} {
+    allow get, list: if isListingTeam() || listingPortal(token).active == true;
+    allow create: if isListingTeam()
+      || (listingPortal(token).active == true
+          && request.resource.data.keys().hasOnly(['prop','propName','text','by','side','at'])
+          && request.resource.data.side == 'client'
+          && shortText(request.resource.data, 'prop', 40) && shortText(request.resource.data, 'propName', 140)
+          && shortText(request.resource.data, 'text', 400) && shortText(request.resource.data, 'by', 60)
+          && request.resource.data.at == request.time);
+    allow update, delete: if isListingTeam();
+  }
+}
+
+// The panel and the hub's home screen read every client's properties at once. Team only.
+match /{path=**}/listingProps/{propId} {
+  allow read: if isListingTeam();
+}
+match /{path=**}/listingPrivate/{propId} {
+  allow read: if isListingOwner();
+}

@@ -221,6 +221,7 @@ h1 .serif{color:var(--sage);font-size:1.04em}
 .scgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .scgrid .cmac{margin:0}
 .scchan{display:flex;gap:8px;align-items:center}
+.cform label.rqck{display:flex;gap:8px;align-items:center;margin:9px 0 0;color:var(--ink);cursor:pointer}
 .scchan input{flex:1}
 @media(max-width:700px){
   #adminOvl .panel{top:0;left:0;transform:none;width:100%;height:100%;max-height:none;border:0;border-radius:0;padding:22px 18px;animation:none}
@@ -387,6 +388,11 @@ h1 .serif{color:var(--sage);font-size:1.04em}
           <div class="cform"><label for="scChan">Channel every hub app posts to</label>
             <div class="scchan"><input type="text" id="scChan" autocomplete="off" spellcheck="false" placeholder="#channel"><button class="cbtn" id="scChanSave">Save</button></div></div>
           <div class="anote" id="scChanNote"></div>
+          <div class="cform"><label for="rqChan">Channel for client requests</label>
+            <div class="scchan"><input type="text" id="rqChan" autocomplete="off" spellcheck="false" placeholder="#channel"><button class="cbtn" id="rqChanSave">Save</button><button class="cbtn" id="rqChanTest">Send a test</button></div>
+            <label class="rqck"><input type="checkbox" id="rqListings"> Property listing requests</label>
+            <label class="rqck"><input type="checkbox" id="rqTickets"> Website requests</label></div>
+          <div class="anote" id="rqChanNote"></div>
         </div>
         <div class="cmac">
           <div class="ctop"><b>Frame.io</b><span class="anote" style="margin:0" id="scFioWho"></span></div>
@@ -418,7 +424,7 @@ const auth=getAuth(app), db=getFirestore(app);
 const AUTH_USER={get getIdToken(){return auth.currentUser?(()=>auth.currentUser.getIdToken()):null;}};
 
 /* Bump on every deploy. GitHub Pages caches at the edge for ~10 minutes. */
-const APP_VERSION="3.13.1", APP_BUILD="2026-12-30";
+const APP_VERSION="3.14.0", APP_BUILD="2026-12-30";
 
 const esc=v=>String(v==null?"":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const cap=s=>{s=String(s||"").trim();return s?s.charAt(0).toUpperCase()+s.slice(1):"";};
@@ -444,6 +450,7 @@ const PLATFORMS={
   iganalytics:{name:"Instagram Analytics (client post views, likes, comments)",def:"owners"},
   automations:{name:"Client Automations (Claude control panel)",def:"owners"},
   tickets:{name:"Website Tickets (client requests funnel)",def:"owners"},
+  listings:{name:"Property Listings (where clients' properties are live)",def:"everyone"},
   hires:{name:"Employee Onboarding (send new hires their documents)",def:"owners"},
   shoots:{name:"Shoot Tracker (shoots per person, owners only)",def:"owners"},
   warroom:{name:"War Room (weekly content planning meeting)",def:"managers"},
@@ -476,6 +483,7 @@ const STUDIO=[
 ];
 const BUSINESS=[
   {key:"tickets",name:"Website Tickets",short:"Tickets",url:"tickets.html"},
+  {key:"listings",name:"Property Listings",short:"Listings",url:"listings.html"},
   {key:"hires",name:"Employee Onboarding",short:"New Hires",url:"team-onboarding.html"},
   {key:"automations",name:"Client Automations",short:"Automations",url:"automations.html"},
   {key:"financials",name:"Financials",short:"Financials",url:"financials.html"},
@@ -488,7 +496,7 @@ const ARES={key:"ares",name:"Ares Digital",short:"Ares ↗",url:"ares.html",dire
 const DOCK=[
   {cat:"Post",keys:["pipeline","josh","mls","autoedit","carousels","captionwriter","grabber"]},
   {cat:"Planning",keys:["warroom","vault","brief","rchplanner","ufplanner","renewplanner"]},
-  {cat:"Clients",keys:["approvals","onboarding","branding","relmap","tickets","iganalytics"]},
+  {cat:"Clients",keys:["approvals","onboarding","branding","relmap","tickets","listings","iganalytics"]},
   {cat:"Business",keys:["hires","automations","financials","shoots","ares"]}
 ];
 const ALLAPPS=[...STUDIO,...BUSINESS,ARES];
@@ -497,7 +505,7 @@ const appOf=k=>ALLAPPS.find(a=>a.key===k);
 window.hubOptions=()=>({...app.options});
 window.hubOwner=()=>effOwner();
 /* These two pages turn away accounts that aren't on the studio domain, so outside contractors don't see them (canSee). */
-const DOMAIN_ONLY=["captionwriter","carousels","autoedit"], onDomain=()=>effEmail().endsWith("@"+OWNERS[0].split("@")[1]);
+const DOMAIN_ONLY=["captionwriter","carousels","autoedit","listings"], onDomain=()=>effEmail().endsWith("@"+OWNERS[0].split("@")[1]);
 window.hubApps=()=>[...DOCK.flatMap(d=>d.keys).map(appOf).filter(it=>it&&!it.direct&&canSee(it.key)).map(it=>({key:it.key,name:it.name})),{key:"hub",name:"Studio Hub (home screen, menu)"}];
 const catOf=k=>(DOCK.find(d=>d.keys.includes(k))||{}).cat||"Hub";
 
@@ -659,7 +667,7 @@ function renderUser(){
    loaded once per sign-in (startLoaders); this only re-renders. */
 function applyAccess(){ renderDock(); renderHome(); }
 function startLoaders(){
-  pullStats(); loadClients(); loadTickets(); loadMls(); loadCarousels(); loadJosh(); loadSocial(); loadToday();
+  pullStats(); loadClients(); loadTickets(); loadListings(); loadMls(); loadCarousels(); loadJosh(); loadSocial(); loadToday();
 }
 
 /* ───────── data ───────── */
@@ -730,6 +738,23 @@ function loadTickets(){
   }catch(e){}
 }
 const ticketStage=(t,O)=>t.archived?"archived":(O[t.abbr+"-"+String(t.num).padStart(3,"0")]||{}).stage||"inbox";
+/* A client flips a site on or off, asks for photos, or sends a property that's coming up: count what Anomaly hasn't handled yet. */
+let LISTINGS=null, LISTINGS_ON=false;
+function loadListings(){
+  if(LISTINGS_ON||!canSee("listings")) return; LISTINGS_ON=true;
+  let P=null, L=null, S=[];
+  const draw=()=>{ if(!P||!L) return;
+    LISTINGS=P.map(p=>{ const l=L.filter(x=>x.token===p.token);
+      return {name:p.clientName,
+        n:l.reduce((a,x)=>a+(p.channelKeys||[]).filter(k=>((x.want||{})[k]===true)!==((x.live||{})[k]===true)).length+((x.services||[]).some(s=>!(x.servicesDone||"").split("|").includes(s))?1:0),0),
+        fresh:l.filter(x=>x.status==="Coming soon"&&x.seen!=="soon "+(x.availOn||"")).length+S.filter(x=>x.token===p.token&&!x.seen).length}; }).filter(x=>x.n||x.fresh);
+    renderHome(); };
+  try{
+    onSnapshot(collection(db,"listingPortals"),s=>{ P=s.docs.map(d=>({token:d.id,...d.data()})); draw(); },()=>{});
+    onSnapshot(collectionGroup(db,"listingProps"),s=>{ L=s.docs.map(d=>{ const {want,live,services,servicesDone,status,seen,availOn}=d.data(); return {token:d.ref.parent.parent.id,want,live,services,servicesDone,status,seen,availOn}; }); draw(); },()=>{});
+    if(isOwner()) onSnapshot(collectionGroup(db,"listingPrivate"),s=>{ S=s.docs.map(d=>({token:d.ref.parent.parent.id,seen:d.data().seen})); draw(); },()=>{});
+  }catch(e){}
+}
 async function loadJosh(){
   if(!canSee("josh")) return;
   try{
@@ -853,6 +878,9 @@ function computeNeeds(){
         sev:urgent?"red":"amber",score:urgent?96:72,who:"",where:"Tickets",open:()=>openApp("Website Tickets","tickets.html")});
     });
   }
+  if(canSee("listings")&&LISTINGS) LISTINGS.forEach(l=>{ const go=()=>openApp("Property Listings","listings.html");
+    if(l.n) out.push({text:`<b>${esc(l.name)}</b> asked for ${nWord(l.n)} listing ${l.n===1?"change":"changes"}`,sev:"amber",score:73,who:"",where:"Listings",open:go});
+    if(l.fresh) out.push({text:`<b>${esc(l.name)}</b> has ${l.fresh===1?"a new property":nWord(l.fresh)+" new properties"} coming up`,sev:"sage",score:71,who:"",where:"Listings",open:go}); });
   if(canSee("josh")&&JOSH&&JOSH.un.length&&JOSH.oldest>=3){
     const n=JOSH.un.length, o=JOSH.oldest;
     out.push({text:`<b>Josh Holyfield</b> has ${nWord(n)} RAW ${n===1?"clip":"clips"} untouched, the oldest ${dayWord(o)}`,sev:o>=14?"red":o>=7?"amber":"sage",score:50+o,who:"",where:"RAW Tracker",open:()=>openApp("Josh Holyfield · RAW Tracker","josh.html")});
@@ -946,6 +974,7 @@ function paintDockBadges(){
   const running=mlsRows().filter(j=>j.status==="running").length;
   const mi=document.querySelector('[data-badge="mls"]'); if(mi){ mi.textContent=""; mi.className=running?"live":""; mi.title=running?running+" running":""; }
   if(TICKETS){ const open=TICKETS.T.filter(t=>!t.archived&&ticketStage(t,TICKETS.O)!=="live").length; setBadge("tickets",open||""); }
+  if(LISTINGS) setBadge("listings",LISTINGS.reduce((a,l)=>a+l.n+l.fresh,0)||"");
   // the closed category carries the headline: a red count if anything inside is red, else a dot if anything inside has a badge
   dockEl.querySelectorAll(".dgrp").forEach(g=>{
     const b=g.querySelector("[data-cbadge]"), inner=[...g.querySelectorAll(".dm i[data-badge]")];
@@ -1134,7 +1163,7 @@ function admTab(t){
   if(t==="mac") aliasUI();
   if(t==="team"){ tmSay(""); loadTeam(); }
   const h=ADM_HEAD[t]; document.getElementById("admKick").textContent=h[0]; document.getElementById("admTitle").textContent=h[1]; document.getElementById("admDesc").innerHTML=h[2];
-  if(t==="conn") loadShared();
+  if(t==="conn"){ loadShared(); loadRequestAlerts(); }
 }
 
 /* ───────── shared connection: one Slack + one Frame.io sign-in for every hub app (shared-connection/README.md) ───────── */
@@ -1164,7 +1193,28 @@ async function loadShared(){
       :`<div class="anote">None yet. A Mac connects itself the first time a signed-in team member opens a hub app on it.</div>`;
   }catch(e){ $("scKeys").innerHTML=`<div class="anote err">${esc(e.message)}</div>`; }
 }
-document.getElementById("scRefresh").onclick=loadShared;
+/* client requests: the studio Mac (request-alerts/runner.py) reads this channel and posts there */
+async function loadRequestAlerts(){
+  const $=id=>document.getElementById(id), note=$("rqChanNote"); note.className="anote";
+  try{
+    const [a,b]=await Promise.all([getDoc(doc(db,"hub","requestAlerts")),getDoc(doc(db,"hub","requestAlertsStatus"))]);
+    const s=a.exists()?a.data():{}, st=b.exists()?b.data():null;
+    if(document.activeElement!==$("rqChan")) $("rqChan").value=s.channel||"";
+    $("rqListings").checked=s.listings!==false; $("rqTickets").checked=s.tickets!==false;
+    note.textContent=!st?"The studio Mac isn't watching for requests yet.":Date.now()-st.at>30*6e4?"The studio Mac last checked "+connAgo(st.at)+". Requests post when it's back on.":st.error?"Last problem: "+st.error:"The studio Mac is watching. Private properties are never posted.";
+  }catch(e){ note.className="anote err"; note.textContent=e.message; }
+}
+async function saveRequestAlerts(){
+  const $=id=>document.getElementById(id); let c=$("rqChan").value.trim(); if(c&&!/^[#CG]/.test(c)) c="#"+c; $("rqChan").value=c;
+  await setDoc(doc(db,"hub","requestAlerts"),{channel:c,listings:$("rqListings").checked,tickets:$("rqTickets").checked});
+  return c;
+}
+document.getElementById("rqChanSave").onclick=async()=>{ const n=document.getElementById("rqChanNote");
+  try{ const c=await saveRequestAlerts(); n.className="anote"; n.textContent=c?"Saved. Client requests go to "+c+".":"Saved. No channel, so nothing is posted."; }catch(e){ n.className="anote err"; n.textContent=e.message; } };
+document.getElementById("rqChanTest").onclick=async()=>{ const n=document.getElementById("rqChanNote");
+  try{ const c=await saveRequestAlerts(); if(!c) throw new Error("Add a channel first."); const r=await scCall("/slack/post",{text:"Test: client requests from the Studio Hub will show up here.",channel:c,as:"Client Requests"}); n.className="anote"; n.textContent="Test sent to "+(r.posted_to||c)+"."; }catch(e){ n.className="anote err"; n.textContent=e.message; } };
+["rqListings","rqTickets"].forEach(i=>document.getElementById(i).onchange=()=>document.getElementById("rqChanSave").click());
+document.getElementById("scRefresh").onclick=()=>{loadShared();loadRequestAlerts();};
 document.getElementById("scChanSave").onclick=async()=>{
   const note=document.getElementById("scChanNote");
   try{ const r=await scCall("/connect/settings",{slack_channel:document.getElementById("scChan").value.trim()}); document.getElementById("scChan").value=r.slack_channel; note.className="anote"; note.textContent="Saved. Every hub app posts to "+r.slack_channel+" from now on."; }
