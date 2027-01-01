@@ -204,7 +204,7 @@ import {getAuth,onAuthStateChanged,signInWithPopup,GoogleAuthProvider} from "htt
 import {getFirestore,doc,getDoc,getDocs,collection,runTransaction} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 /* Bump on every deploy. GitHub Pages caches at the edge for ~10 minutes. */
-const APP_VERSION="1.1.1", APP_BUILD="2026-12-30";
+const APP_VERSION="1.2.0", APP_BUILD="2026-12-30";
 /* PREVIEW: localhost only, ?demo=1. No sign-in, no Firestore, no Frame.io; reads ./branding-demo.json, a file that is
    never committed. ?as=editor shows the team's view, ?as=manager a manager's. */
 const DEMO=(location.hostname==="localhost"||location.hostname==="127.0.0.1")&&new URLSearchParams(location.search).has("demo");
@@ -355,6 +355,9 @@ function renderMain(){
   const pairHtml=pair.length?`<div class="two" style="margin-top:16px">${pair.map(x=>`<div class="tf"><div class="lbl">${x[0]}</div><div class="tfn" style="font-family:'${fam(x[1])}',var(--sans)">${esc(x[1])}</div></div>`).join("")}</div>`:"";
   const fonts=(b.fonts||[]).flatMap(f=>{ const rs=(f.roles&&f.roles.length)?f.roles:[["Font",""]]; return rs.map((r,i)=>`<dt>${esc(r[0])}</dt><dd>${esc(f.name)}${r[1]?" · "+esc(r[1]):""}${i===0&&safeUrl(f.url)?` · <a href="${esc(safeUrl(f.url))}" target="_blank" rel="noopener">Get it ↗</a>`:""}${i===0&&f.note?`<br><span style="color:var(--muted);font-weight:400;font-size:12.5px">${esc(f.note)}</span>`:""}</dd>`); }).join("");
   const rules=(b.dos&&b.dos.length)||(b.donts&&b.donts.length);
+  /* Claude rules: what Claude reads before it makes anything for this client. Kept apart from the team's Do and Don't. */
+  const cr=b.claude||{}, crHas=CLAUDE_KEYS.some(k=>(cr[k[0]]||[]).length);
+  const crHtml=`<section class="card sec full"><div class="sh"><h2>Claude rules</h2><small>Claude reads these before it makes graphics, motion graphics or carousels for this client</small></div>${crHas?`<div class="two">${CLAUDE_KEYS.filter(k=>(cr[k[0]]||[]).length).map(k=>`<div style="margin-bottom:16px"><div class="lbl" style="margin-bottom:8px">${k[1]}</div>${cr[k[0]].map(x=>`<p style="padding:7px 0;border-top:1px solid var(--line);color:var(--ink-2)">${esc(x)}</p>`).join("")}</div>`).join("")}</div>`:`<p class="empty">No rules yet.${ed?" Press Edit to add them.":""}</p>`}</section>`;
   m.innerHTML=`
   <div class="card"><div class="head">
     <div class="crumb">Clients / ${esc(clientName(b))}${isOn(b)?"":`<span class="off">Switched off · hidden from the team</span>`}</div>
@@ -374,6 +377,7 @@ function renderMain(){
       ${minor.length?`<div class="lbl" style="margin:16px 0 10px">Supporting colors</div><div class="sw">${minor.map(sw).join("")}</div>`:""}
       ${pairHtml}${fonts?`<dl class="kv" style="margin-top:16px">${fonts}</dl>`:""}<div id="fontFiles"></div></section>
     ${rules?`<section class="card sec full"><div class="sh"><h2>Rules</h2></div><div class="two"><div><div class="lbl" style="margin-bottom:8px;color:var(--done)">Do</div>${(b.dos||[]).map(x=>`<p style="padding:7px 0;border-top:1px solid var(--line);color:var(--ink-2)">${esc(x)}</p>`).join("")}</div><div><div class="lbl" style="margin-bottom:8px;color:var(--red)">Don't</div>${(b.donts||[]).map(x=>`<p style="padding:7px 0;border-top:1px solid var(--line);color:var(--ink-2)">${esc(x)}</p>`).join("")}</div></div></section>`:""}
+    ${crHtml}
     <section class="card sec full" style="padding:12px 20px"><button class="fold ${UI.tools?"open":""}" data-fold><span class="chev">›</span><b>Tool settings</b><small>Words to get right, Caption settings, Cody settings</small></button><div id="toolsBody"></div></section>
   </div>`;
   const ti=$("#tagIn"); if(ti){ ti.focus(); ti.onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); addTag(ti.value); } if(e.key==="Escape"){ UI.addTag=false; renderMain(); } }; ti.onblur=()=>{ if(UI.addTag){ UI.addTag=false; renderMain(); } }; }
@@ -473,7 +477,7 @@ async function addBrand(){
   draw();
 }
 /* Import: a JSON file of prepared pages ({brands:[…]} or a bare array). Matched by id, then by name. */
-const FIELDS=["abbr","name","parent","about","aboutLong","kind","tags","folderUrl","project","toolsId","logoName","colors","colorNote","fonts","headingFont","bodyFont","voice","dos","donts"];
+const FIELDS=["abbr","name","parent","about","aboutLong","kind","tags","folderUrl","project","toolsId","logoName","colors","colorNote","fonts","headingFont","bodyFont","claude","voice","dos","donts"];
 async function importFile(file){
   let incoming;
   try{ const j=JSON.parse(await file.text()); incoming=Array.isArray(j)?j:j.brands; if(!Array.isArray(incoming)||!incoming.length) throw 0; }
@@ -490,6 +494,7 @@ async function importFile(file){
 }
 
 /* ───────── edit (founder + managers) ───────── */
+const CLAUDE_KEYS=[["all","Everything"],["graphics","Graphics"],["motion","Motion graphics"],["carousels","Carousels"]];
 const lines=s=>String(s||"").split("\n").map(x=>x.trim()).filter(Boolean);
 const hex6=h=>{ h=String(h||"").trim(); return okHex(h)?(h.length===4?"#"+h.slice(1).split("").map(x=>x+x).join(""):h):"#888888"; };
 function colorRow(c){ return `<div class="crow" data-color><input type="color" value="${esc(hex6(c.hex))}" aria-label="Pick the color">
@@ -518,6 +523,8 @@ function renderEdit(){
     <div class="fs"><span class="lbl">Rules (optional)</span><div class="two">
       <label class="fl"><span>Do, one per line</span><textarea class="ta" id="eDos">${esc((b.dos||[]).join("\n"))}</textarea></label>
       <label class="fl"><span>Don't, one per line</span><textarea class="ta" id="eDonts">${esc((b.donts||[]).join("\n"))}</textarea></label></div></div>
+    <div class="fs"><span class="lbl">Claude rules</span><p class="empty" style="font-size:12px;margin:-2px 0 12px">Claude reads these before it makes anything for this client. Write one rule per line.</p><div class="two">
+      ${CLAUDE_KEYS.map(k=>`<label class="fl"><span>${k[1]}</span><textarea class="ta" id="eCl_${k[0]}">${esc((((b.claude||{})[k[0]])||[]).join("\n"))}</textarea></label>`).join("")}</div></div>
     <div class="fs"><span class="lbl">Set-up</span>
       <label class="fl"><span>Part of (optional)</span><input class="in" id="eParent" value="${esc(b.parent||"")}" placeholder="The client's name, when this is one of several sets of branding they have"></label>
       <label class="fl"><span>Brand Assets folder in Frame.io (link)</span><input class="in" id="eFolder" value="${esc(b.folderUrl||"")}" placeholder="https://next.frame.io/project/…"><small>Leave this empty and the page looks for a folder named Brand Assets at the top of the client's Frame.io project.</small></label>
@@ -537,7 +544,8 @@ async function saveEdit(){
   try{ await saveBrands(list=>{ const b=list.find(x=>x.id===id); if(!b) throw new Error("this page no longer exists");
       b.aboutLong=about; if(short) b.kind="short"; else delete b.kind; b.parent=parent; b.folderUrl=folder; b.logoName=logo; b.headingFont=$("#eHead").value.trim(); b.bodyFont=$("#eBody").value.trim();
       b.colors=colors.map(c=>{ const o={name:c.name||c.hex.toUpperCase(),hex:c.hex}; if(c.pms) o.pms=c.pms; if(c.role) o.role=c.role; if(c.derived) o.group="derived"; return o; });
-      b.fonts=fonts; b.dos=dos; b.donts=donts; ["aboutLong","parent","folderUrl","logoName","headingFont","bodyFont"].forEach(k=>{ if(!b[k]) delete b[k]; });
+      b.fonts=fonts; b.dos=dos; b.donts=donts;
+      const cl={}; CLAUDE_KEYS.forEach(k=>{ const v=lines($("#eCl_"+k[0]).value); if(v.length) cl[k[0]]=v; }); if(Object.keys(cl).length) b.claude=cl; else delete b.claude; ["aboutLong","parent","folderUrl","logoName","headingFont","bodyFont"].forEach(k=>{ if(!b[k]) delete b[k]; });
       b.at=Date.now(); b.updatedBy=MYEMAIL||"preview"; });
     FCACHE.delete(id); UI.modal=null; toast("Saved"); draw();
   }catch(e){ bad(failText(e)); }
