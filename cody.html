@@ -229,7 +229,7 @@ details.attic>summary{cursor:pointer;list-style:none} details.attic>summary::aft
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="3.9.1";
+const APP_VERSION="3.9.2";
 const P=new URLSearchParams(location.search);
 const ON_LOCALHOST=location.hostname==="localhost"||location.hostname==="127.0.0.1";
 /* A browser, or the hub's frame, can hold an old copy of this page for a while after a release. So on every load the page
@@ -437,6 +437,17 @@ async function shelf(v,what){
 /* Complete: a person's mark that everything wanted from a long-form video has been made. Home stops counting it as work in hand. */
 const isDone=v=>!!(v&&v.completeAt);
 const openClip=c=>!isDone(JOBS.find(j=>j.id===c.video));
+/* Clipped against used, saved when a video is marked complete: every clip Cody picked, how many a person approved, how many were delivered (used), and the ones left. */
+function tallyOf(v){ const k=kidsOf(v.id), sc=c=>c.score&&c.score.total!=null?+c.score.total:null, used=k.filter(c=>c.status==="delivered");
+  return {clipped:k.length,approved:k.filter(c=>!["suggested","skipped"].includes(c.status)).length,used:used.length,days:v.createdAt?+((now()-v.createdAt)/86400000).toFixed(1):0,
+    unused:k.filter(c=>c.status!=="delivered").slice(0,40).map(c=>({title:titleOf(c).slice(0,80),score:sc(c),status:c.status})),usedScores:used.map(sc).filter(x=>x!=null).slice(0,40)}; }
+const tallyFor=v=>v.tally||tallyOf(v);
+const usedWord=T=>T.used+" of "+T.clipped+" clip"+(T.clipped===1?"":"s")+" used";
+function usedHistory(days){ const t=now(), seen={}, out=[];      // one row per completed video: the ones still in Cody (archived too), then deleted ones from the saved history
+  JOBS.filter(j=>j.kind==="video"&&j.completeAt&&t-j.completeAt<days*86400000).forEach(j=>{ seen[j.id]=1; out.push({client:j.client||"general",...tallyFor(j)}); });
+  const gone={}; FEED.filter(f=>(f.kind==="complete"||f.kind==="reopen")&&f.video&&!JOBS.some(j=>j.id===f.video)&&t-(f.at||0)<days*86400000).sort((a,b)=>(a.at||0)-(b.at||0)).forEach(f=>{ gone[f.video]=f; });
+  Object.values(gone).filter(f=>f.kind==="complete").forEach(f=>out.push({client:f.forClient||"general",clipped:f.clipped||0,used:f.used||0}));
+  return out; }
 const clipsOf=v=>clips().filter(c=>c.video===v).sort((a,b)=>(a.n||0)-(b.n||0));
 const titleOf=j=>((j.title||[]).filter(Boolean).join(" ")||base(j.name)||"Clip");
 const upd=(id,data)=>api.set(JOBS_COL+"/"+id,{...data,updatedAt:now()},true).catch(e=>top(e.message));
@@ -980,7 +991,7 @@ function startLooks(){
 
 /* ───────── home: client, then long-form video, then everything made from it ───────── */
 function sumOf(v){ const cl=clipsOf(v.id); if(v.status!=="done") return stateLine(v);
-  if(isDone(v)){ const d=cl.filter(c=>c.status==="delivered").length; return "Complete · "+d+" clip"+(d===1?"":"s")+" delivered"; }
+  if(isDone(v)) return "Complete · "+usedWord(tallyFor(v));
   const n=f=>cl.filter(f).length, parts=[[n(c=>c.status==="suggested"),"to approve"],[n(c=>c.status==="picked"),"to edit"],[n(c=>c.status==="edit-check"),"to review"],[n(c=>c.status==="review"),"for the final check"],[n(c=>c.status==="approved"),"approved"],[n(c=>c.status==="queued"||WORKING.includes(c.status)),"on the studio Mac"],[n(c=>c.status==="delivered"),"delivered"]].filter(p=>p[0]);
   const all=cl.filter(c=>c.status!=="skipped").length;
   return all+" clip"+(all===1?"":"s")+(parts.length?" · "+(parts.length===1&&parts[0][0]===all?"all "+parts[0][1]:parts.map(p=>p[0]+" "+p[1]).join(", ")):""); }
@@ -999,6 +1010,7 @@ function homeHtml(){
   const weeks=[...Array(8)].map((_,i)=>{ const a=t-(8-i)*wk, b=a+wk; return {n:delivered.filter(c=>c.deliveredAt>=a&&c.deliveredAt<b).length,label:i===7?"This week":new Date(a+wk).toLocaleDateString("en-US",{month:"short",day:"numeric"})}; }), wmax=Math.max(1,...weeks.map(w=>w.n));
   const stage=PAGES.map(([k,name])=>k==="ingest"?[name,vs.filter(x=>x.status!=="done"&&x.status!=="failed").length,false]:[name,live.filter(c=>pageOf(c)===k&&c.status!=="delivered"&&c.status!=="skipped").length,live.some(c=>pageOf(c)===k&&NEEDS.includes(c.status))]), smax=Math.max(1,...stage.map(x=>x[1]));
   const byC={}; month.forEach(c=>{ byC[c.client]=(byC[c.client]||0)+1; }); const bc=Object.entries(byC).sort((a,b)=>b[1]-a[1]).slice(0,6), bmax=Math.max(1,...bc.map(b=>b[1]));
+  const hist=usedHistory(90), hu={}; hist.forEach(h=>{ const x=hu[h.client]||(hu[h.client]=[0,0]); x[0]+=h.used; x[1]+=h.clipped; }); const hrows=Object.entries(hu).sort((a,b)=>b[1][1]-a[1][1]).slice(0,6), hAll=hist.reduce((a,h)=>[a[0]+h.used,a[1]+h.clipped],[0,0]);
   const prow=(name,n,max,color)=>`<div class="prow"><span>${esc(name)}</span><span class="pbar"><i style="width:${Math.round(n/max*100)}%;background:${color}"></i></span><b>${n}</b></div>`;
   const stats=`<div class="kpis">
     <div class="pn kp dark"><span>Waiting on a person</span><b>${need}</b><span>${need?"Oldest has waited "+ago(oldest).replace(" ago",""):"Nothing is waiting"}</span></div>
@@ -1007,7 +1019,8 @@ function homeHtml(){
     <div class="pn kp"><span>Raw to delivered</span><b>${days?days.toFixed(1)+" days":"n/a"}</b><span>${fin.length?fin.length+" video"+(fin.length===1?"":"s")+" marked complete, "+finDays.toFixed(1)+" days each":"Average over the last 30 days"}</span></div></div>`;
   const charts=`<div class="cols"><section class="pn grow2"><div class="ph">Clips delivered each week</div><div class="chart" role="img" aria-label="Clips delivered in each of the last eight weeks">${weeks.map((w,i)=>`<div><b>${w.n}</b><i style="height:${Math.round(w.n/wmax*120)}px;background:${i===7?"#1c211f":"#92ABA7"}"></i><span>${esc(w.label)}</span></div>`).join("")}</div></section>
     <section class="pn grow1"><div class="ph">Where clips are right now</div><div class="pb">${stage.map(x=>prow(x[0],x[1],smax,x[2]?"#d0631e":"#c1873a")).join("")}<span class="mu">Orange is waiting on a person.</span></div></section>
-    <section class="pn grow1"><div class="ph">Delivered this month, by client</div><div class="pb">${bc.map(b=>prow(clientOf(b[0]).name,b[1],bmax,"#1c211f")).join("")||`<span class="mu">Nothing delivered yet this month.</span>`}</div></section></div>`;
+    <section class="pn grow1"><div class="ph">Delivered this month, by client</div><div class="pb">${bc.map(b=>prow(clientOf(b[0]).name,b[1],bmax,"#1c211f")).join("")||`<span class="mu">Nothing delivered yet this month.</span>`}</div></section>
+    <section class="pn grow1"><div class="ph">Clipped against used · last 90 days</div><div class="pb">${hrows.map(([k,x])=>`<div class="prow" style="grid-template-columns:120px 1fr 64px"><span>${esc(clientOf(k).name)}</span><span class="pbar"><i style="width:${x[1]?Math.round(x[0]/x[1]*100):0}%;background:var(--done)"></i></span><b>${x[0]} of ${x[1]}</b></div>`).join("")||`<span class="mu">Mark a video complete on the Ingest page to start this count.</span>`}${hist.length?`<span class="mu">${hist.length} completed video${hist.length===1?"":"s"}. ${hAll[1]?Math.round(hAll[0]/hAll[1]*100):0}% of the clips Cody picked were delivered.</span>`:""}</div></section></div>`;
   return `<div class="head"><h2>Home</h2><span class="spacer"></span><a class="btn go" href="#ingest">New long-form video</a></div>${stats}
   ${vs.length?`<div class="h3"><section class="pn"><div class="ph">Clients</div><div class="pb">${ids.map(k=>{ const n=needOf(k), nv=vs.filter(x=>(x.client||"general")===k).length; return `<button class="it sel${k===HC?" on":""}" data-hc="${esc(k)}"><span class="grow"><b>${esc(clientOf(k).name)}</b><span class="mu">${nv} long-form · ${n?n+" clip"+(n===1?" needs":"s need")+" you":"nothing waiting"}</span></span></button>`; }).join("")}</div></section>
     <section class="pn"><div class="ph">${esc(clientOf(HC).name)} · long-form videos</div><div class="pb">${mineV.map(x=>`<button class="it sel${v&&x.id===v.id?" on":""}" data-hv="${x.id}"${isDone(x)?' style="background:var(--done-soft);border-color:#b9d6c5"':""}>${isDone(x)?`<span class="finwrap" style="width:92px;flex:none">${th(x,true)}<i class="tick" aria-hidden="true"></i></span>`:th(x,true)}<span class="grow"><b>${esc(base(x.name))}</b><span class="mu">${x.info?clock(x.info.duration)+" · ":""}added ${new Date(x.createdAt||t).toLocaleDateString("en-US",{month:"short",day:"numeric"})}</span><span class="mu">${esc(sumOf(x))}</span>${bar(x)}</span></button>`).join("")}</div></section>
@@ -1113,7 +1126,7 @@ function ingestHtml(v){
       <div class="it"><span class="tg">Pipeline</span><span class="grow">${t?esc(t.label):"Not linked to a pipeline task"}<span class="mu">Read only. Cody never changes the pipeline.</span></span>${t?`<a class="btn" href="${PIPELINE_URL}" target="_blank" rel="noopener">Open the pipeline</a>`:""}<button class="btn" id="vTask" aria-expanded="${CAL.open}">${CAL.open?"Close the calendar":t?"Change":"Link a task"}</button></div>
       ${CAL.open?calHtml(v):""}
       ${v.slackNote?`<div class="it"><span class="tg">Slack</span><span class="grow">${esc(v.slackStatus||"")}</span></div>`:""}
-      ${isDone(v)?`<div class="it"><span class="tg">Complete</span><span class="grow">Marked complete ${new Date(v.completeAt).toLocaleDateString("en-US",{month:"short",day:"numeric"})}${v.completeBy?" by "+esc(v.completeBy.split("@")[0]):""}<span class="mu">Home no longer counts this video or its leftover clips as work in hand.</span></span></div>`:""}
+      ${isDone(v)?`<div class="it"><span class="tg">Complete</span><span class="grow">Marked complete ${new Date(v.completeAt).toLocaleDateString("en-US",{month:"short",day:"numeric"})}${v.completeBy?" by "+esc(v.completeBy.split("@")[0]):""}<span class="mu">${(T=>usedWord(T)+(T.clipped-T.used?". "+(T.clipped-T.used)+" left unused":"")+".")(tallyFor(v))}</span></span></div>`:""}
       <div class="row end">${can?"":`<span class="mu">Archive and delete need the studio Mac on Cody 3.1.1 or later.</span>`}${can&&shelfBusy(v)?`<span class="mu">${v.todo?"The studio Mac is on it.":"Wait until this video and its clips have finished working."}</span>`:""}<button class="btn" id="vDone"${v.status==="done"&&!shelfBusy(v)?"":" disabled"}>${isDone(v)?"Reopen":"Mark complete"}</button><button class="btn" data-shelf="archive" data-id="${v.id}"${can&&!shelfBusy(v)?"":" disabled"}>Archive</button><button class="btn danger" data-shelf="delete" data-id="${v.id}"${can&&!shelfBusy(v)?"":" disabled"}>Delete</button></div></div></section>
     <section class="pn grow1"><div class="ph">What it heard</div><div class="pb">${v.status==="done"?`<div class="mu">${(v.changes||[]).length} word${(v.changes||[]).length===1?"":"s"} fixed</div>${(v.changes||[]).slice(0,8).map(c=>`<div class="it"><span class="grow">${esc(c.fixed)}<span class="mu">heard “${esc(c.heard)}”</span></span><span class="mu">${clock(c.at||0)}</span></div>`).join("")}${(v.flags||[]).slice(0,4).map(f=>`<div class="it"><span class="tg need">Listen</span><span class="grow">${esc(f.heard)}<span class="mu">${esc(f.note)}</span></span></div>`).join("")}${v.note?`<div class="mu">${esc(v.note)}</div>`:""}`:`<div class="mu">${esc(stateLine(v))}</div>`}</div></section></div>`;
 }
@@ -1123,7 +1136,9 @@ function ingestWire(v){
   $("#pane").querySelectorAll("[data-shelf]").forEach(b=>b.onclick=()=>{ const x=JOBS.find(j=>j.id===b.dataset.id); if(x) shelf(x,b.dataset.shelf); });
   const at=$("#pane").querySelector("details.attic"); if(at) at.ontoggle=()=>{ ATTIC=at.open; };
   if(!v) return;
-  $("#vDone").onclick=()=>upd(v.id,isDone(v)?{completeAt:0,completeBy:""}:{completeAt:now(),completeBy:ME});
+  $("#vDone").onclick=()=>{ const T=tallyOf(v), row={forClient:v.client||"general",video:v.id,name:base(v.name),by:ME,at:now()};      // "forClient", not "client": the studio Mac reads this collection by client for Claude's lessons, and this is not one
+    if(isDone(v)){ upd(v.id,{completeAt:0,completeBy:"",tally:null}); api.add(FEED_COL,{kind:"reopen",...row}).catch(()=>{}); }
+    else { upd(v.id,{completeAt:now(),completeBy:ME,tally:T}); api.add(FEED_COL,{kind:"complete",...row,...T}).catch(()=>{}); } };
   if($("#vRetry")) $("#vRetry").onclick=()=>upd(v.id,{status:"queued",error:"",progress:0,stopped:false,stopAsked:0});
   if($("#vStop")) $("#vStop").onclick=()=>upd(v.id,{stopAsked:now(),stopBy:ME});
   if($("#vNext")) $("#vNext").onclick=()=>upd(v.id,{priority:now()});
