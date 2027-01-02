@@ -157,6 +157,10 @@ button.it{width:100%} .ell{overflow:hidden;text-overflow:ellipsis;white-space:no
 details.attic>summary{cursor:pointer;list-style:none} details.attic>summary::after{content:' ▸';color:var(--mu,#7a8580)} details.attic[open]>summary::after{content:' ▾'} details.attic .it .th.wide{width:92px;flex:none} details.gfx{border:1px solid var(--line);border-radius:9px;padding:0 11px} details.gfx summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer} details.gfx[open]{padding-bottom:11px} details.gfx .it{margin-bottom:8px}
 .vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;flex-direction:initial}
 .vcard{display:flex;flex-direction:column;gap:3px;align-items:flex-start;text-align:left;padding:9px;border-radius:10px;border:1px solid var(--line);background:#f7f9f8;min-width:0} .vcard.on{border-color:var(--sage-800);background:var(--soft)} .vcard .th.wide{width:100%;height:auto;aspect-ratio:16/9} .vcard b{overflow-wrap:anywhere}
+.vcard.fin{background:var(--done-soft);border-color:#b9d6c5} .vcard.fin.on{border-color:var(--done)} .vcard.fin .st{color:var(--done);font-weight:700}
+.finwrap{position:relative;display:block;width:100%} .finwrap .th{display:block;opacity:.55}
+.finwrap .tick{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:var(--done);box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.finwrap .tick:after{content:"";position:absolute;left:12px;top:7px;width:8px;height:15px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg)}
 .files .th.wide{width:64px;height:36px}
 .fth{width:104px;height:64px;border-radius:7px;flex:none;display:block;background:#161a19 center/contain no-repeat} .fth.none{background:#e9eeeb;position:relative} .fth.none::after{content:'';position:absolute;left:50%;top:50%;margin:-9px 0 0 -6px;border-style:solid;border-width:9px 0 9px 15px;border-color:transparent transparent transparent #a9b5b0}
 .th.pic.tall{background-color:#161a19;background-size:contain;background-repeat:no-repeat}
@@ -225,7 +229,7 @@ details.attic>summary{cursor:pointer;list-style:none} details.attic>summary::aft
 
 <script type="module">
 /* Bump on every deploy: GitHub Pages caches at the edge for about 10 minutes. */
-const APP_VERSION="3.9.0";
+const APP_VERSION="3.9.1";
 const P=new URLSearchParams(location.search);
 const ON_LOCALHOST=location.hostname==="localhost"||location.hostname==="127.0.0.1";
 /* A browser, or the hub's frame, can hold an old copy of this page for a while after a release. So on every load the page
@@ -430,6 +434,9 @@ async function shelf(v,what){
   else await upd(v.id,{status:"queued",todo:what,progress:0,request:{...(v.request||{}),was:v.todo?"done":v.status}});
   if(what!=="restore"&&CUR===v.id) setCur(""); if(what==="archive") ATTIC=true; go({view:"ingest"});
 }
+/* Complete: a person's mark that everything wanted from a long-form video has been made. Home stops counting it as work in hand. */
+const isDone=v=>!!(v&&v.completeAt);
+const openClip=c=>!isDone(JOBS.find(j=>j.id===c.video));
 const clipsOf=v=>clips().filter(c=>c.video===v).sort((a,b)=>(a.n||0)-(b.n||0));
 const titleOf=j=>((j.title||[]).filter(Boolean).join(" ")||base(j.name)||"Clip");
 const upd=(id,data)=>api.set(JOBS_COL+"/"+id,{...data,updatedAt:now()},true).catch(e=>top(e.message));
@@ -519,6 +526,7 @@ const SCHEMES = {
   'black-bars': { draw: blackbars },      // one layout: no tiers, no light or dark
   'black-bars-square': { draw: (ctx, tier, time, b) => blackbars(ctx, tier, time, b, true) },   // the same, with a square band
   'full-screen': { draw: fullscreen },    // one layout: the footage and its captions
+  'fx': { draw: fxdemo },                 // one step-by-step effect; its "tier" is the effect's name
 };
 function draw(ctx, lookId, tier, time, b) {
   if (SCHEMES[lookId] && SCHEMES[lookId].draw) return SCHEMES[lookId].draw(ctx, tier, time, b);
@@ -792,6 +800,35 @@ function fullscreen(ctx, tier, time, b) {
     ln.forEach(([s, bd], i) => { ctx.font = `${bd ? 700 : 300} ${size}px ${HEL}`; ctx.textAlign = 'left'; ctx.fillText(s, x, first + k * size * 1.03); x += ws[i] + sp; }); });
   ctx.restore();
 }
+// ---- step-by-step effects: one effect at a time over a stand-in speaker, so hovering an effect shows what it does ----
+const FXTONES = [['#9CC3D9', '#4F7C99'], ['#E0B98C', '#A8693F'], ['#A9C9A0', '#4F7F58'], ['#D9A6B5', '#94506A'], ['#C9C2E8', '#6B5FA8'], ['#E6D28F', '#A88A3A']], FXBW = ['#C4C4C4', '#555555'];
+function fxset(ctx, shot, cut) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 360, 640);      // a plain black screen; a cut effect shows "Shot 1" turning into "Shot 2"
+  if (cut) { ctx.font = '700 44px "Helvetica Neue",Inter,Arial,sans-serif'; ctx.fillStyle = shot ? '#B79BE0' : '#FFFFFF'; ctx.fillText(shot ? 'SHOT 2' : 'SHOT 1', 180, 300); } }
+function fxman() {}
+function fxcard(ctx, x, y, w, h, rot, k, tone, border = 4) { if (k <= .01) return; ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(k, k);
+  ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 6; ctx.fillStyle = '#FFF'; round(ctx, -w / 2, -h / 2, w, h, 6); ctx.fill(); ctx.shadowColor = 'transparent';
+  const g = ctx.createLinearGradient(0, -h / 2, 0, h / 2); g.addColorStop(0, tone[0]); g.addColorStop(1, tone[1]); ctx.fillStyle = g; round(ctx, -w / 2 + border, -h / 2 + border, w - border * 2, h - border * 2, 4); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.arc(-w * .18, -h * .16, Math.min(w, h) * .11, 0, 7); ctx.fill(); ctx.restore(); }
+function fxdemo(ctx, type, time, b) {
+  const W = 360, H = 640, t = time % 3.4, HEL = '"Helvetica Neue",Inter,Arial,sans-serif', A = '#B79BE0', cx = W / 2 + 6, at = 1.7;
+  const p = (a, d) => clamp((t - a) / d), gone = 1 - p(2.8, .3), pop = a => backOut(p(a, .35)) * gone, shot = (type === 'zoom_blur' || type === 'light_flash') && t > at;
+  const word = (s, x, y, px, col, k, wt = 800) => { if (k <= .01) return; ctx.save(); ctx.translate(x, y); ctx.scale(k, k); ctx.font = `${wt} ${px}px ${HEL}`; ctx.fillStyle = col; ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3; ctx.fillText(s, 0, 0); ctx.restore(); };
+  const ring = front => { for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + time * 1.3, d = Math.sin(a); if ((d >= 0) !== front) continue; fxcard(ctx, cx + Math.cos(a) * 132, 292 + d * 20, 84, 112, 0, (.74 + .26 * d) * easeOut(p(.4, .4)) * gone, FXTONES[i]); } };
+  ctx.save(); ctx.clearRect(0, 0, W, H); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (type === 'zoom_blur' && Math.abs(t - at) < .2) { const k = 1 - Math.abs(t - at) / .2;      // a blurred push across the cut
+    for (let i = 0; i < 7; i++) { const z = 1 + k * .08 * i; ctx.globalAlpha = i ? .26 : 1; ctx.save(); ctx.translate(W / 2, H * .4); ctx.scale(z, z); ctx.translate(-W / 2, -H * .4); fxset(ctx, shot, type === 'zoom_blur' || type === 'light_flash'); fxman(ctx, time); ctx.restore(); } ctx.globalAlpha = 1; }
+  else { fxset(ctx, shot, type === 'zoom_blur' || type === 'light_flash');
+    if (type === 'text_behind') { const k = easeOut(p(.5, .3)) * gone; ctx.globalAlpha = k; word('has', cx, 138 + (1 - k) * 14, 26, '#F4EFE8', 1, 'italic 400'); word('humbled', cx, 206 + (1 - k) * 22, 76, '#F4EFE8', 1); ctx.globalAlpha = 1; }
+    if (type === 'carousel') ring(false);
+    fxman(ctx, time);
+    if (type === 'carousel') ring(true);
+    if (type === 'word_pop') word('LAST YEAR', cx, 128, 54, A, pop(.5));
+    if (type === 'number_title') { word('1', cx, 392, 120, A, pop(.5)); const k = easeOut(p(.75, .3)) * gone; ctx.globalAlpha = k; word('WAIT TO HIRE HELP', cx, 474 + (1 - k) * 16, 25, '#FFFFFF', 1); ctx.globalAlpha = 1; }
+    if (type === 'bw_cards') { fxcard(ctx, cx - 120, 250, 96, 124, -.12, pop(.5), FXBW, 6); fxcard(ctx, cx + 118, 244, 96, 124, .1, pop(.8), FXBW, 6); }
+    if (type === 'photo_grid') [[98, 196, 150, 160], [262, 196, 150, 160], [66, 372, 104, 130], [180, 372, 104, 130], [294, 372, 104, 130]].forEach((c, i) => fxcard(ctx, c[0], c[1], c[2], c[3], 0, pop(.5 + i * .13), FXTONES[i], 3)); }
+  if (type === 'light_flash') { const k = 1 - Math.abs(t - at) / .22; if (k > 0) { ctx.fillStyle = `rgba(255,255,255,${k})`; ctx.fillRect(0, 0, W, H); } }
+  ctx.restore();
+}
 /* The Fifth Horseman: the opening words typeset as they are said, the big word behind the speaker. */
 function horseman(ctx, pairing, time, b) {
   const W = 360, H = 640, A = b.colors.accent || '#8A8A8A', LOOP = 5.2, t = time % LOOP, out = clamp((t - 4.7) / .4);
@@ -943,35 +980,37 @@ function startLooks(){
 
 /* ───────── home: client, then long-form video, then everything made from it ───────── */
 function sumOf(v){ const cl=clipsOf(v.id); if(v.status!=="done") return stateLine(v);
+  if(isDone(v)){ const d=cl.filter(c=>c.status==="delivered").length; return "Complete · "+d+" clip"+(d===1?"":"s")+" delivered"; }
   const n=f=>cl.filter(f).length, parts=[[n(c=>c.status==="suggested"),"to approve"],[n(c=>c.status==="picked"),"to edit"],[n(c=>c.status==="edit-check"),"to review"],[n(c=>c.status==="review"),"for the final check"],[n(c=>c.status==="approved"),"approved"],[n(c=>c.status==="queued"||WORKING.includes(c.status)),"on the studio Mac"],[n(c=>c.status==="delivered"),"delivered"]].filter(p=>p[0]);
   const all=cl.filter(c=>c.status!=="skipped").length;
   return all+" clip"+(all===1?"":"s")+(parts.length?" · "+(parts.length===1&&parts[0][0]===all?"all "+parts[0][1]:parts.map(p=>p[0]+" "+p[1]).join(", ")):""); }
 function homeHtml(){
   const cs=clips(), wk=7*86400000, t=now(), vs=videos();
-  const thisW=cs.filter(c=>c.status==="delivered"&&c.deliveredAt&&t-c.deliveredAt<wk).length, need=cs.filter(c=>NEEDS.includes(c.status)).length, q=(QUEUE&&QUEUE.items)||[];
-  const ids=[...new Set(vs.map(v=>v.client||"general"))], needOf=k=>cs.filter(c=>c.client===k&&NEEDS.includes(c.status)).length;
+  const thisW=cs.filter(c=>c.status==="delivered"&&c.deliveredAt&&t-c.deliveredAt<wk).length, live=cs.filter(openClip), need=live.filter(c=>NEEDS.includes(c.status)).length, q=(QUEUE&&QUEUE.items)||[];
+  const ids=[...new Set(vs.map(v=>v.client||"general"))], needOf=k=>live.filter(c=>c.client===k&&NEEDS.includes(c.status)).length;
   ids.sort((a,b)=>needOf(b)-needOf(a)||clientOf(a).name.localeCompare(clientOf(b).name));
   const cur=vs.find(v=>v.id===CUR); if(cur&&!HC) HC=cur.client||"general"; if(!ids.includes(HC)) HC=cur?cur.client:(ids[0]||"");
-  const mineV=vs.filter(v=>(v.client||"general")===HC), v=mineV.find(x=>x.id===CUR)||mineV[0]; if(v&&v.id!==CUR) setCur(v.id); const cl=v?clipsOf(v.id).filter(c=>c.status!=="skipped"):[];
+  const mineV=vs.filter(v=>(v.client||"general")===HC).sort((a,b)=>isDone(a)-isDone(b)), v=mineV.find(x=>x.id===CUR)||mineV[0]; if(v&&v.id!==CUR) setCur(v.id); const cl=v?clipsOf(v.id).filter(c=>c.status!=="skipped"):[];
   const why={}; FEED.filter(f=>(f.kind==="sendback"||f.kind==="comment")&&t-(f.at||0)<30*86400000).forEach(f=>(f.reasons||[]).forEach(r=>{ why[r]=(why[r]||0)+1; })); const wy=Object.entries(why).sort((a,b)=>b[1]-a[1]).slice(0,5), ymax=Math.max(1,...wy.map(b=>b[1]));
   const delivered=cs.filter(c=>c.status==="delivered"&&c.deliveredAt), lastW=delivered.filter(c=>t-c.deliveredAt>=wk&&t-c.deliveredAt<2*wk).length;
-  const needs=cs.filter(c=>NEEDS.includes(c.status)), oldest=needs.reduce((m,c)=>Math.min(m,c.readyAt||c.updatedAt||c.createdAt||t),t), inProg=vs.filter(x=>x.status!=="done"||clipsOf(x.id).some(c=>c.status!=="delivered"&&c.status!=="skipped")).length;
+  const needs=live.filter(c=>NEEDS.includes(c.status)), oldest=needs.reduce((m,c)=>Math.min(m,c.readyAt||c.updatedAt||c.createdAt||t),t), inProg=vs.filter(x=>!isDone(x)&&(x.status!=="done"||clipsOf(x.id).some(c=>c.status!=="delivered"&&c.status!=="skipped"))).length;
+  const fin=JOBS.filter(j=>j.kind==="video"&&j.completeAt&&j.createdAt&&t-j.completeAt<30*86400000), finDays=fin.length?fin.reduce((a,j)=>a+(j.completeAt-j.createdAt),0)/fin.length/86400000:0;      // archived ones count too
   const month=delivered.filter(c=>t-c.deliveredAt<30*86400000), turn=month.map(c=>{ const x=JOBS.find(j=>j.id===c.video); return x&&x.createdAt?c.deliveredAt-x.createdAt:0; }).filter(x=>x>0), days=turn.length?turn.reduce((a,b)=>a+b,0)/turn.length/86400000:0;
   const weeks=[...Array(8)].map((_,i)=>{ const a=t-(8-i)*wk, b=a+wk; return {n:delivered.filter(c=>c.deliveredAt>=a&&c.deliveredAt<b).length,label:i===7?"This week":new Date(a+wk).toLocaleDateString("en-US",{month:"short",day:"numeric"})}; }), wmax=Math.max(1,...weeks.map(w=>w.n));
-  const stage=PAGES.map(([k,name])=>k==="ingest"?[name,vs.filter(x=>x.status!=="done"&&x.status!=="failed").length,false]:[name,cs.filter(c=>pageOf(c)===k&&c.status!=="delivered"&&c.status!=="skipped").length,cs.some(c=>pageOf(c)===k&&NEEDS.includes(c.status))]), smax=Math.max(1,...stage.map(x=>x[1]));
+  const stage=PAGES.map(([k,name])=>k==="ingest"?[name,vs.filter(x=>x.status!=="done"&&x.status!=="failed").length,false]:[name,live.filter(c=>pageOf(c)===k&&c.status!=="delivered"&&c.status!=="skipped").length,live.some(c=>pageOf(c)===k&&NEEDS.includes(c.status))]), smax=Math.max(1,...stage.map(x=>x[1]));
   const byC={}; month.forEach(c=>{ byC[c.client]=(byC[c.client]||0)+1; }); const bc=Object.entries(byC).sort((a,b)=>b[1]-a[1]).slice(0,6), bmax=Math.max(1,...bc.map(b=>b[1]));
   const prow=(name,n,max,color)=>`<div class="prow"><span>${esc(name)}</span><span class="pbar"><i style="width:${Math.round(n/max*100)}%;background:${color}"></i></span><b>${n}</b></div>`;
   const stats=`<div class="kpis">
     <div class="pn kp dark"><span>Waiting on a person</span><b>${need}</b><span>${need?"Oldest has waited "+ago(oldest).replace(" ago",""):"Nothing is waiting"}</span></div>
     <div class="pn kp"><span>Long-form videos in progress</span><b>${inProg}</b><span>${RUNNER&&RUNNER.state==="working"?"1 job on the studio Mac now":"The studio Mac is free"}</span></div>
     <div class="pn kp"><span>Clips delivered this week</span><b>${thisW}</b><span>${thisW>=lastW?(thisW-lastW)+" more than":(lastW-thisW)+" fewer than"} last week</span></div>
-    <div class="pn kp"><span>Raw to delivered</span><b>${days?days.toFixed(1)+" days":"n/a"}</b><span>Average over the last 30 days</span></div></div>`;
+    <div class="pn kp"><span>Raw to delivered</span><b>${days?days.toFixed(1)+" days":"n/a"}</b><span>${fin.length?fin.length+" video"+(fin.length===1?"":"s")+" marked complete, "+finDays.toFixed(1)+" days each":"Average over the last 30 days"}</span></div></div>`;
   const charts=`<div class="cols"><section class="pn grow2"><div class="ph">Clips delivered each week</div><div class="chart" role="img" aria-label="Clips delivered in each of the last eight weeks">${weeks.map((w,i)=>`<div><b>${w.n}</b><i style="height:${Math.round(w.n/wmax*120)}px;background:${i===7?"#1c211f":"#92ABA7"}"></i><span>${esc(w.label)}</span></div>`).join("")}</div></section>
     <section class="pn grow1"><div class="ph">Where clips are right now</div><div class="pb">${stage.map(x=>prow(x[0],x[1],smax,x[2]?"#d0631e":"#c1873a")).join("")}<span class="mu">Orange is waiting on a person.</span></div></section>
     <section class="pn grow1"><div class="ph">Delivered this month, by client</div><div class="pb">${bc.map(b=>prow(clientOf(b[0]).name,b[1],bmax,"#1c211f")).join("")||`<span class="mu">Nothing delivered yet this month.</span>`}</div></section></div>`;
   return `<div class="head"><h2>Home</h2><span class="spacer"></span><a class="btn go" href="#ingest">New long-form video</a></div>${stats}
   ${vs.length?`<div class="h3"><section class="pn"><div class="ph">Clients</div><div class="pb">${ids.map(k=>{ const n=needOf(k), nv=vs.filter(x=>(x.client||"general")===k).length; return `<button class="it sel${k===HC?" on":""}" data-hc="${esc(k)}"><span class="grow"><b>${esc(clientOf(k).name)}</b><span class="mu">${nv} long-form · ${n?n+" clip"+(n===1?" needs":"s need")+" you":"nothing waiting"}</span></span></button>`; }).join("")}</div></section>
-    <section class="pn"><div class="ph">${esc(clientOf(HC).name)} · long-form videos</div><div class="pb">${mineV.map(x=>`<button class="it sel${v&&x.id===v.id?" on":""}" data-hv="${x.id}">${th(x,true)}<span class="grow"><b>${esc(base(x.name))}</b><span class="mu">${x.info?clock(x.info.duration)+" · ":""}added ${new Date(x.createdAt||t).toLocaleDateString("en-US",{month:"short",day:"numeric"})}</span><span class="mu">${esc(sumOf(x))}</span>${bar(x)}</span></button>`).join("")}</div></section>
+    <section class="pn"><div class="ph">${esc(clientOf(HC).name)} · long-form videos</div><div class="pb">${mineV.map(x=>`<button class="it sel${v&&x.id===v.id?" on":""}" data-hv="${x.id}"${isDone(x)?' style="background:var(--done-soft);border-color:#b9d6c5"':""}>${isDone(x)?`<span class="finwrap" style="width:92px;flex:none">${th(x,true)}<i class="tick" aria-hidden="true"></i></span>`:th(x,true)}<span class="grow"><b>${esc(base(x.name))}</b><span class="mu">${x.info?clock(x.info.duration)+" · ":""}added ${new Date(x.createdAt||t).toLocaleDateString("en-US",{month:"short",day:"numeric"})}</span><span class="mu">${esc(sumOf(x))}</span>${bar(x)}</span></button>`).join("")}</div></section>
     <section class="pn"><div class="ph">${v?esc(base(v.name))+" · everything made from it":"Clips"}</div><div class="pb">${cl.map(c=>{ const p=pageOf(c); return `<div class="it">${th(c)}<span class="grow"><b>${esc(titleOf(c))}</b><span class="mu">${esc([c.ver||isShort(c)?typeName(c.format):"",c.look&&c.format==="full"?c.look:"",c.seconds?clock(c.seconds):""].filter(Boolean).join(" · "))}</span>${bar(c)}</span>${stateTag(c)}<button class="btn sm" data-open="${c.id}" data-p="${p}">${PAGES.find(x=>x[0]===p)[1]}</button></div>`; }).join("")||`<div class="mu">${v?(v.status==="done"?"No clips were picked from this video.":esc(stateLine(v))+". Clips show up here when it is done."):""}</div>`}</div></section></div>
   <div class="cols top"><section class="pn grow1"><div class="ph">Studio Mac line${q.length?" · "+mins(QUEUE.seconds||0):""}</div>${q.slice(0,6).map((j,i)=>`<div class="nrow"><span class="num${i?"":" now"}">${i+1}</span><span><b>${esc(base(j.name))}</b><span class="mu">${esc(clientOf(j.client).name)} · ${esc({video:"listen and pick",edit:"render",render:"render again",caption:"captions",send:"send",link:"download link",list:"look up",pick:"small copy",strip:"cut the clip",preview:"preview"}[j.do]||j.do)}</span></span><span class="mu">${i?mins(j.wait):"next"}</span></div>`).join("")||`<div class="pb mu">Nothing in line.</div>`}<div class="pb mu line">Clients take turns, so one client's big batch never blocks another's.</div></section>
     <section class="pn grow1"><div class="ph">Comments and send-backs · last 30 days</div><div class="pb">${wy.map(b=>`<div class="prow"><span>${esc(b[0])}</span><span class="pbar"><i style="width:${Math.round(b[1]/ymax*100)}%;background:#d0631e"></i></span><b>${b[1]}</b></div>`).join("")||`<span class="mu">Nothing has been sent back.</span>`}<span class="mu">Each one is saved for its client and given to Claude on that client's next edit.</span></div></section></div>${charts}`
@@ -1063,7 +1102,7 @@ function calHtml(v){
 let ATTIC=false;   // whether the Archived list is open
 function ingestHtml(v){
   const vs=videos(), t=v&&v.pipelineTask;
-  const grid=vs.length?`<section class="pn"><div class="ph">Already in Cody</div><div class="pb vgrid">${vs.slice(0,24).map(x=>`<button class="vcard${v&&x.id===v.id?" on":""}" data-hv="${x.id}">${th(x,true)}<b>${esc(base(x.name))}</b><span class="mu">${esc(clientOf(x.client).name)}${x.info?" · "+clock(x.info.duration):""}</span><span class="st ${stateCls(x)}">${esc(x.status==="done"?(x.captionOnly?"Finished short":sumOf(x).split(" · ")[0]):stateLine(x))}</span>${bar(x)}</button>`).join("")}</div></section>`:"";
+  const grid=vs.length?`<section class="pn"><div class="ph">Long-form videos · ${vs.length}</div><div class="pb vgrid">${vs.slice(0,24).map(x=>`<button class="vcard${v&&x.id===v.id?" on":""}${isDone(x)?" fin":""}" data-hv="${x.id}">${isDone(x)?`<span class="finwrap">${th(x,true)}<i class="tick" aria-hidden="true"></i></span>`:th(x,true)}<b>${esc(base(x.name))}</b><span class="mu">${esc(clientOf(x.client).name)}${x.info?" · "+clock(x.info.duration):""}</span><span class="st ${stateCls(x)}">${esc(x.status==="done"?(x.captionOnly?"Finished short":sumOf(x).split(" · ")[0]):stateLine(x))}</span>${bar(x)}</button>`).join("")}</div></section>`:"";
   const old=shelved(), can=shelfOk();
   const attic=old.length?`<details class="pn attic"${ATTIC?" open":""}><summary class="ph">Archived · ${old.length}</summary><div class="pb">${old.slice(0,60).map(x=>`<div class="it">${th(x,true)}<span class="grow">${esc(base(x.name))}<span class="mu">${esc(clientOf(x.client).name)}${x.info?" · "+clock(x.info.duration):""} · ${kidsOf(x.id).length} clip${kidsOf(x.id).length===1?"":"s"}${x.todo?" · working on it":""}</span></span><button class="btn" data-shelf="restore" data-id="${x.id}"${can&&!x.todo?"":" disabled"}>Restore</button><button class="btn danger" data-shelf="delete" data-id="${x.id}"${can&&!x.todo?"":" disabled"}>Delete</button></div>`).join("")}</div></details>`:"";
   if(!v) return ingestNewHtml()+grid+attic;
@@ -1074,7 +1113,8 @@ function ingestHtml(v){
       <div class="it"><span class="tg">Pipeline</span><span class="grow">${t?esc(t.label):"Not linked to a pipeline task"}<span class="mu">Read only. Cody never changes the pipeline.</span></span>${t?`<a class="btn" href="${PIPELINE_URL}" target="_blank" rel="noopener">Open the pipeline</a>`:""}<button class="btn" id="vTask" aria-expanded="${CAL.open}">${CAL.open?"Close the calendar":t?"Change":"Link a task"}</button></div>
       ${CAL.open?calHtml(v):""}
       ${v.slackNote?`<div class="it"><span class="tg">Slack</span><span class="grow">${esc(v.slackStatus||"")}</span></div>`:""}
-      <div class="row end">${can?"":`<span class="mu">Archive and delete need the studio Mac on Cody 3.1.1 or later.</span>`}${can&&shelfBusy(v)?`<span class="mu">${v.todo?"The studio Mac is on it.":"Wait until this video and its clips have finished working."}</span>`:""}<button class="btn" data-shelf="archive" data-id="${v.id}"${can&&!shelfBusy(v)?"":" disabled"}>Archive</button><button class="btn danger" data-shelf="delete" data-id="${v.id}"${can&&!shelfBusy(v)?"":" disabled"}>Delete</button></div></div></section>
+      ${isDone(v)?`<div class="it"><span class="tg">Complete</span><span class="grow">Marked complete ${new Date(v.completeAt).toLocaleDateString("en-US",{month:"short",day:"numeric"})}${v.completeBy?" by "+esc(v.completeBy.split("@")[0]):""}<span class="mu">Home no longer counts this video or its leftover clips as work in hand.</span></span></div>`:""}
+      <div class="row end">${can?"":`<span class="mu">Archive and delete need the studio Mac on Cody 3.1.1 or later.</span>`}${can&&shelfBusy(v)?`<span class="mu">${v.todo?"The studio Mac is on it.":"Wait until this video and its clips have finished working."}</span>`:""}<button class="btn" id="vDone"${v.status==="done"&&!shelfBusy(v)?"":" disabled"}>${isDone(v)?"Reopen":"Mark complete"}</button><button class="btn" data-shelf="archive" data-id="${v.id}"${can&&!shelfBusy(v)?"":" disabled"}>Archive</button><button class="btn danger" data-shelf="delete" data-id="${v.id}"${can&&!shelfBusy(v)?"":" disabled"}>Delete</button></div></div></section>
     <section class="pn grow1"><div class="ph">What it heard</div><div class="pb">${v.status==="done"?`<div class="mu">${(v.changes||[]).length} word${(v.changes||[]).length===1?"":"s"} fixed</div>${(v.changes||[]).slice(0,8).map(c=>`<div class="it"><span class="grow">${esc(c.fixed)}<span class="mu">heard “${esc(c.heard)}”</span></span><span class="mu">${clock(c.at||0)}</span></div>`).join("")}${(v.flags||[]).slice(0,4).map(f=>`<div class="it"><span class="tg need">Listen</span><span class="grow">${esc(f.heard)}<span class="mu">${esc(f.note)}</span></span></div>`).join("")}${v.note?`<div class="mu">${esc(v.note)}</div>`:""}`:`<div class="mu">${esc(stateLine(v))}</div>`}</div></section></div>`;
 }
 function ingestWire(v){
@@ -1083,6 +1123,7 @@ function ingestWire(v){
   $("#pane").querySelectorAll("[data-shelf]").forEach(b=>b.onclick=()=>{ const x=JOBS.find(j=>j.id===b.dataset.id); if(x) shelf(x,b.dataset.shelf); });
   const at=$("#pane").querySelector("details.attic"); if(at) at.ontoggle=()=>{ ATTIC=at.open; };
   if(!v) return;
+  $("#vDone").onclick=()=>upd(v.id,isDone(v)?{completeAt:0,completeBy:""}:{completeAt:now(),completeBy:ME});
   if($("#vRetry")) $("#vRetry").onclick=()=>upd(v.id,{status:"queued",error:"",progress:0,stopped:false,stopAsked:0});
   if($("#vStop")) $("#vStop").onclick=()=>upd(v.id,{stopAsked:now(),stopBy:ME});
   if($("#vNext")) $("#vNext").onclick=()=>upd(v.id,{priority:now()});
@@ -1200,7 +1241,7 @@ function trimWire(c,W,T,dirty,play){ const box=$("#cTrim"); if(!box||!W||!W.leng
 const two=t=>{ const w=String(t||"").trim().split(/\s+/); if(w.length<2) return [w[0]||"",""]; let best=1,d=1e9; for(let k=1;k<w.length;k++){ const x=Math.abs(w.slice(0,k).join(" ").length-w.slice(k).join(" ").length); if(x<d){ d=x; best=k; } } return [w.slice(0,best).join(" "),w.slice(best).join(" ")]; };
 
 /* ───────── edit: set up (clip type, look, render), then review (comments, versions, approve) ───────── */
-let SPEC={}, WORDS={}, DR={}, EMODE={}, LEFT={};
+let SPEC={}, WORDS={}, DR={}, EMODE={}, LEFT={}, FXHOVER="";
 async function loadClip(c){ if(!c) return; const key=c.id+":"+(c.editedAt||0)+":"+(c.readyAt||0);
   if(SPEC[c.id]&&SPEC[c.id].key.startsWith(key)) return;
   SPEC[c.id]={key,g:null}; const [s,w]=await Promise.all([api.get(JOBS_COL+"/"+c.id+"/data/spec"),api.get(JOBS_COL+"/"+c.id+"/data/words")]);
@@ -1209,7 +1250,7 @@ async function loadClip(c){ if(!c) return; const key=c.id+":"+(c.editedAt||0)+":
 const gKey=g=>["text","title","label","wrong","left","name"].find(k=>g[k]);
 const gText=g=>g[gKey(g)]||(g.items||[]).map(i=>["chips","count"].includes(g.type)?i[1]:i[0]).join(", ")||"";
 function draftOf(c){ const b=brandOf(c.client), r=c.request||{};
-  return DR[c.id]||(DR[c.id]={format:r.format||(c.format&&c.ver?c.format:"")||b.defaultFormat||"full",look:keptLook(r.look||b.look),variant:r.variant||b.variant,tier:r.tier||b.tier,amt:r.graphics||"",title:titleOf(c),showTitle:!!c.showTitle,bold:(r.bold||[]).slice(),titleAt:r.titleAt||""}); }
+  return DR[c.id]||(DR[c.id]={format:r.format||(c.format&&c.ver?c.format:"")||b.defaultFormat||"full",look:keptLook(r.look||b.look),variant:r.variant||b.variant,tier:r.tier||b.tier,amt:r.graphics||"",title:titleOf(c),showTitle:!!c.showTitle,bold:(r.bold||[]).slice(),titleAt:r.titleAt||"",way:r.way||"look",fx:(r.effects||[]).map(x=>({...x})),fxAt:-1,fxType:"word_pop",fxIn:{}}); }
 const wordsOfD=d=>d.title.trim().split(/\s+/).filter(Boolean).slice(0,10);
 const titledD=d=>d.format==="full"&&(isBars(d.look)||(d.look===FULL_LOOK&&d.showTitle));   // the looks whose title mixes light and bold words
 const boldOfD=d=>titledD(d)?[...new Set(d.bold||[])].filter(i=>i<wordsOfD(d).length).sort((a,b)=>a-b):[];
@@ -1220,10 +1261,26 @@ const atWord=a=>a?a+"% down the frame":"Recommended";
 const builtD=d=>d.format!=="full"||canBuild(d.look,d.variant,d.tier);
 const keyOfD=d=>(d.format!=="full"?"captioned":"full/"+[d.look,d.variant,d.tier].join("/"))+(d.format!=="full"||d.showTitle?"/t":"")+(boldOfD(d).length?"/b"+boldOfD(d).join("."):"")+(atOfD(d)?"/p"+atOfD(d):"");
 const lookOfD=d=>d.format!=="full"?"Title and captions":isBars(d.look)||d.look===FULL_LOOK?lookName(d.look):d.look===HOOK_LOOK?lookName(d.look)+" · "+(variantsOf(d.look).find(o=>o[0]===d.variant)||variantsOf(d.look)[0])[1]:lookName(d.look)+(d.look==="clinical-flat"?" · "+(d.variant==="dark"?"Dark":"Light"):"")+" · "+(TIERS.find(t=>t[0]===d.tier)||TIERS[0])[1];
-const fieldsOfD=(c,d)=>({request:{...(c.request||{}),format:d.format,look:d.look,variant:d.variant,tier:d.tier,graphics:d.amt,bold:boldOfD(d),titleAt:atOfD(d)},title:two(d.title.trim().split(/\s+/).slice(0,10).join(" ")||titleOf(c)),showTitle:d.format!=="full"||d.showTitle});
+const fieldsOfD=(c,d)=>({request:{...(c.request||{}),format:d.format,look:d.look,variant:d.variant,tier:d.tier,graphics:d.amt,bold:boldOfD(d),titleAt:atOfD(d),way:stepsD(d)?"steps":"look",effects:stepsD(d)?d.fx:[]},title:two(d.title.trim().split(/\s+/).slice(0,10).join(" ")||titleOf(c)),showTitle:d.format!=="full"||d.showTitle});
 const editLive=list=>list.filter(x=>!isShort(x)&&!["suggested","skipped"].includes(x.status)&&!(x.status==="queued"&&x.todo==="pick")&&!(x.status==="failed"&&x.failedAt==="pick"));
 const canRender=x=>["picked","edit-check","failed"].includes(x.status);
-function timeline(c){ const dur=c.seconds||1, cuts=c.cuts||[], marks=c.ver?(c.marks||[]):[];
+/* step by step: the editor clicks a word and puts one effect there, instead of a ready-made look choosing them */
+const FX=[["word_pop","Word pop",[["text","Words on screen"]]],["text_behind","Text behind the speaker",[["text","Big word"],["small","Small word above it"]]],["number_title","Numbered title",[["number","Number"],["text","Title"]]],["bw_cards","Photo cards beside the head",[]],["carousel","Ring of pictures",[]],["photo_grid","Photo grid",[]],["zoom_blur","Zoom blur",[]],["light_flash","Flash to white",[]]];
+const FXLEN={word_pop:1.8,text_behind:.9,number_title:2.2,bw_cards:1.4,carousel:1.8,photo_grid:1.7,zoom_blur:.2,light_flash:.2};
+const fxOf=t=>FX.find(f=>f[0]===t)||FX[0];
+const stepsD=d=>d.format==="full"&&d.way==="steps"&&stepsOk();
+const stepsOk=()=>DEMO||(RUNNER&&verAtLeast(RUNNER.version,"3.10.0"));
+const fxSay=e=>[e.number,e.small,e.text].filter(x=>x!==undefined&&x!=="").join(" ");
+function fxHtml(c,d){ const W=(WORDS[c.id]||{}).words; if(!W) return `<div class="mu">Loading the words</div>`;
+  const at=d.fxAt, w=W[at], f=fxOf(d.fxType), used=new Set(d.fx.map(e=>e.i));
+  return `<div class="fl"><span class="lb">Effects · ${d.fx.length}</span><span class="mu">Click the word where an effect should start.</span>
+      <div id="eFxW" style="display:flex;flex-wrap:wrap;max-height:180px;overflow:auto;border:1px solid var(--line-2);border-radius:8px;padding:6px">${W.map((x,i)=>`<button type="button" data-fw="${i}" aria-pressed="${i===at}" style="border:0;font:inherit;cursor:pointer;padding:3px 4px;border-radius:5px;${i===at?"background:var(--ink);color:#fff":used.has(i)?"background:var(--soft);color:inherit;font-weight:800":"background:transparent;color:inherit"}">${esc(x.w)}</button>`).join("")}</div></div>
+    <div class="fl"><span class="lb">${w?`At ${clock(w.s)} · on “${esc(w.w)}”`:"Effect"}</span><div class="grid2" id="eFxMenu" style="gap:6px">${FX.map(x=>`<button type="button" class="btn sm" data-ft="${x[0]}" aria-pressed="${x[0]===f[0]}" style="padding:0 8px;line-height:1.15;${x[0]===f[0]?"background:var(--ink);color:#fff;border-color:var(--ink)":""}">${x[1]}</button>`).join("")}</div>
+      <span class="mu">Hover an effect to watch it play.</span>
+      ${f[2].map(([k,l])=>`<input class="in" data-ff="${k}" value="${esc(d.fxIn[k]||"")}" placeholder="${l}" aria-label="${l}"${k==="number"?' inputmode="numeric"':""}>`).join("")}
+      <div class="row end"><button type="button" class="btn" id="eFxAdd"${w?"":" disabled"}>${w?"Add this effect":"Click a word first"}</button></div></div>
+    ${d.fx.map((e,i)=>`<div class="it"><span class="tg">${clock(e.t)}</span><span class="grow"><b>${esc(fxOf(e.type)[1])}</b>${fxSay(e)?` <span class="mu">${esc(fxSay(e))}</span>`:""}</span><button type="button" class="btn sm" data-fx="${i}" aria-label="Remove this effect">Remove</button></div>`).join("")}`; }
+function timeline(c,fx){ const dur=c.seconds||1, cuts=c.cuts||[], marks=fx||(c.ver?(c.marks||[]):[]);
   return `<div class="tl"><span class="mu">Graphics</span><div class="track">${marks.map(m=>`<i style="left:${(m.t0/dur*100).toFixed(2)}%;width:${Math.max(1,(m.t1-m.t0)/dur*100).toFixed(2)}%" title="${esc(m.type)}"></i>`).join("")}</div>
       <span class="mu">Cuts</span><div class="cuts">${(cuts.length?cuts:[dur]).map(x=>`<i style="flex:${x}"></i>`).join("")}</div><span class="mu">Voice</span><div class="voice"></div></div>`; }
 function editHtml(v,list,c){
@@ -1233,7 +1290,7 @@ function editHtml(v,list,c){
   const tk=TICK[v.id]||(TICK[v.id]=new Set(live.filter(x=>x.status==="picked").map(x=>x.id))), ticked=live.filter(x=>tk.has(x.id)&&canRender(x));
   const nRev=live.filter(x=>x.status==="edit-check").length, d=draftOf(c), b=brandOf(v.client), S=SPEC[c.id];
   const working=c.status==="queued"||WORKING.includes(c.status);
-  const rail=live.map(x=>{ const dx=draftOf(x); return `<div class="it sel${x.id===c.id?" on":""}" data-clip="${x.id}" style="align-items:flex-start;flex-wrap:wrap">${mode==="setup"?`<input type="checkbox" data-tick="${x.id}"${tk.has(x.id)?" checked":""}${canRender(x)?"":" disabled"} aria-label="Pick ${esc(titleOf(x))}">`:""}${th(x)}<button class="plain" data-a="pick"><b>${esc(titleOf(x))}</b><span class="mu">${esc(mode==="setup"||!x.ver?lookOfD(dx):(x.format==="full"&&x.look?x.look:"Title and captions"))}</span><span class="st ${stateCls(x)}">${esc(stateLine(x))}${x.status==="edit-check"&&(x.comments||[]).some(k=>!k.fixedIn)?" · "+(x.comments||[]).filter(k=>!k.fixedIn).length+" open comment"+((x.comments||[]).filter(k=>!k.fixedIn).length===1?"":"s"):""}</span>${bar(x)}</button>${canStop(x)?`<div class="row end" style="flex:0 0 100%;gap:6px">${stopBtns(x,false,true)}</div>`:""}</div>`; }).join("");
+  const rail=live.map(x=>{ const dx=draftOf(x); return `<div class="it sel${x.id===c.id?" on":""}" data-clip="${x.id}" style="align-items:flex-start;flex-wrap:wrap">${mode==="setup"?`<input type="checkbox" data-tick="${x.id}"${tk.has(x.id)?" checked":""}${canRender(x)?"":" disabled"} aria-label="Pick ${esc(titleOf(x))}">`:""}${th(x)}<button class="plain" data-a="pick"><b>${esc(titleOf(x))}</b><span class="mu">${esc(mode==="setup"||!x.ver?lookOfD(dx)+(stepsD(dx)?" · "+dx.fx.length+" effect"+(dx.fx.length===1?"":"s"):""):(x.format==="full"&&x.look?x.look:"Title and captions"))}</span><span class="st ${stateCls(x)}">${esc(stateLine(x))}${x.status==="edit-check"&&(x.comments||[]).some(k=>!k.fixedIn)?" · "+(x.comments||[]).filter(k=>!k.fixedIn).length+" open comment"+((x.comments||[]).filter(k=>!k.fixedIn).length===1?"":"s"):""}</span>${bar(x)}</button>${canStop(x)?`<div class="row end" style="flex:0 0 100%;gap:6px">${stopBtns(x,false,true)}</div>`:""}</div>`; }).join("");
   let centre, insp;
   if(mode==="setup"){
     const pvBusy=c.status==="previewing"||(c.status==="queued"&&c.todo==="preview"), hasPv=c.pv&&c.pv.key===keyOfD(d);
@@ -1242,10 +1299,11 @@ function editHtml(v,list,c){
       :d.format==="full"&&hasAnim(d.look,d.variant)?`<div class="mon"><span class="lb">Preview · ${esc(lookOfD(d))}</span><div class="vw"><span class="vtag">${esc(clientOf(c.client).name)}'s colors</span>${lookCanvas(d.look,d.variant,d.look===HOOK_LOOK?d.variant:d.tier,b,atOfD(d))}</div></div>`
       :d.format==="full"?`<div class="mon"><span class="lb">Preview · ${esc(lookOfD(d))}</span><div class="vw"><span class="vtag">Example of this look</span><video class="stylepv" src="${esc(exampleOf(d.look,d.variant,d.tier))}" muted loop autoplay playsinline preload="metadata" aria-label="Example of ${esc(lookOfD(d))}"></video></div></div>`
       :`<div class="mon"><span class="lb">Preview · title and captions</span><div class="vw bars"><span class="vtag">How a caption clip is laid out</span><div class="bt1">${esc(d.title)}</div><div class="bt2">captions sit <b>here</b></div></div></div>`;
-    centre=`<div class="mons">${c.status==="stripping"||(c.status==="queued"&&c.todo==="strip")?`<div class="mon"><span class="lb">Source · stripped clip</span><div class="vw"><div class="vn">${esc(stateLine(c))}</div></div></div>`:mon(c,"strip","Source · stripped clip")}${pvMon}</div>${timeline(c)}`;
-    const opts=(c.titles&&c.titles.length?c.titles:[titleOf(c)]), est=ticked.reduce((a,x)=>a+(draftOf(x).format==="full"?150:45),0), bad=ticked.filter(x=>!builtD(draftOf(x)));
+    centre=`<div class="mons">${c.status==="stripping"||(c.status==="queued"&&c.todo==="strip")?`<div class="mon"><span class="lb">Source · stripped clip</span><div class="vw"><div class="vn">${esc(stateLine(c))}</div></div></div>`:mon(c,"strip","Source · stripped clip")}${pvMon}</div>${timeline(c,stepsD(d)?d.fx.map(e=>({t0:e.t,t1:e.t+(FXLEN[e.type]||1),type:fxOf(e.type)[1]})):null)}`;
+    const opts=(c.titles&&c.titles.length?c.titles:[titleOf(c)]), est=ticked.reduce((a,x)=>a+(draftOf(x).format==="full"?150:45),0), bad=ticked.filter(x=>!builtD(draftOf(x))), early=!stepsOk()&&ticked.some(x=>stepsD(draftOf(x)));
     insp=`<div class="ph">Edit this clip</div><div class="pb" data-clip="${c.id}">
-      ${d.format==="full"?`<label class="fl"><span class="lb">Look</span><select class="in" id="eLook">${LOOKS.map(l=>`<option value="${l[0]}"${l[0]===d.look?" selected":""}>${l[1]}${canBuild(l[0],d.variant,"basic")?"":" · not built yet"}</option>`).join("")}</select></label>
+      ${d.format==="full"?`${stepsOk()?`<div class="seg" id="eWay"><button type="button" data-way="look" class="${stepsD(d)?"":"on"}" aria-pressed="${!stepsD(d)}">Ready-made look</button><button type="button" data-way="steps" class="${stepsD(d)?"on":""}" aria-pressed="${stepsD(d)}">Step by step</button></div>`:""}
+      <label class="fl"><span class="lb">Look</span><select class="in" id="eLook">${LOOKS.map(l=>`<option value="${l[0]}"${l[0]===d.look?" selected":""}>${l[1]}${canBuild(l[0],d.variant,"basic")?"":" · not built yet"}</option>`).join("")}</select></label>
       ${ticked.filter(x=>x.id!==c.id).length?`<span class="mu">The look you pick is set on this clip and on every ticked clip.</span>`:""}
       ${isBars(d.look)||d.look===FULL_LOOK?"":`<div class="grid2"><label class="fl"><span class="lb">${d.look===HOOK_LOOK?"Type pairing":"Light or dark"}</span><select class="in" id="eVar"${d.look==="clinical-flat"||d.look===HOOK_LOOK?"":" disabled"}>${variantsOf(d.look).map(o=>`<option value="${o[0]}"${o[0]===d.variant?" selected":""}>${o[1]}</option>`).join("")}</select></label><label class="fl"><span class="lb">3D graphics tier</span><select class="in" id="eTier"${d.look===HOOK_LOOK||isBars(d.look)||d.look===FULL_LOOK?" disabled":""}>${TIERS.map(t=>`<option value="${t[0]}"${t[0]===d.tier?" selected":""}>${t[1]}</option>`).join("")}</select></label></div>
       <label class="fl"><span class="lb">Graphics</span><select class="in" id="eAmt">${[["","Usual amount"],["5 or fewer","Only a few"],["as many as fit","As many as fit"]].map(o=>`<option value="${o[0]}"${o[0]===d.amt?" selected":""}>${o[1]}</option>`).join("")}</select></label>`}
@@ -1255,12 +1313,13 @@ function editHtml(v,list,c){
       ${titledD(d)?`<div class="fl"><span class="lb">Bold words</span><div class="row" id="eBold" style="flex-wrap:wrap;gap:6px">${boldChips(d)}</div><span class="mu">Click a word to make it bold. With none picked, Cody chooses the bold phrase.</span></div>`:""}
       <label class="check"><input type="checkbox" id="eShow"${d.format!=="full"||d.showTitle||isBars(d.look)?" checked":""}${d.format!=="full"||isBars(d.look)?" disabled":""}>Show the title on screen</label>
       ${d.format==="full"&&d.look===FULL_LOOK&&d.showTitle?`<label class="fl"><span class="lb">Title position</span><input type="range" id="eAt" min="${AT_MIN}" max="${AT_MAX}" step="1" value="${atOfD(d)||AT_REC}" aria-label="Title position, percent down the frame" style="width:100%"><span class="row" style="justify-content:space-between;gap:8px"><b id="eAtWord">${atWord(atOfD(d))}</b><button type="button" class="btn sm" id="eAtRec"${atOfD(d)?"":" disabled"}>Back to recommended</button></span><span class="mu">Drag to move the title up or down. Recommended sits on the chest, clear of the face.</span></label>`:""}
+      ${stepsD(d)?fxHtml(c,d):""}
       <div class="row"><button class="btn grow" id="ePv"${builtD(d)&&["picked","edit-check"].includes(c.status)?"":" disabled"}>Make a preview of this clip</button></div>
       ${c.pv&&c.pv.error?`<div class="msg err">The preview could not be made: ${esc(c.pv.error)}</div>`:""}
       <span class="mu">A preview is a real render of the first seconds of this clip in this look, without captions.</span>
       <span class="spacer"></span>${failBtn(c)}${c.status==="failed"?`<div class="msg err">${esc(c.error||"")}</div>`:""}
-      <button class="btn go big" id="eRender"${ticked.length&&!bad.length?"":" disabled"}>${ticked.length?"Render "+ticked.length+" clip"+(ticked.length===1?"":"s"):"Tick clips to render"}</button>
-      <span class="mu">${bad.length?esc(titleOf(bad[0]))+" is set to a look that is not built yet.":ticked.length?mins(est+((QUEUE||{}).seconds||0))+" on the Studio Mac. It keeps working with this page closed"+(RUNNER&&RUNNER.connections&&RUNNER.connections.slack?", and Slack tells you when they are ready.":"."):"Tick the clips on the left."}</span></div>`;
+      <button class="btn go big" id="eRender"${ticked.length&&!bad.length&&!early?"":" disabled"}>${ticked.length?"Render "+ticked.length+" clip"+(ticked.length===1?"":"s"):"Tick clips to render"}</button>
+      <span class="mu">${early?"Step by step needs the next studio Mac update before it can render.":bad.length?esc(titleOf(bad[0]))+" is set to a look that is not built yet.":ticked.length?mins(est+((QUEUE||{}).seconds||0))+" on the Studio Mac. It keeps working with this page closed"+(RUNNER&&RUNNER.connections&&RUNNER.connections.slack?", and Slack tells you when they are ready.":"."):"Tick the clips on the left."}</span></div>`;
   } else {
     const vers=[...Array(Math.max(0,(c.ver||1)-1))].map((_,i)=>"v"+(i+1)).filter(k=>HELP||DEMO||(c.copies||{})[k]), L=["strip",...vers].includes(LEFT[c.id])?LEFT[c.id]:"strip";
     const cms=[...(c.comments||[])].sort((a,b)=>(a.fixedIn?1:0)-(b.fixedIn?1:0)||b.at-a.at), open=cms.filter(k=>!k.fixedIn).length, moved=["review","approved","delivered","sending"].includes(c.status)||(c.status==="captioning"&&c.editOk);
@@ -1292,6 +1351,30 @@ function editWire(v,list,c){
     [["eLook","look"],["eVar","variant"],["eTier","tier"],["eAmt","amt"]].forEach(([id,k])=>{ if($("#"+id)) $("#"+id).onchange=e=>{ d[k]=e.target.value; if(k==="look"&&!variantsOf(d.look).some(o=>o[0]===d.variant)) d.variant=variantsOf(d.look)[0][0];
       live.filter(x=>tk.has(x.id)&&x.id!==c.id).forEach(x=>Object.assign(draftOf(x),{format:d.format,look:d.look,variant:d.variant,tier:d.tier,amt:d.amt}));      // every ticked clip takes the same look
       draw(true); }; });
+    if($("#eWay")) $("#eWay").onclick=e=>{ const b=e.target.closest("[data-way]"); if(b){ d.way=b.dataset.way; draw(true); } };
+    if($("#eFxW")) $("#eFxW").onclick=e=>{ const b=e.target.closest("[data-fw]"); if(!b) return; const w=WORDS[c.id].words[+b.dataset.fw], top=$("#eFxW").scrollTop;
+      d.fxAt=+b.dataset.fw; d.fxIn={text:String(w.w).replace(/^[^\w]+|[^\w]+$/g,"").toUpperCase()}; draw(true);
+      if($("#eFxW")) $("#eFxW").scrollTop=top; const vd=$("#pane").querySelector("video[data-mon]"); if(vd) vd.currentTime=w.s; };      // the source jumps to that word
+    if($("#eFxMenu")){ const M=$("#eFxMenu"), show=type=>{ FXHOVER=type; let cv=$("#pane").querySelector("canvas.fxcv"), fl=$("#fxFloat");
+        if(!type){ if(cv) cv.remove(); if(fl) fl.remove(); if(cv) startLooks(); return; }
+        let vw=$("#pane").querySelectorAll(".mons .vw")[1]; const r=vw&&vw.getBoundingClientRect();
+        if(!vw||r.bottom<200||r.top>innerHeight-200){      // the Preview screen is off the page (a narrow window stacks the panels): play beside the list instead
+          if(!fl){ fl=document.createElement("div"); fl.id="fxFloat"; fl.className="vw"; const m=M.getBoundingClientRect(); fl.style.cssText="position:fixed;z-index:60;width:190px;right:16px;top:"+Math.max(84,Math.min(innerHeight-350,m.top-346))+"px;box-shadow:0 12px 32px rgba(0,0,0,.35);pointer-events:none"; $("#pane").appendChild(fl); }
+          const hb=M.querySelector('[data-ft="'+type+'"]'), hr=hb&&hb.getBoundingClientRect(), onRight=hr&&hr.left+hr.width/2>innerWidth/2; fl.style.right=onRight?"auto":"16px"; fl.style.left=onRight?"16px":"auto";      // on the side away from the effect being pointed at
+          vw=fl; if(cv&&cv.parentNode!==fl){ cv.remove(); cv=null; } }
+        else if(fl){ fl.remove(); if(cv&&!cv.isConnected) cv=null; }
+        if(!cv){ cv=document.createElement("canvas"); cv.className="lookcv fxcv"; cv.width=360; cv.height=640; cv.dataset.look="fx"; cv.style.cssText="position:absolute;inset:0;z-index:3"; cv.setAttribute("role","img"); vw.appendChild(cv); }
+        cv.dataset.tier=type; cv.setAttribute("aria-label","Animated preview of "+fxOf(type)[1]); startLooks(); };
+      M.onmouseover=e=>{ const b=e.target.closest("[data-ft]"); if(b&&FXHOVER!==b.dataset.ft) show(b.dataset.ft); }; M.onmouseleave=()=>show("");
+      M.onfocusin=M.onmouseover; M.onfocusout=()=>show("");
+      M.onclick=e=>{ const b=e.target.closest("[data-ft]"); if(!b) return; d.fxType=b.dataset.ft; FXHOVER=d.fxType; draw(true); };
+      if(FXHOVER) show(FXHOVER);      // the page redrew while an effect was playing: keep it playing
+      $("#pane").querySelectorAll("[data-ff]").forEach(i=>i.oninput=()=>{ d.fxIn[i.dataset.ff]=i.value; });
+      $("#eFxAdd").onclick=()=>{ const w=WORDS[c.id].words[d.fxAt], f=fxOf(d.fxType); if(!w) return; const e={type:f[0],i:d.fxAt,t:w.s,word:w.w};
+        f[2].forEach(([k])=>{ const val=String(d.fxIn[k]||"").trim().slice(0,60); if(val) e[k]=k==="number"?(parseInt(val)||1):val; });
+        if(f[2].some(x=>x[0]==="text")&&!e.text){ const i=$("#pane").querySelector('[data-ff="text"]'); if(i) i.focus(); return; }
+        d.fx=[...d.fx,e].sort((a,b)=>a.t-b.t); d.fxAt=-1; d.fxIn={}; FXHOVER=""; draw(true); }; }
+    $("#pane").querySelectorAll("[data-fx]").forEach(b=>b.onclick=()=>{ d.fx.splice(+b.dataset.fx,1); draw(true); });
     if($("#eTitleSel")) $("#eTitleSel").onchange=e=>{ if(e.target.value){ d.title=e.target.value; draw(true); } };
     $("#eTitle").oninput=e=>{ d.title=e.target.value; d.bold=(d.bold||[]).filter(i=>i<wordsOfD(d).length); if($("#eBold")) $("#eBold").innerHTML=boldChips(d); };
     if($("#eAt")){ $("#eAt").oninput=e=>{ d.titleAt=+e.target.value; $("#eAtWord").textContent=atWord(atOfD(d)); $("#eAtRec").disabled=false; const cv=document.querySelector("canvas.lookcv"); if(cv) cv.dataset.at=atOfD(d); };
